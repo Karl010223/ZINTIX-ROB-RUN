@@ -1,0 +1,113 @@
+name: Windows Release Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      memprocfs_version:
+        description: 'MemProcFS release tag (e.g. v5.12.4)'
+        required: false
+        default: 'latest'
+
+jobs:
+  build:
+    name: Build Release x64 (Windows Server 2022)
+    runs-on: windows-2022
+
+    steps:
+      # ── 1. Checkout ──────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Set up MSBuild (VS 2022) ──────────────────────────────────────────
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+          vs-version: '[17.0,18.0)'   # Visual Studio 2022
+
+      # ── 3. Download MemProcFS runtime DLLs ───────────────────────────────────
+      # vmm.dll, leechcore.dll, FTD3XX.dll are not stored in the repo (only
+      # their import .lib stubs are).  We fetch the matching release from GitHub.
+      - name: Download MemProcFS runtime DLLs
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.inputs.memprocfs_version }}"
+          if ($version -eq 'latest' -or $version -eq '') {
+            $rel = Invoke-RestMethod "https://api.github.com/repos/ufrisk/MemProcFS/releases/latest"
+            $version = $rel.tag_name
+          }
+          Write-Host "Fetching MemProcFS $version ..."
+          $asset = "MemProcFS_files_and_binaries_$version.zip"
+          $url   = "https://github.com/ufrisk/MemProcFS/releases/download/$version/$asset"
+          Invoke-WebRequest $url -OutFile memprocfs.zip
+          Expand-Archive memprocfs.zip -DestinationPath memprocfs_tmp -Force
+
+          # Locate the files anywhere inside the extracted tree
+          foreach ($dll in @("vmm.dll","leechcore.dll","FTD3XX.dll")) {
+            $src = Get-ChildItem memprocfs_tmp -Recurse -Filter $dll -File |
+                   Where-Object { $_.DirectoryName -notmatch 'arm|netcore' } |
+                   Select-Object -First 1
+            if (-not $src) { throw "Could not find $dll in MemProcFS release archive." }
+            Write-Host "  Found $dll -> $($src.FullName)"
+            Copy-Item $src.FullName "Lib\$dll" -Force
+          }
+          Write-Host "Runtime DLLs staged into Lib\"
+
+      # ── 4. Build ──────────────────────────────────────────────────────────────
+      - name: Build Release|x64
+        run: >
+          msbuild ZINTIX_ROB_RUN.sln
+          /p:Configuration=Release
+          /p:Platform=x64
+          /m
+          /nologo
+          /v:m
+
+      # ── 5. Stage release artefacts ───────────────────────────────────────────
+      - name: Stage release artefacts
+        shell: pwsh
+        run: |
+          $out  = "Build\Release\ZINTIX_ROB_RUN"
+          $maps = Join-Path $out "maps"
+          New-Item -ItemType Directory -Force -Path $maps | Out-Null
+
+          # Runtime DLLs
+          foreach ($dll in @("vmm.dll","leechcore.dll","FTD3XX.dll")) {
+            Copy-Item "Lib\$dll" $out -Force
+            Write-Host "  staged $dll"
+          }
+
+          # BVH collision data
+          Copy-Item "tools\city_colliders.bvh" $out -Force
+          Write-Host "  staged city_colliders.bvh"
+
+          # Radar maps
+          Copy-Item "maps\*.png" $maps -Force
+          $n = (Get-ChildItem $maps -Filter *.png).Count
+          Write-Host "  staged $n map PNG(s)"
+
+          # Remove PDB files (not needed at runtime)
+          Get-ChildItem $out -Recurse -Filter *.pdb | Remove-Item -Force
+
+          Write-Host ""
+          Write-Host "Release folder contents:"
+          Get-ChildItem $out -Recurse | Select-Object FullName
+
+      # ── 6. Package as ZIP ────────────────────────────────────────────────────
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          $src = "Build\Release\ZINTIX_ROB_RUN"
+          $dst = "ZINTIX_ROB_RUN.zip"
+          Compress-Archive -Path "$src\*" -DestinationPath $dst -CompressionLevel Optimal
+          $mb = [math]::Round((Get-Item $dst).Length / 1MB, 1)
+          Write-Host "Created $dst ($mb MB)"
+
+      # ── 7. Upload artefact ───────────────────────────────────────────────────
+      - name: Upload release ZIP as workflow artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZINTIX_ROB_RUN-Release-x64
+          path: ZINTIX_ROB_RUN.zip
+          retention-days: 90
+          if-no-files-found: error
