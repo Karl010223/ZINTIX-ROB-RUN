@@ -34,12 +34,18 @@ jobs:
           $version = "${{ github.event.inputs.memprocfs_version }}"
           if ($version -eq 'latest' -or $version -eq '') {
             $rel = Invoke-RestMethod "https://api.github.com/repos/ufrisk/MemProcFS/releases/latest"
-            $version = $rel.tag_name
+          } else {
+            $rel = Invoke-RestMethod "https://api.github.com/repos/ufrisk/MemProcFS/releases/tags/$version"
           }
+          $version = $rel.tag_name
           Write-Host "Fetching MemProcFS $version ..."
-          $asset = "MemProcFS_files_and_binaries_$version.zip"
-          $url   = "https://github.com/ufrisk/MemProcFS/releases/download/$version/$asset"
-          Invoke-WebRequest $url -OutFile memprocfs.zip
+          # Find the Windows x64 asset dynamically (naming includes patch + date suffix)
+          $assetObj = $rel.assets |
+                      Where-Object { $_.name -match 'win_x64.*\.zip$' } |
+                      Select-Object -First 1
+          if (-not $assetObj) { throw "No win_x64 ZIP asset found in MemProcFS release $version" }
+          Write-Host "  Asset: $($assetObj.name)"
+          Invoke-WebRequest $assetObj.browser_download_url -OutFile memprocfs.zip
           Expand-Archive memprocfs.zip -DestinationPath memprocfs_tmp -Force
 
           # Locate the files anywhere inside the extracted tree
