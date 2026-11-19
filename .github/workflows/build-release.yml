@@ -1,0 +1,60 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"          # versionierte Tags  → echtes Release
+  workflow_dispatch:  # manueller Start im GitHub-UI
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      # ── 1. Code holen ────────────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 2. MSBuild vorbereiten ───────────────────────────────────────────
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      # ── 3. Release x64 bauen ────────────────────────────────────────────
+      - name: Build Release x64
+        run: |
+          msbuild ZINTIX_ROB_RUN.sln `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /m `
+            /nologo
+
+      # ── 4. EXE umbenennen für Release ───────────────────────────────────
+      - name: Rename artifact
+        run: |
+          $src = "Build\Release\ZINTIX_ROB_RUN\ZINTIX_ROB_RUN.exe"
+          $tag = "${{ github.ref_name }}"
+          $dst = "ZINTIX_ROB_RUN_${tag}.exe"
+          Copy-Item $src $dst
+          echo "EXE_NAME=$dst" >> $env:GITHUB_ENV
+
+      # ── 5. GitHub Release erstellen & EXE hochladen ─────────────────────
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "ZINTIX ROB RUN ${{ github.ref_name }}"
+          body: |
+            ## ZINTIX ROB RUN ${{ github.ref_name }}
+
+            ### Download
+            Lade `ZINTIX_ROB_RUN_${{ github.ref_name }}.exe` herunter und starte sie.
+            Beim ersten Start gibst du deinen Key ein — dieser wird an deine HWID gebunden.
+
+            ### Activation
+            1. EXE starten
+            2. Key aus deiner Bestellbestätigung eingeben
+            3. „Activate" klicken — fertig
+          files: ${{ env.EXE_NAME }}
+          draft: false
+          prerelease: false
