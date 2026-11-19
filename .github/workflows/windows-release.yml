@@ -109,11 +109,14 @@ jobs:
           $mb = [math]::Round((Get-Item $dst).Length / 1MB, 1)
           Write-Host "Created $dst ($mb MB)"
 
-      # ── 7. Upload artefact ───────────────────────────────────────────────────
-      - name: Upload release ZIP as workflow artefact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZINTIX_ROB_RUN-Release-x64
-          path: ZINTIX_ROB_RUN.zip
-          retention-days: 90
-          if-no-files-found: error
+      # ── 7. Publish as GitHub Release ─────────────────────────────────────────
+      - name: Create GitHub Release and upload ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "build-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+          gh release create $tag ZINTIX_ROB_RUN.zip `
+            --title "ZINTIX ROB RUN $tag" `
+            --notes "Automated Release build (Release|x64, Windows Server 2022)" `
+            --repo $env:GITHUB_REPOSITORY
