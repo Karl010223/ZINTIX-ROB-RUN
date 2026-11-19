@@ -249,6 +249,7 @@
     <ClInclude Include="SDK\Inventory.h" />
     <ClInclude Include="SDK\WorldEntities.h" />
     <ClInclude Include="Security\XorStr.h" />
+    <ClInclude Include="Security\AntiDebug.h" />
     <ClInclude Include="Security\HwidCollector.h" />
     <ClInclude Include="Security\KeyValidator.h" />
     <ClInclude Include="Security\AuthScreen.h" />

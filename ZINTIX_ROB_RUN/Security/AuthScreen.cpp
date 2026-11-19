@@ -2,6 +2,7 @@
 #include "AuthScreen.h"
 #include "HwidCollector.h"
 #include "KeyValidator.h"
+#include "AntiDebug.h"
 #include "imgui.h"
 #include <atomic>
 #include <thread>
@@ -41,7 +42,7 @@ static void StartValidation(const std::string& key)
     std::thread([key]() {
         const auto resp = KeyValidator::Validate(key, g_hwid);
         if (resp.result == KeyValidator::Result::Ok) {
-            KeyValidator::SaveKey(key);
+            KeyValidator::SaveKey(key, g_hwid);
             SetMsg("Activated. Welcome!");
             g_state.store(State::Valid);
         }
@@ -61,8 +62,14 @@ void Init()
 {
     g_hwid = Hwid::Collect();
 
+    // Anti-debug: if a debugger is attached, poison the HWID so the server
+    // always rejects the key with "other_device". The cheat keeps running
+    // but validation silently fails — no obvious crash for the cracker.
+    if (AntiDebug::IsBeingDebugged())
+        AntiDebug::PoisonHwid(g_hwid);
+
     std::string saved;
-    if (KeyValidator::LoadSavedKey(saved)) {
+    if (KeyValidator::LoadSavedKey(saved, g_hwid)) {
         strncpy_s(g_keyBuf, saved.c_str(), sizeof(g_keyBuf) - 1);
         StartValidation(saved); // auto-validate on startup
     }
