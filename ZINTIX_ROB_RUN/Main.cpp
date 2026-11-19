@@ -17,6 +17,7 @@
 #include "ImGUI/imgui.h"
 #include "Overlay/Overlay.h"
 #include "Overlay/Backdrop.h"
+#include "Security/AuthScreen.h"
 #include <atomic>
 #include <mutex>
 
@@ -211,6 +212,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	Overlay::Callbacks callbacks;
 	callbacks.init = [] {
 		DLOG("Overlay init callback");
+		AuthScreen::Init();   // load saved key + start background validation
 		ZintixMenu::Init();
 		Radar::Init();
 		WeaponSprites::Init();
@@ -226,6 +228,13 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		++frameCount;
 		if (frameCount <= 3 || (frameCount % 500) == 0)
 			DLOG("Draw frame #%d", frameCount);
+
+		// ── Gate: show activation screen until a valid key is confirmed ──────
+		if (!AuthScreen::IsAuthenticated()) {
+			AuthScreen::Draw();
+			return;
+		}
+
 		try {
 			// Only draw game state while attached: during a reattach the reader
 			// is being shut down and the last snapshot is stale.
