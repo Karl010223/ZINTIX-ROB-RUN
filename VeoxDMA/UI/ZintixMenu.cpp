@@ -41,7 +41,10 @@ namespace zx {
     inline int   i_smooth = 35;
     inline int   i_priority = 0;
     inline const char* const i_priority_items[] = { "Closest to crosshair", "Closest distance", "Lowest HP" };
-    inline bool  b_bones[4] = { false, false, false, false };
+    // Kopf vorausgewaehlt: AimBone() faellt ohne Auswahl ohnehin auf 0 zurueck,
+    // die Oberflaeche zeigte dann aber keinen Haken, waehrend auf den Kopf
+    // gezielt wurde.
+    inline bool  b_bones[4] = { true, false, false, false };
     inline const char* const b_bones_items[] = { "Head", "Neck", "Chest", "Pelvis" };
     inline int   i_maxdist = 300;
     inline bool  b_vischeck = false;
