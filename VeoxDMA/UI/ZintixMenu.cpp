@@ -83,6 +83,8 @@ namespace zx {
     inline float col_team[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
     inline int   i_espdist = 500;
     inline float f_esp_thick = 1.5f;
+    inline bool  b_pose_smooth = true;
+    inline float f_pose_alpha = 0.4f;
     inline float f_skel_thick = 1.5f;
     inline bool  b_radar = false;
     inline int   i_radar_size = 220;
@@ -462,7 +464,8 @@ namespace zx {
           << b_aim_robber << ' ' << b_aim_civil << ' ' << b_aim_police << ' '
           << b_aim_prisoner << ' ' << b_aim_unknown << '\n';
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
-          << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap << '\n';
+          << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
+          << ' ' << b_pose_smooth << ' ' << f_pose_alpha << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
@@ -529,7 +532,8 @@ namespace zx {
                   >> b_aim_robber >> b_aim_civil >> b_aim_police
                   >> b_aim_prisoner >> b_aim_unknown;
             } else if (key == "esp") {
-                s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health >> b_esp_snap;
+                s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
+                  >> b_esp_snap >> b_pose_smooth >> f_pose_alpha;
             } else if (key == "groups") {
                 s >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
@@ -648,6 +652,8 @@ namespace zx {
         s.maxDistance = static_cast<float>(i_espdist);
         s.lineThickness = f_esp_thick;
         s.skeletonThickness = f_skel_thick;
+        s.poseSmoothing = b_pose_smooth;
+        s.poseSmoothAlpha = f_pose_alpha;
 
         // Radar
         s.radar = b_radar;
@@ -827,6 +833,12 @@ namespace zx {
             Color("Team", col_team);
             Slider<int>(T("Render-Distanz", "Render distance"), &i_espdist, 0, 1000, "%d m");
             Slider<float>(T("Linienstärke", "Line thickness"), &f_esp_thick, 0.5f, 4.0f, "%.1f px");
+            Check(T("Bewegung glätten", "Smooth motion"), &b_pose_smooth,
+                  T("Mittelt die Pose über mehrere Lesevorgänge. Schnelle Gegner werden automatisch weniger geglättet.",
+                    "Averages the pose across reads. Fast targets are smoothed less automatically."));
+            if (b_pose_smooth) {
+                Slider<float>(T("Glättung", "Smoothing"), &f_pose_alpha, 0.1f, 1.0f, "%.2f");
+            }
             Slider<float>(T("Skeleton-Dicke", "Skeleton thickness"), &f_skel_thick, 0.5f, 5.0f, "%.1f px");
             EndCard();
             BeginCard("##c1_1_1", "Radar");

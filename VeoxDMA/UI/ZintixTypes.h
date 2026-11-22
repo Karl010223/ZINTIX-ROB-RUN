@@ -133,6 +133,11 @@ struct EspSettings {
 
     // Fast Loot: Veox setzt den Fortschrittsbalken per DMA-Schreibzugriff auf
     // fertig und nullt die Verzoegerungen.  Unabhaengig vom World-ESP.
+    // Glaettung der Skelett- und Boxpose im Reader.  alpha ist das Gewicht des
+    // neuen Samples: 1 = ungeglaettet, kleiner = fluessiger, aber traeger.
+    bool poseSmoothing = true;
+    float poseSmoothAlpha = 0.4f;
+
     bool instantLoot = false;
     bool instantUnlock = false;
     bool worldDistance = true;

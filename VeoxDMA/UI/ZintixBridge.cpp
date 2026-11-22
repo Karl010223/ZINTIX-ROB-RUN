@@ -121,6 +121,12 @@ void PushToVeox(const crown::EspSettings& s) {
     p.BoxStyle = (s.boxStyle == 0) ? 0 : 1;   // Menue bietet nur noch diese beiden
     p.SkeletonUseColour = true;
     p.SkeletonColour = ToD2D(s.skeletonColor);
+    // Hing bisher am JSON-Wert fest, weil das Menue es nicht gesetzt hat.  Der
+    // Reader regelt alpha selbst nach: schnelle Ziele werden kaum geglaettet,
+    // stehende stark, ein Sprung ueber 0.25 Einheiten setzt hart nach.
+    p.PoseSmoothing = s.poseSmoothing;
+    p.PoseSmoothAlpha = s.poseSmoothAlpha;
+
     p.TeamColour = ToD2D(s.colorTeam);
 
     // Vom Nutzer abbestellt: Money-HUD und die "schaut dich an"-Anzeigen.
