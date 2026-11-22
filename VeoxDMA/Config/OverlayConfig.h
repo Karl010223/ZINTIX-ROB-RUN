@@ -52,6 +52,11 @@ public:
 	bool FPSEnabled = false;         // small FPS readout in the top-left
 	bool StatusPanel = true;         // feature status dots in the top-left
 	int FrameCap = 144;              // default 144 fps, 0 = uncapped
+	// Freie Tastenwahl.  MenuKey ist ein Index in eine Tabelle mit sieben
+	// Eintraegen; das Zintix-Menue laesst aber jede Taste binden.  Ist dieser
+	// Wert nicht 0, gilt er direkt als Virtual-Key und die Tabelle wird
+	// uebergangen.  Vom Menue gesetzt, daher nicht im JSON.
+	int MenuKeyVk = 0;
 	std::string FontName = "Maven Pro";
 	bool Transparent = true;         // per-pixel alpha over the game
 	bool HighContrastMenu = false;   // solid menu fills for bright scenes

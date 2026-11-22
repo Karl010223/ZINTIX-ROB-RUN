@@ -256,8 +256,12 @@ void PushToVeox(const crown::EspSettings& s) {
     o.StatusPanel = s.showStatus;
     o.MonitorIndex = s.overlayMonitor;
     o.FrameCap = s.fpsLimit;
+    // Der Index deckt nur sieben Tasten ab; alles andere ergab -1 und wurde
+    // stillschweigend verworfen -- man konnte die Taste einstellen, sie tat
+    // aber nichts.  MenuKeyVk gilt direkt und kennt jede Taste.
+    o.MenuKeyVk = s.menuKey;
     if (const int menuKeyIdx = MenuKeyIndexFromVk(s.menuKey); menuKeyIdx >= 0) {
-        o.MenuKey = menuKeyIdx;
+        o.MenuKey = menuKeyIdx;   // haelt Veox' eigene Config konsistent
     }
 }
 

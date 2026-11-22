@@ -249,6 +249,10 @@ static const int kPanicKeyVk[] = {
 
 static int GetMenuKeyVk()
 {
+	// Direkt gesetzter Virtual-Key hat Vorrang: nur so funktionieren auch
+	// Tasten, die nicht in kMenuKeyVk stehen.
+	if (const int vk = ConfigInstance.Overlay.MenuKeyVk; vk != 0)
+		return vk;
 	int idx = ConfigInstance.Overlay.MenuKey;
 	if (idx >= 0 && idx < (int)(sizeof(kMenuKeyVk) / sizeof(kMenuKeyVk[0])))
 		return kMenuKeyVk[idx];
