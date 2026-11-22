@@ -529,6 +529,35 @@ void DrawPlayers()
 	const float fontSize = (float)pcfg.FontSize;
 	ImFont* font = ImGui::GetFont();
 
+	// Stall-Erkennung.  Bleibt der Snapshot stehen, zeichnet das ESP den
+	// letzten Stand weiter: die Boxen stehen und springen beim naechsten
+	// Snapshot an die richtige Stelle.  Von aussen sieht das wie Nachhaengen
+	// aus, kommt aber nicht von der Glaettung.  Hier wird gemessen, wie alt
+	// der Snapshot ist und wie gross die Luecken zwischen zwei Snapshots sind.
+	{
+		static std::uint64_t lastStamp = 0;
+		static std::uint64_t worstGap = 0;
+		static int gapCount = 0;
+		const std::uint64_t nowMs = GetTickCount64();
+		if (snapshot->stampMs != 0 && snapshot->stampMs != lastStamp) {
+			if (lastStamp != 0 && snapshot->stampMs > lastStamp) {
+				const std::uint64_t gap = snapshot->stampMs - lastStamp;
+				if (gap > worstGap) worstGap = gap;
+				if (gap > 150) {
+					++gapCount;
+					VeoxDiag("esp: Snapshot-Luecke %llu ms (%d. Mal)", gap, gapCount);
+				}
+			}
+			lastStamp = snapshot->stampMs;
+		}
+		if (drawCount <= 3 || (drawCount % 500) == 0) {
+			const std::uint64_t age = (snapshot->stampMs != 0 && nowMs >= snapshot->stampMs)
+				? (nowMs - snapshot->stampMs) : 0;
+			VeoxDiag("esp #%d: Snapshot %llu ms alt, groesste Luecke %llu ms, %d Luecken >150ms",
+				drawCount, age, worstGap, gapCount);
+		}
+	}
+
 	// Eine Zeile, die alle Ursachen auf einmal beantwortet: keine Spieler,
 	// kein lokaler Bezug, alles weggeklippt, oder Schalter aus.
 	if (drawCount <= 3 || (drawCount % 500) == 0) {
