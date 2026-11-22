@@ -1,0 +1,128 @@
+name: Zintix Build und Discord
+
+# Laeuft in der Cloud, also auch wenn der eigene PC aus ist.
+# "Run workflow" im GitHub-UI startet es von Hand, z.B. vom Handy.
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "VeoxDMA/**"
+      - "VeoxDMA.sln"
+      - "Lib/**"
+      - "Include/**"
+      - ".github/workflows/zintix-build.yml"
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "Hinweis fuer die Discord-Nachricht"
+        required: false
+        default: ""
+
+concurrency:
+  group: zintix-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: MSBuild bereitstellen
+        uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+
+      # Der Toolset wird fest auf v143 gesetzt: lokal baut Karl mit VS 18
+      # (v145), der Runner hat VS 2022.  Ohne diese Angabe schlaegt der Build
+      # mit "Platformtoolset nicht gefunden" fehl.
+      - name: Release x64 bauen
+        shell: pwsh
+        run: |
+          msbuild VeoxDMA.sln `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            /m /nologo `
+            /flp:"logfile=build-errors.txt;errorsonly" `
+            /flp1:"logfile=build-warnings.txt;warningsonly"
+
+      - name: Fehlerprotokoll zeigen
+        if: failure()
+        shell: pwsh
+        run: |
+          if (Test-Path build-errors.txt) { Get-Content build-errors.txt }
+
+      - name: Ergebnis pruefen
+        shell: pwsh
+        run: |
+          $exe = "Build\Release\VeoxDMA\ZintixRobRun.exe"
+          if (-not (Test-Path $exe)) { throw "Build hat $exe nicht erzeugt." }
+          $item = Get-Item $exe
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
+          "EXE=$exe"                                   >> $env:GITHUB_ENV
+          "SIZE_MB=$([math]::Round($item.Length/1MB,1))" >> $env:GITHUB_ENV
+          "SHA12=$($sha.Substring(0,12).ToLower())"    >> $env:GITHUB_ENV
+          # Version aus dem Updater lesen, damit die Nachricht sie nennt.
+          $v = (Select-String -Path "VeoxDMA\Misc\Updater.h" `
+                -Pattern 'kCurrentVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Paket zusammenstellen
+        shell: pwsh
+        run: |
+          $out = "package"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item $env:EXE $out
+          foreach ($d in "vmm.dll", "leechcore.dll", "FTD3XX.dll", "OrbitResources.dll") {
+            if (Test-Path "Lib\$d") { Copy-Item "Lib\$d" $out }
+          }
+          if (Test-Path "tools\city_colliders.bvh") { Copy-Item "tools\city_colliders.bvh" $out }
+          if (Test-Path "maps") { Copy-Item "maps" (Join-Path $out "maps") -Recurse }
+          Compress-Archive -Path "$out\*" -DestinationPath "ZintixRobRun.zip" -Force
+
+      - name: Artefakte anhaengen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZintixRobRun
+          path: |
+            package/**
+            build-warnings.txt
+          retention-days: 30
+
+      # Der Webhook liegt als Repository-Geheimnis, nicht im Code.  Fehlt er,
+      # wird der Schritt uebersprungen statt den Build rot zu faerben.
+      - name: In den Discord-Kanal posten
+        if: ${{ secrets.ZINTIX_DISCORD_WEBHOOK != '' }}
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.ZINTIX_DISCORD_WEBHOOK }}
+          NOTE: ${{ github.event.inputs.note }}
+        shell: pwsh
+        run: |
+          $lines = @(
+            "**ZintixRobRun** $env:VERSION - Cloud-Build",
+            "Datei: ``ZintixRobRun.exe`` ($env:SIZE_MB MB)",
+            "SHA256: ``$env:SHA12...``",
+            "Commit: ``$($env:GITHUB_SHA.Substring(0,8))`` von $env:GITHUB_ACTOR"
+          )
+          if ($env:NOTE) { $lines += "Hinweis: $env:NOTE" }
+          $payload = @{ content = ($lines -join "`n") } | ConvertTo-Json -Compress
+
+          # Wie lokal: das JSON ueber eine Datei, sonst zerlegt die Shell die
+          # Anfuehrungszeichen und Discord antwortet mit HTTP 400.
+          $pj = Join-Path $env:RUNNER_TEMP "payload.json"
+          [IO.File]::WriteAllText($pj, $payload, (New-Object Text.UTF8Encoding $false))
+
+          $code = & curl.exe -s -S -w "%{http_code}" -X POST -H "Expect:" `
+            -F "payload_json=<$pj;type=application/json" `
+            -F "file1=@$env:EXE" `
+            "$env:DISCORD_WEBHOOK"
+          $status = ($code | Select-Object -Last 1) -replace '[^0-9]', ''
+          if ($status -ne "200" -and $status -ne "204") {
+            throw "Discord antwortete mit HTTP $status"
+          }
+          Write-Host "Gepostet."

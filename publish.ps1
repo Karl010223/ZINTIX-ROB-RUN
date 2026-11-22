@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Builds, stages runtime assets, and packages ZINTIX_ROB_RUN for release.
+    Builds, stages runtime assets, and packages VeoxDMA for release.
 
 .DESCRIPTION
-    1. MSBuild ZINTIX_ROB_RUN.sln (Release|x64).
-    2. Copies runtime assets next to ZINTIX_ROB_RUN.exe:
+    1. MSBuild VeoxDMA.sln (Release|x64).
+    2. Copies runtime assets next to VeoxDMA.exe:
          - city_colliders.bvh (from tools\)
          - maps\*.png          (from maps\)
        vmm.dll / leechcore.dll / FTD3XX.dll are emitted by the build itself.
-    3. Zips the publish folder into _upload\ZINTIX_ROB_RUN.zip.
+    3. Zips the publish folder into _upload\VeoxDMA.zip.
 
 .PARAMETER MSBuild
     Full path to MSBuild.exe. Resolved via vswhere if not supplied.
@@ -31,17 +31,17 @@ $ErrorActionPreference = "Stop"
 $RepoRoot   = $PSScriptRoot
 Set-Location $RepoRoot
 
-$Sln        = Join-Path $RepoRoot "ZINTIX_ROB_RUN.sln"
-$PublishDir = Join-Path $RepoRoot "Build\Release\ZINTIX_ROB_RUN"
-$ExeName    = "ZINTIX_ROB_RUN.exe"
+$Sln        = Join-Path $RepoRoot "VeoxDMA.sln"
+$PublishDir = Join-Path $RepoRoot "Build\Release\VeoxDMA"
+$ExeName    = "ZintixRobRun.exe"
 $PublishExe = Join-Path $PublishDir $ExeName
 $LibDir     = Join-Path $RepoRoot "Lib"
-$RuntimeDlls = @("vmm.dll", "leechcore.dll", "FTD3XX.dll")
+$RuntimeDlls = @("vmm.dll", "leechcore.dll", "FTD3XX.dll", "OrbitResources.dll")
 $BvhSrc     = Join-Path $RepoRoot "tools\city_colliders.bvh"
 $MapsSrc    = Join-Path $RepoRoot "maps"
 $MapsDst    = Join-Path $PublishDir "maps"
 $UploadDir  = Join-Path $RepoRoot "_upload"
-$ZipPath    = Join-Path $UploadDir "ZINTIX_ROB_RUN.zip"
+$ZipPath    = Join-Path $UploadDir "ZintixRobRun.zip"
 
 function Write-Step($msg) {
     Write-Host "`n==> $msg" -ForegroundColor Cyan
@@ -91,7 +91,7 @@ if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE" }
 if (-not (Test-Path $PublishExe)) { throw "Build did not produce '$PublishExe'" }
 
 # ---- 2. stage runtime assets ------------------------------------------------
-# MSBuild only emits ZINTIX_ROB_RUN.exe; the project links against vmm.lib /
+# MSBuild only emits VeoxDMA.exe; the project links against vmm.lib /
 # leechcore.lib / FTD3XX.lib but does NOT copy their runtime DLLs. Those
 # three DLLs, the BVH, and the radar PNGs are all repo assets we stage
 # here, so the zip is a drop-in run folder.
@@ -123,7 +123,7 @@ if ($mapCount -eq 0) { throw "No radar PNGs were copied from '$MapsSrc'." }
 $StaleInfoDb = Join-Path $PublishDir "info.db"
 if (Test-Path $StaleInfoDb) { Remove-Item $StaleInfoDb -Force }
 
-# Strip debug symbols: MSVC Release still emits ZINTIX_ROB_RUN.pdb, and the DMA
+# Strip debug symbols: MSVC Release still emits VeoxDMA.pdb, and the DMA
 # DLLs can arrive with their own .pdb siblings. They are not needed at
 # runtime and leak symbol names / build paths through the zip.
 $pdbs = Get-ChildItem $PublishDir -Recurse -Filter *.pdb -File

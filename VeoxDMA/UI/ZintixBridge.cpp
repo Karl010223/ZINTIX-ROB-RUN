@@ -1,0 +1,381 @@
+// Bridges the Zintix menu onto the Veox backend.
+//
+// The menu writes into a crown::EspSettings instance exactly as it did in the
+// original project.  Once per frame this file mirrors that struct onto
+// ConfigInstance, which is what the ESP, the aimbot, the radar and the world
+// ESP actually read.  All of the mapping lives here, so the menu file stays a
+// verbatim copy and the two field sets can be compared in one place.
+//
+// The flow is deliberately one-way.  The menu keeps its widget state in its own
+// file-static variables and rewrites EspSettings from them on every Render(),
+// so anything written back into EspSettings from here would be discarded on the
+// next frame.  That makes the menu the single source of truth for every setting
+// it owns; it persists them itself under zintix_configs\.  Veox settings the
+// menu has no control over are left untouched and keep their config values --
+// among them NativeEspCamera and PoseSmoothing, which is what keeps the
+// projection stable while turning.
+
+#include "ZintixMenu.h"
+
+#include "../Config/ConfigInstance.h"
+#include "../Misc/Colour.h"
+#include "../Overlay/Overlay.h"
+#include "../Aim/AimController.h"
+#include "../Input/DeviceSession.h"
+#include "VeoxMenu.h"
+
+#include <cstdlib>
+#include <iterator>
+#include <string>
+
+// Defined in Main.cpp with external linkage but not exposed by any header.
+// Declared at file scope on purpose: inside the anonymous namespace below this
+// would declare a different, internal-linkage function and fail to link.
+void RequestReattach();
+
+namespace {
+
+crown::EspSettings g_settings;
+crown::Snapshot g_snapshot;
+bool g_initialised = false;
+
+inline D2D1::ColorF ToD2D(const ImVec4& c) {
+    return Colour(static_cast<UINT8>(c.x * 255.0f + 0.5f),
+                  static_cast<UINT8>(c.y * 255.0f + 0.5f),
+                  static_cast<UINT8>(c.z * 255.0f + 0.5f),
+                  static_cast<UINT8>(c.w * 255.0f + 0.5f));
+}
+
+// Both MenuKey and AimKey are indices into fixed tables on the Veox side, not
+// virtual-key codes -- Overlay::kMenuKeyVk and Aim::kKeys.  The Zintix menu
+// stores VK codes, so writing those straight through would pick the wrong key
+// (or, out of range, silently fall back to Insert).  These translate; an
+// unknown code leaves the Veox setting untouched.
+
+int MenuKeyIndexFromVk(int vk) {
+    switch (vk) {
+        case VK_INSERT: return 0;
+        case VK_HOME:   return 1;
+        case VK_DELETE: return 2;
+        case VK_END:    return 3;
+        case VK_F11:    return 4;
+        case VK_F12:    return 5;
+        case VK_RSHIFT: return 6;
+        default:        return -1;
+    }
+}
+
+int AimKeyIndexFromVk(int vk) {
+    switch (vk) {
+        case VK_RBUTTON:  return 0;
+        case VK_LBUTTON:  return 1;
+        case VK_LMENU:    return 2;
+        case VK_SHIFT:    return 3;  // the menu offers one generic Shift
+        case VK_LSHIFT:   return 3;
+        case VK_XBUTTON1: return 4;  // Mouse 4
+        case VK_XBUTTON2: return 5;  // Mouse 5
+        case VK_MBUTTON:  return 6;
+        case VK_LCONTROL: return 7;
+        case VK_CAPITAL:  return 8;
+        case VK_SPACE:    return 9;
+        case VK_TAB:      return 10;
+        case 'C':         return 11;
+        case 'V':         return 12;
+        case 'E':         return 13;
+        case 'F':         return 14;
+        case 'Q':         return 15;
+        case 'X':         return 16;
+        case 'Z':         return 17;
+        default:          return -1;
+    }
+}
+
+// Menu -> Veox, every frame.
+void PushToVeox(const crown::EspSettings& s) {
+    auto& p = ConfigInstance.Player;
+    auto& a = ConfigInstance.Aim;
+    auto& r = ConfigInstance.Radar;
+    auto& w = ConfigInstance.World;
+    auto& o = ConfigInstance.Overlay;
+
+    // There is no single ESP master switch on the Veox side, so the menu's
+    // `enabled` is folded into each drawing toggle.
+    const bool on = s.enabled;
+
+    p.BoxEsp = on && s.boxes;
+    p.Health = on && s.health;
+    p.Distance = on && s.distance;
+    p.Snaplines = on && s.snaplines;
+    p.Skeleton = on && s.skeleton;
+    p.ShowRole = on && s.roleLabel;
+    p.ExpRoleColors = s.roleColors;
+    p.SkeletonThickness = s.skeletonThickness;
+    p.FontSize = s.roleFontSize;
+    p.MaxDistance = static_cast<int>(s.maxDistance);
+
+    // Fields added to PlayerConfig for controls the Veox menu did not have.
+    p.Names = on && s.names;
+    p.BoxThickness = s.lineThickness;
+    // The menu offers 2D / corner / 3D; Veox draws no 3D box, so that choice
+    // falls back to corner brackets rather than drawing nothing.
+    p.BoxStyle = (s.boxStyle == 0) ? 0 : 1;   // Menue bietet nur noch diese beiden
+    p.SkeletonUseColour = true;
+    p.SkeletonColour = ToD2D(s.skeletonColor);
+    p.TeamColour = ToD2D(s.colorTeam);
+
+    // Vom Nutzer abbestellt: Money-HUD und die "schaut dich an"-Anzeigen.
+    // Als Schalter statt per Loeschung, damit sie sich zurueckholen lassen.
+    p.ExpMoneyHud = false;
+    p.LookingAtYou = false;
+    p.LookingAlert = false;
+    // Das Menue beschriftet diesen Schalter als Statuszeichen; er steuert
+    // [KD] [KO] [SUR] [HC] [V] [C] [S] und das kritische [!].
+    p.ShowState = s.roleWanted;
+    // Per-role ESP filter.  "Wanted" has no Veox role of its own, so the
+    // fourth Veox role (Hubber) is left visible instead of being driven by an
+    // unrelated toggle.
+    p.ShowCriminals = s.roleRobber;
+    p.ShowPolice = s.rolePolice;
+    p.ShowCivilians = s.roleCivil;
+
+    p.BoxColour = ToD2D(s.boxColor);
+    p.SnaplineColour = ToD2D(s.colorSnapline);
+    p.NameColour = ToD2D(s.colorName);
+    p.DistanceColour = ToD2D(s.colorDistance);
+    p.HealthTextColour = ToD2D(s.colorHealth);
+    p.VisibleColour = ToD2D(s.colorVisible);
+    p.HiddenColour = ToD2D(s.colorHidden);
+    p.CriminalColour = ToD2D(s.roleColorRobber);
+    p.PoliceColour = ToD2D(s.roleColorPolice);
+    p.CivilianColour = ToD2D(s.roleColorCivil);
+    p.HubberColour = ToD2D(s.roleColorUnknown);
+    p.StateColour = ToD2D(s.roleColorWanted);
+
+    a.Enabled = s.aim.enabled;
+    a.Fov = static_cast<int>(s.aim.fovDegrees);
+    if (const int aimKeyIdx = AimKeyIndexFromVk(s.aim.key); aimKeyIdx >= 0) {
+        a.AimKey = aimKeyIdx;
+    }
+    a.Smoothness = s.aim.smoothness;
+    // "Aim Speed" hatte bisher kein Ziel.  HardwareGain skaliert den
+    // Pixelfehler vor dem Senden ans Geraet; die Kurve ist so gelegt, dass der
+    // Menue-Standard 65 genau 1.0 ergibt, also Veox' eigenem Standard entspricht.
+    {
+        const float sp = static_cast<float>(s.aim.speed < 0 ? 0 : (s.aim.speed > 100 ? 100 : s.aim.speed));
+        a.HardwareGain = (sp <= 65.0f) ? (0.25f + (sp / 65.0f) * 0.75f)
+                                       : (1.0f + ((sp - 65.0f) / 35.0f) * 2.0f);
+    }
+    a.TargetBone = s.aim.bone;
+    a.TargetPriority = s.aim.priority;
+    a.MaxDistance = s.aim.maxDistance;
+    a.VisibleBonesOnly = s.aim.visibleOnly;
+    a.ExpIgnoreTeammates = s.aim.ignoreTeam;
+    a.ShowFov = s.fovCircle;
+
+    a.ExpIgnorePolice = !s.aim.aimPolice;
+    a.ExpIgnoreCivilian = !s.aim.aimCivil;
+    a.ExpIgnoreCriminal = !s.aim.aimRobber;
+    // Rolle "Hubber" -- das Menue nennt sie "Unbekannt".
+    a.ExpIgnoreHubber = !s.aim.aimUnknown;
+
+    // Written only on an actual change: this runs every frame, and the device
+    // strings are picked up by the connection code on another code path.
+    // Assigning them unconditionally would mean four heap allocations per
+    // frame and a needlessly wide window for a concurrent read.
+    if (a.ComPort != s.mouse.makcuPort) a.ComPort = s.mouse.makcuPort;
+    // Ohne ManualPort verwirft OpenSerial() den eingetippten Port (selected.clear())
+    // und sucht selbst nach CH340/CP210 -- das Feld im Menue waere wirkungslos.
+    // Leer gelassen bleibt die Automatik aktiv.
+    if (const bool manual = !s.mouse.makcuPort.empty(); a.ManualPort != manual) {
+        a.ManualPort = manual;
+    }
+    if (a.IpAddr != s.mouse.kmboxAddress) a.IpAddr = s.mouse.kmboxAddress;
+    if (a.MacId != s.mouse.kmboxUuid) a.MacId = s.mouse.kmboxUuid;
+    // The menu stores a raw baud rate, Veox an index into its own table
+    // { 115200, 921600, 1500000, 2000000, 3000000, 4000000 }.
+    a.BaudIndex = (s.mouse.makcuBaud >= 4000000) ? 5 : 0;
+    if (const std::string netPort = std::to_string(s.mouse.kmboxPort);
+        a.NetPort != netPort) {
+        a.NetPort = netPort;
+    }
+    // Veox device table: 0 Off, 1 Kmbox USB, 2 Kmbox Net, 3 Makcu,
+    // 4 Makcu Controller, 5 Ferrum, 6 Makcu Medius, 7 Kmbox NB Pro.
+    // Gemappt wird die rohe Menuewahl, nicht der Backend-Enum: der kennt nur
+    // drei Treiber, weshalb "KMBox B+" sonst beim Makcu-Protokoll landete
+    // statt beim eigenen Kmbox-USB-Treiber.
+    switch (s.mouse.deviceChoice) {
+        case 1:  a.DeviceIndex = 1; break;   // KMBox B+  -> Kmbox USB
+        case 2:  a.DeviceIndex = 2; break;   // KMBox Net -> Kmbox Net
+        case 3:  a.DeviceIndex = 3; break;   // Makcu     -> Makcu
+        case 0:  a.DeviceIndex = 3; break;   // Auto      -> serieller Makcu
+        default: a.DeviceIndex = 0; break;   // None
+    }
+
+    r.Enabled = s.radar;
+    r.Size = static_cast<float>(s.radarSize);
+    r.Zoom = s.radarZoom;
+
+    w.Enabled = s.worldEsp;
+    w.MaxDistance = s.worldMaxDistance;
+    w.ShowDistance = s.worldDistance;
+    w.FontSize = s.worldTextSize;
+
+    // Fast Loot haengt nicht am World-ESP: Veox' Aim-Worker ruft TickInstantLoot
+    // und TickInstantUnlock alle 50 ms auf, unabhaengig vom Aimbot.
+    w.InstantLoot = s.instantLoot;
+    w.InstantUnlock = s.instantUnlock;
+
+    // The menu keeps one bit per crown::WorldCategory; Veox groups the same
+    // pickups into coarser switches.  Only applied while the world ESP is on,
+    // so an untouched mask cannot silently clear Veox's own defaults.
+    if (s.worldEsp) {
+        const auto has = [&](crown::WorldCategory c) {
+            return (s.worldMask & (1u << static_cast<int>(c))) != 0u;
+        };
+        using WC = crown::WorldCategory;
+        w.Valuables = has(WC::Cash) || has(WC::Gold) || has(WC::Jewelry);
+        w.DroppedBags = has(WC::LootBag);
+        w.Containers = has(WC::Safe) || has(WC::Register) || has(WC::Atm);
+        w.Vehicles = has(WC::Vehicle) || has(WC::PoliceCar);
+        w.FirstAidCabinets = has(WC::Medkit);
+        w.SecurityAlarms = has(WC::Alarm);
+        // WC::Other is set unconditionally by the menu as a catch-all, so it is
+        // deliberately left out here -- including it would pin w.Loot to true
+        // and make the weapon/ammo/armour/key/tool toggles do nothing.
+        w.Loot = has(WC::Weapon) || has(WC::Ammo) || has(WC::Armor) ||
+                 has(WC::Key) || has(WC::Tool);
+    }
+
+    o.FPSEnabled = s.showFps;
+    o.StatusPanel = s.showStatus;
+    o.MonitorIndex = s.overlayMonitor;
+    o.FrameCap = s.fpsLimit;
+    if (const int menuKeyIdx = MenuKeyIndexFromVk(s.menuKey); menuKeyIdx >= 0) {
+        o.MenuKey = menuKeyIdx;
+    }
+}
+
+// Status the menu displays but nothing in this build was filling: without
+// these the panel showed "not connected" and an idle aim key for ever.
+void RefreshStatus(crown::EspSettings& s) {
+    using namespace Base::Hardware;
+
+    s.aimKeyDown = Aim::IsKeyHeld(ConfigInstance.Aim.AimKey);
+
+    const Status st = Session().GetStatus();
+    s.mouseOk = st.state == LinkState::Ready;
+    switch (st.state) {
+        case LinkState::Ready:
+            s.mouseStatus = st.endpoint.empty() ? std::string("ready") : st.endpoint;
+            break;
+        case LinkState::Connecting:         s.mouseStatus = "connecting"; break;
+        case LinkState::Recovering:         s.mouseStatus = "recovering"; break;
+        case LinkState::NeedsConfiguration: s.mouseStatus = "needs configuration"; break;
+        default:
+            s.mouseStatus = st.error.empty() ? std::string("off") : st.error;
+            break;
+    }
+}
+
+// Main.cpp connects the aim device once at startup, before the menu exists and
+// from Veox's own config.  Without this the device picked in the Zintix menu
+// would never be opened and its Connect button would do nothing.
+void ConnectAimDevice() {
+    using namespace Base::Hardware;
+    static constexpr DeviceKind kKinds[] = {
+        DeviceKind::Off, DeviceKind::KmboxUsb, DeviceKind::KmboxNet, DeviceKind::Makcu,
+        DeviceKind::Controller, DeviceKind::Ferrum, DeviceKind::Medius, DeviceKind::KmboxNbPro };
+    static constexpr int kBaud[] = { 115200, 921600, 1500000, 2000000, 3000000, 4000000 };
+
+    const auto& saved = ConfigInstance.Aim;
+    if (saved.DeviceIndex <= 0 ||
+        static_cast<unsigned>(saved.DeviceIndex) >= std::size(kKinds)) {
+        Session().Disconnect();
+        return;
+    }
+
+    DeviceConfig cfg;
+    cfg.kind = kKinds[saved.DeviceIndex];
+    cfg.port = saved.ComPort;
+    cfg.ip = saved.IpAddr;
+    cfg.networkPort = saved.NetPort;
+    cfg.mac = saved.MacId;
+    const unsigned baudIdx = static_cast<unsigned>(saved.BaudIndex);
+    cfg.baud = baudIdx < std::size(kBaud) ? kBaud[baudIdx] : 115200;
+    cfg.manualPort = saved.ManualPort || cfg.kind == DeviceKind::Ferrum;
+    cfg.ferrumController = saved.FerrumController;
+    Session().Connect(cfg);
+}
+
+}  // namespace
+
+namespace ZintixMenu {
+
+void Init() {
+    // Veox's own menu init still runs: it sets up menu-side state and sprites
+    // that other parts of the overlay reach into.  Only Draw() is replaced.
+    VeoxMenu::Init();
+
+    zx::ApplyStyle();
+    // ApplyDefaults loads zintix_configs\config.cfg itself and then fills
+    // g_settings from the menu's widget state.
+    zx::ApplyDefaults(g_settings);
+    g_initialised = true;
+
+    // Draw() -- and with it PushToVeox -- only runs while the menu is open, so
+    // without this the saved Zintix config would not reach the backend until
+    // the user opened the menu once.
+    PushToVeox(g_settings);
+
+    // Same reason: open the saved aim device now instead of waiting for the
+    // first time the menu is opened.
+    if (g_settings.mouseReconnect) {
+        g_settings.mouseReconnect = false;
+        ConnectAimDevice();
+    }
+}
+
+void Draw(bool attached, const std::string& statusText) {
+    if (!g_initialised) {
+        Init();
+    }
+    RefreshStatus(g_settings);
+
+    // Das Menue leitet seine DMA-Anzeige aus diesen beiden Feldern ab; ohne sie
+    // stand sie dauerhaft auf "Getrennt".
+    g_snapshot.attached = attached;
+    g_snapshot.status = statusText;
+
+    // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
+    // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.
+    const bool dmaError = !attached && statusText.find("Failed") != std::string::npos;
+    zx::Render(g_settings, g_snapshot, dmaError);
+    PushToVeox(g_settings);
+
+    // The menu raises this whenever the device selection changes, and once at
+    // startup via ApplyDefaults.
+    if (g_settings.mouseReconnect) {
+        g_settings.mouseReconnect = false;
+        ConnectAimDevice();
+    }
+
+    // "DMA neu verbinden" in the menu.  The consumer clears the flag, which is
+    // what the original project's main loop did too.
+    if (g_settings.requestDmaReconnect) {
+        g_settings.requestDmaReconnect = false;
+        RequestReattach();
+    }
+
+    // The menu's Unload button sets this; route it to the same clean shutdown
+    // the exit hotkey uses instead of leaving the button dead.
+    if (g_settings.requestUnload) {
+        g_settings.requestUnload = false;
+        Overlay::RequestExit();
+    }
+}
+
+bool ShouldUnload() {
+    return g_settings.requestUnload;
+}
+
+}  // namespace ZintixMenu

@@ -362,3 +362,6 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /_upload
+_upload/
+webhook.txt
+bot-token.txt

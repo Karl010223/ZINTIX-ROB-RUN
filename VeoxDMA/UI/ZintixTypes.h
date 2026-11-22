@@ -1,0 +1,183 @@
+#pragma once
+
+// Standalone copies of the few types the Zintix menu binds to.  The menu was
+// written against the crown engine; rather than rewriting its ~125 bindings,
+// the structs it writes into are reproduced here and ZintixBridge mirrors them
+// onto ConfigInstance once per frame.  Keeping the menu untouched means it can
+// still be diffed against the original.
+
+#include <string>
+
+#include "imgui.h"
+
+namespace crown {
+
+enum class WorldCategory : int {
+    Cash = 0, Gold, Jewelry, LootBag, Safe, Atm, Register, Weapon, Ammo, Medkit,
+    Armor, Key, Tool, Vehicle, PoliceCar, Delivery, Door, Camera, Alarm, Other, Count
+};
+
+enum class MouseBackend : int {
+    None = 0,
+    Makcu = 1,     // MAKCU USB HID interceptor, serial "km.move(x,y)"
+    KmBoxNet = 2,  // KMBox Net, UDP packet protocol
+    Auto = 3       // try the serial device, then KMBox Net
+};
+
+struct MouseConfig {
+    MouseBackend backend = MouseBackend::None;
+
+    // Rohe Auswahl aus dem Menue.  MouseBackend kennt nur drei Treiber, Veox
+    // aber acht; ohne dieses Feld landen KMBox B+ und Makcu beim selben.
+    int deviceChoice = 0;
+
+    std::string makcuPort;
+    int makcuBaud = 115200;
+
+    std::string kmboxAddress = "192.168.2.188";
+    int kmboxPort = 6400;
+    std::string kmboxUuid = "A1B2C3D4";
+};
+
+struct AimSettings {
+    bool enabled = false;
+
+    int key = 0x05;  // VK_XBUTTON1 (mouse 4)
+    bool toggle = false;
+
+    float fovDegrees = 25.0f;
+    float strength = 1.0f;
+    float smooth = 1.0f;
+    int maxDistance = 400;
+    int priority = 0;  // 0 crosshair, 1 distance, 2 lowest HP
+    int bone = 0;      // 0 head, 1 neck, 2 chest, 3 pelvis
+
+    bool targetHead = true;
+    bool visibleOnly = false;
+    bool ignoreTeam = false;
+    float gameAspect = 0.0f;
+
+    int speed = 65;       // 0..100
+    int smoothness = 35;  // 1..100
+    int smoothMode = 0;   // 0 advanced, 1 basic, 2 aim path
+
+    bool aimRobber = true;
+    bool aimCivil = false;
+    bool aimPolice = false;
+    bool aimPrisoner = false;
+    bool aimUnknown = false;
+};
+
+// The menu only ever takes this by const reference and never reads a member,
+// so an empty stand-in keeps its signature intact.
+// Das Menue liest aus dem Snapshot nur diese zwei Felder; die Bridge fuellt
+// sie aus den Argumenten, die Veox an Draw() uebergibt.
+struct Snapshot {
+    bool attached = false;
+    std::string status;
+};
+
+struct EspSettings {
+    bool enabled = true;
+
+    // Players
+    bool boxes = true;
+    int boxStyle = 0;  // 0 = 2D, 1 = corner, 2 = 3D
+    bool names = true;
+    bool distance = true;
+    bool health = true;
+    bool snaplines = false;
+    bool skeleton = false;
+    float lineThickness = 1.5f;
+    float skeletonThickness = 1.5f;
+    int roleFontSize = 15;
+    bool fovCircle = false;
+
+    // Roles
+    bool roleLabel = true;
+    bool roleColors = true;
+    bool highlightSameRole = true;
+    bool roleRobber = true;
+    bool roleCivil = true;
+    bool rolePolice = true;
+    bool rolePrisoner = true;
+    bool roleUnknown = true;
+    bool roleWanted = false;
+
+    // Style
+    ImVec4 boxColor = ImVec4(0.36f, 0.55f, 1.00f, 1.00f);
+    ImVec4 roleColorRobber = ImVec4(1.00f, 0.37f, 0.37f, 1.00f);
+    ImVec4 roleColorCivil = ImVec4(0.92f, 0.92f, 0.95f, 1.00f);
+    ImVec4 roleColorPolice = ImVec4(0.35f, 0.67f, 1.00f, 1.00f);
+    ImVec4 roleColorPrisoner = ImVec4(0.75f, 0.50f, 1.00f, 1.00f);
+    ImVec4 roleColorUnknown = ImVec4(1.00f, 0.75f, 0.30f, 1.00f);
+    ImVec4 roleColorWanted = ImVec4(0.961f, 0.620f, 0.043f, 1.00f);
+    ImVec4 colorVisible = ImVec4(0.36f, 0.55f, 1.00f, 1.00f);
+    ImVec4 colorHidden = ImVec4(1.00f, 0.37f, 0.37f, 1.00f);
+    ImVec4 colorTeam = ImVec4(0.29f, 0.87f, 0.50f, 1.00f);
+    ImVec4 colorName = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
+    ImVec4 colorDistance = ImVec4(0.604f, 0.671f, 0.761f, 1.00f);
+    ImVec4 colorHealth = ImVec4(0.29f, 0.87f, 0.50f, 1.00f);
+    ImVec4 colorSnapline = ImVec4(0.36f, 0.55f, 1.00f, 1.00f);
+    ImVec4 skeletonColor = ImVec4(0.918f, 0.953f, 1.00f, 1.00f);
+
+    // Radar
+    bool radar = false;
+    int radarSize = 220;
+    float radarZoom = 1.5f;
+
+    // World ESP
+    bool worldEsp = false;
+    int worldMaxDistance = 250;
+    bool worldNames = true;
+
+    // Fast Loot: Veox setzt den Fortschrittsbalken per DMA-Schreibzugriff auf
+    // fertig und nullt die Verzoegerungen.  Unabhaengig vom World-ESP.
+    bool instantLoot = false;
+    bool instantUnlock = false;
+    bool worldDistance = true;
+    int worldTextSize = 12;
+    unsigned worldMask = 0;
+    ImVec4 worldColors[static_cast<int>(WorldCategory::Count)] = {};
+
+    // Projection / range
+    bool useGameFov = true;
+    float fovOverride = 75.0f;
+    float maxDistance = 600.0f;
+    float boxWidthScale = 0.55f;
+    int maxPlayers = 128;
+
+    // Interface
+    int menuKey = 0x2D;  // VK_INSERT
+    bool showStatus = true;
+    bool showFps = false;
+    int overlayMonitor = 0;
+    int overlayMode = 0;
+    int pollRate = 240;
+    int reconnectSeconds = 5;
+    float gameAspect = 0.0f;
+    bool requestDmaReconnect = false;
+    bool autoReconnect = true;
+
+    std::string requestDevice;
+    bool streamproof = false;
+    int fpsLimit = 0;  // 0 = uncapped
+    bool vsync = false;
+
+    // Debug
+    bool debugEntities = false;
+    bool debugOffsets = false;
+
+    AimSettings aim;
+    MouseConfig mouse;
+    bool mouseReconnect = true;
+    std::string mouseStatus = "off";
+    bool mouseOk = false;
+    bool aimActive = false;
+    bool aimKeyDown = false;
+    int aimTargetId = 0;
+
+    bool requestUnload = false;
+};
+
+}  // namespace crown

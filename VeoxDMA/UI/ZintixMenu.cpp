@@ -1,0 +1,1032 @@
+// ═══════════════════════════════════════════════════════════════════
+//  Zintix — generiert mit Zintix Studio, angepasst an crown dma.
+//      zx::ApplyStyle();                    // einmal nach CreateContext()
+//      zx::Render(settings, snapshot, dmaError);  // jeden Frame
+//  Alle Widgets schreiben direkt in crown::EspSettings (ApplyTo am Ende
+//  jedes Frames), Config/Profile/Buttons wirken auf die Engine.
+// ═══════════════════════════════════════════════════════════════════
+#include "ZintixMenu.h"
+
+#include "imgui.h"
+
+#include <algorithm>
+#include <cfloat>
+#include <cstdlib>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <type_traits>
+#include <vector>
+#include <Windows.h>
+
+namespace zx {
+
+    // ── Sprache (0 = Deutsch, 1 = English) — umschaltbar oben rechts im Menü ──
+    inline int g_lang = 0;
+    inline const char* T(const char* de, const char* en) { return g_lang ? en : de; }
+
+    // ── Einstellungen ───────────────────────────────────────────
+    inline bool  b_aimbot = true;
+    inline int   i_aimkey = 0;
+    inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift" };
+    inline int   i_aim_fov = 60;
+    inline bool  b_draw_fov = true;
+    inline int   i_smooth_mode = 0;
+    inline const char* const i_smooth_mode_items[] = { "Advanced", "Basic", "Aim path" };
+    inline float f_curve[25] = {};
+    inline int   i_aimspeed = 65;
+    inline int   i_smooth = 35;
+    inline int   i_priority = 0;
+    inline const char* const i_priority_items[] = { "Closest to crosshair", "Closest distance", "Lowest HP" };
+    inline bool  b_bones[4] = { false, false, false, false };
+    inline const char* const b_bones_items[] = { "Head", "Neck", "Chest", "Pelvis" };
+    inline int   i_maxdist = 300;
+    inline bool  b_vischeck = false;
+    inline bool  b_ignore_team = true;
+    inline bool  b_aim_robber = true;
+    inline bool  b_aim_civil = true;
+    inline bool  b_aim_police = true;
+    inline bool  b_aim_prisoner = true;
+    inline bool  b_aim_unknown = false;
+    inline bool  b_esp = true;
+    inline bool  b_esp_box = true;
+    inline float b_esp_box_col[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
+    inline bool  b_esp_skel = true;
+    inline float b_esp_skel_col[4] = { 0.918f, 0.953f, 1.0f, 1.0f };
+    inline bool  b_esp_name = true;
+    inline float b_esp_name_col[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    inline bool  b_esp_dist = true;
+    inline float b_esp_dist_col[4] = { 0.604f, 0.671f, 0.761f, 1.0f };
+    inline bool  b_esp_health = true;
+    inline float b_esp_health_col[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
+    inline bool  b_esp_snap = false;
+    inline float b_esp_snap_col[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
+    inline bool  b_esp_cops = true;
+    inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
+    inline bool  b_esp_robbers = true;
+    inline float b_esp_robbers_col[4] = { 0.937f, 0.267f, 0.267f, 1.0f };
+    inline bool  b_esp_civs = true;
+    inline float b_esp_civs_col[4] = { 0.639f, 0.639f, 0.639f, 1.0f };
+    inline bool  b_esp_wanted = true;
+    inline float b_esp_wanted_col[4] = { 0.961f, 0.62f, 0.043f, 1.0f };
+    inline bool  b_esp_role = true;
+    inline float b_esp_role_col[4] = { 0.918f, 0.953f, 1.0f, 1.0f };
+    inline int   i_role_font = 15;
+    inline int   i_box_style = 1;
+    // "3D" entfernt: das Backend zeichnet nur volle und Eck-Boxen.
+    inline const char* const i_box_style_items[] = { "2D", "Corner" };
+    inline float col_visible[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
+    inline float col_hidden[4] = { 0.937f, 0.267f, 0.267f, 1.0f };
+    inline float col_team[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
+    inline int   i_espdist = 500;
+    inline float f_esp_thick = 1.5f;
+    inline float f_skel_thick = 1.5f;
+    inline bool  b_radar = false;
+    inline int   i_radar_size = 220;
+    inline float f_radar_zoom = 1.5f;
+    inline bool  b_world = false;
+    inline int   i_world_dist = 250;
+    inline bool  b_world_names = true;
+    inline bool  b_instant_loot = false;
+    inline bool  b_instant_unlock = false;
+    inline bool  b_world_dist = true;
+    inline int   i_world_font = 12;
+    inline bool  b_w_cash = true;
+    inline float b_w_cash_col[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
+    inline bool  b_w_gold = true;
+    inline float b_w_gold_col[4] = { 0.984f, 0.749f, 0.141f, 1.0f };
+    inline bool  b_w_jewelry = true;
+    inline float b_w_jewelry_col[4] = { 0.91f, 0.475f, 0.976f, 1.0f };
+    inline bool  b_w_loot_bag = true;
+    inline float b_w_loot_bag_col[4] = { 0.639f, 0.902f, 0.208f, 1.0f };
+    inline bool  b_w_safe = true;
+    inline float b_w_safe_col[4] = { 0.976f, 0.451f, 0.086f, 1.0f };
+    inline bool  b_w_atm = true;
+    inline float b_w_atm_col[4] = { 0.133f, 0.827f, 0.933f, 1.0f };
+    inline bool  b_w_register = true;
+    inline float b_w_register_col[4] = { 0.22f, 0.741f, 0.973f, 1.0f };
+    inline bool  b_w_weapons = true;
+    inline float b_w_weapons_col[4] = { 0.937f, 0.267f, 0.267f, 1.0f };
+    inline bool  b_w_ammo = true;
+    inline float b_w_ammo_col[4] = { 0.988f, 0.647f, 0.647f, 1.0f };
+    inline bool  b_w_medkit = true;
+    inline float b_w_medkit_col[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
+    inline bool  b_w_armor = true;
+    inline float b_w_armor_col[4] = { 0.376f, 0.647f, 0.98f, 1.0f };
+    inline bool  b_w_keys = true;
+    inline float b_w_keys_col[4] = { 0.98f, 0.8f, 0.082f, 1.0f };
+    inline bool  b_w_tools = false;
+    inline float b_w_tools_col[4] = { 0.659f, 0.635f, 0.62f, 1.0f };
+    inline bool  b_w_vehicles = true;
+    inline float b_w_vehicles_col[4] = { 0.918f, 0.953f, 1.0f, 1.0f };
+    inline bool  b_w_police_cars = true;
+    inline float b_w_police_cars_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
+    inline bool  b_w_delivery = true;
+    inline float b_w_delivery_col[4] = { 0.984f, 0.573f, 0.235f, 1.0f };
+    inline bool  b_w_doors = false;
+    inline float b_w_doors_col[4] = { 0.604f, 0.671f, 0.761f, 1.0f };
+    inline bool  b_w_cameras = false;
+    inline float b_w_cameras_col[4] = { 0.957f, 0.247f, 0.369f, 1.0f };
+    inline bool  b_w_alarms = false;
+    inline float b_w_alarms_col[4] = { 0.984f, 0.443f, 0.522f, 1.0f };
+    inline int   key_menu = 0x2D; // INSERT
+    inline bool  b_watermark = true;
+    inline bool  b_show_fps = false;
+    inline int   i_lang = 0;
+    inline const char* const i_lang_items[] = { "Deutsch", "English" };
+    inline float col_accent[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
+    inline int   i_dma_state = 2; // 0 = rot, 1 = gelb, 2 = grün
+    inline const char* const i_dma_state_text[] = { "Disconnected", "Connecting…", "Connected" };
+    inline int   i_dma_device = 0;
+    inline int   i_dma_retry = 5;
+    inline int   i_dma_rate = 240;
+    inline int   i_aimdev_state = 1; // 0 = rot, 1 = gelb, 2 = grün
+    inline const char* const i_aimdev_state_text[] = { "Not found", "Connecting…", "Connected" };
+    inline int   i_aimdev = 0;
+    // "Arduino (Serial)" entfernt: dafuer gibt es im Backend keinen Treiber,
+    // die Wahl landete unbemerkt auf dem Makcu-Protokoll.
+    inline const char* const i_aimdev_items[] = { "Auto (detect)", "KMBox B+", "KMBox Net", "Makcu", "None" };
+    inline char  s_aimdev_port[64] = "";
+    inline int   i_aimdev_baud = 0;
+    // Nur Raten, die der Veox-Treiber wirklich kennt.  9600 stand hier frueher
+    // zur Auswahl, landete aber unbemerkt bei 115200.
+    inline const char* const i_aimdev_baud_items[] = { "115200", "4000000" };
+    inline int   i_overlay_monitor = 0;
+    inline char  s_monitor_items[8][64] = {};
+    inline bool  s_monitor_primary[8] = {};
+    inline const char* i_monitor_items[9] = {};
+    inline int   i_monitor_count = 0;
+    inline int   i_overlay_mode = 0;
+    inline const char* const i_overlay_mode_items[] = { "Fuser", "2. Monitor", "Window" };
+    inline int   i_fps = 240;
+    inline bool  b_vsync = false;
+    inline bool  b_overlay_streamproof = true;
+    inline int   i_game_res = 1;
+    inline const char* const i_game_res_items[] = { "2560×1440", "1920×1080", "1680×1050", "1280×960 (Stretched)" };
+    inline int   i_game_fov = 60;
+    inline bool  b_use_game_fov = true;
+    inline int   i_profile = 0;
+    inline const char* const i_profile_items[] = { "Default", "Legit", "Rage", "Custom" };
+    inline char  s_cfgname[64] = "my_config";
+    inline bool  b_dma_autoreconnect = true;
+
+    // ── Theme-Farben für eigene Widgets ─────────────────────────
+    inline ImU32 ColAccent  = IM_COL32(47, 155, 255, 255);
+    inline ImU32 ColAccent2 = IM_COL32(22, 133, 229, 255);
+    inline ImU32 ColTrack   = IM_COL32(31, 48, 73, 255);
+    inline ImU32 ColKnob    = IM_COL32(234, 243, 255, 255);
+    inline ImU32 ColOff     = IM_COL32(43, 68, 102, 255);
+    inline ImU32 ColCheck   = IM_COL32(4, 16, 31, 255);
+    inline ImU32 ColText3   = IM_COL32(127, 147, 173, 255);
+    inline ImU32 ColTabOn   = IM_COL32(93, 177, 255, 255);
+    inline ImU32 ColButton  = IM_COL32(19, 35, 60, 255);
+    inline ImU32 ColNav     = IM_COL32(11, 20, 35, 255);
+    inline float TrackH = 4.0f, Knob = 14.0f;
+
+    // ── Stil ────────────────────────────────────────────────────
+    void ApplyStyle() {
+        ImGuiStyle& s = ImGui::GetStyle();
+        s.WindowRounding = 12.0f; s.ChildRounding = 10.0f; s.FrameRounding = 7.0f;
+        s.PopupRounding = 7.0f; s.GrabRounding = 7.0f; s.ScrollbarRounding = 12.0f; s.TabRounding = 7.0f;
+        s.WindowBorderSize = 1.0f; s.ChildBorderSize = 1.0f; s.FrameBorderSize = 1.0f; s.PopupBorderSize = 1.0f;
+        s.WindowPadding = ImVec2(18.0f, 18.0f); s.FramePadding = ImVec2(11.0f, 8.0f);
+        s.ItemSpacing = ImVec2(9.0f, 4.0f); s.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
+        s.GrabMinSize = 14.0f; s.ScrollbarSize = 10.0f; s.WindowTitleAlign = ImVec2(0.5f, 0.5f);
+        ImVec4* c = s.Colors;
+        c[ImGuiCol_WindowBg]             = ImVec4(0.027f, 0.051f, 0.102f, 1.0f);
+        c[ImGuiCol_ChildBg]              = ImVec4(0.059f, 0.102f, 0.173f, 1.0f);
+        c[ImGuiCol_PopupBg]              = ImVec4(0.059f, 0.102f, 0.173f, 1.0f);
+        c[ImGuiCol_Border]               = ImVec4(0.122f, 0.188f, 0.286f, 1.0f);
+        c[ImGuiCol_BorderShadow]         = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_Text]                 = ImVec4(0.765f, 0.831f, 0.918f, 1.0f);
+        c[ImGuiCol_TextDisabled]         = ImVec4(0.498f, 0.576f, 0.678f, 1.0f);
+        c[ImGuiCol_FrameBg]              = ImVec4(0.043f, 0.082f, 0.149f, 1.0f);
+        c[ImGuiCol_FrameBgHovered]       = ImVec4(0.094f, 0.133f, 0.2f, 1.0f);
+        c[ImGuiCol_FrameBgActive]        = ImVec4(0.129f, 0.169f, 0.235f, 1.0f);
+        c[ImGuiCol_TitleBg]              = ImVec4(0.043f, 0.078f, 0.137f, 1.0f);
+        c[ImGuiCol_TitleBgActive]        = ImVec4(0.043f, 0.078f, 0.137f, 1.0f);
+        c[ImGuiCol_MenuBarBg]            = ImVec4(0.043f, 0.078f, 0.137f, 1.0f);
+        c[ImGuiCol_ScrollbarBg]          = ImVec4(0, 0, 0, 0);
+        c[ImGuiCol_ScrollbarGrab]        = ImVec4(0.169f, 0.267f, 0.4f, 1.0f);
+        c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.243f, 0.337f, 0.459f, 1.0f);
+        c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_CheckMark]            = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_SliderGrab]           = ImVec4(0.918f, 0.953f, 1.0f, 1.0f);
+        c[ImGuiCol_SliderGrabActive]     = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_Button]               = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
+        c[ImGuiCol_ButtonHovered]        = ImVec4(0.141f, 0.204f, 0.298f, 1.0f);
+        c[ImGuiCol_ButtonActive]         = ImVec4(0.184f, 0.608f, 1.0f, 0.55f);
+        c[ImGuiCol_Header]               = ImVec4(0.184f, 0.608f, 1.0f, 0.18f);
+        c[ImGuiCol_HeaderHovered]        = ImVec4(0.184f, 0.608f, 1.0f, 0.26f);
+        c[ImGuiCol_HeaderActive]         = ImVec4(0.184f, 0.608f, 1.0f, 0.34f);
+        c[ImGuiCol_Separator]            = ImVec4(0.122f, 0.188f, 0.286f, 1.0f);
+        c[ImGuiCol_SeparatorHovered]     = ImVec4(0.184f, 0.608f, 1.0f, 0.6f);
+        c[ImGuiCol_SeparatorActive]      = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_Tab]                  = ImVec4(0.043f, 0.078f, 0.137f, 1.0f);
+        c[ImGuiCol_TabHovered]           = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
+        c[ImGuiCol_TabSelected]          = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
+        c[ImGuiCol_TabSelectedOverline]  = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_PlotLines]            = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_PlotHistogram]        = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_TextSelectedBg]       = ImVec4(0.184f, 0.608f, 1.0f, 0.35f);
+    }
+
+    // ── Widgets ─────────────────────────────────────────────────
+    inline void Label(const char* text) { ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(text); }
+    inline void RightAlign(float w) { ImGui::SameLine(); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w); }
+    inline void Tip(const char* t) { if (t && t[0] && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", t); }
+
+    inline bool Check(const char* label, bool* v, const char* tip = nullptr) {
+        Label(label); RightAlign(ImGui::GetFrameHeight());
+        ImGui::PushID(label); const bool r = ImGui::Checkbox("##v", v); ImGui::PopID(); Tip(tip); return r;
+    }
+    inline bool Toggle(const char* label, bool* v, const char* tip = nullptr) {
+        Label(label);
+        const float h = ImGui::GetFrameHeight() * 0.72f, w = h * 1.8f;
+        RightAlign(w); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (ImGui::GetFrameHeight() - h) * 0.5f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushID(label); const bool r = ImGui::InvisibleButton("##v", ImVec2(w, h)); ImGui::PopID(); Tip(tip);
+        if (r) *v = !*v;
+        ImDrawList* dl = ImGui::GetWindowDrawList(); const float k = h * 0.5f - 2.0f;
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), *v ? ColAccent : ColOff, h * 0.5f);
+        dl->AddCircleFilled(ImVec2(*v ? p.x + w - k - 2.0f : p.x + k + 2.0f, p.y + h * 0.5f), k, ColKnob);
+        return r;
+    }
+    template <typename T>
+    inline bool Slider(const char* label, T* v, T mn, T mx, const char* fmt, const char* tip = nullptr) {
+        char buf[64]; snprintf(buf, sizeof(buf), fmt, *v);
+        Label(label); RightAlign(ImGui::CalcTextSize(buf).x); ImGui::TextDisabled("%s", buf);
+        const float w = ImGui::GetContentRegionAvail().x, h = (Knob > TrackH ? Knob : TrackH) + 6.0f;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImGui::PushID(label); ImGui::InvisibleButton("##v", ImVec2(w, h)); ImGui::PopID(); Tip(tip);
+        bool changed = false;
+        const float x0 = p.x + Knob * 0.5f, x1 = p.x + w - Knob * 0.5f;
+        if (ImGui::IsItemActive()) {
+            float t = (ImGui::GetIO().MousePos.x - x0) / (x1 - x0); t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+            const T nv = (T)(mn + (mx - mn) * t + (std::is_integral<T>::value ? 0.5f : 0.0f));
+            if (nv != *v) { *v = nv; changed = true; }
+        }
+        const float t = (float)(*v - mn) / (float)(mx - mn), y = p.y + h * 0.5f, xk = x0 + (x1 - x0) * t;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(ImVec2(x0, y - TrackH * 0.5f), ImVec2(x1, y + TrackH * 0.5f), ColTrack, TrackH);
+        dl->AddRectFilledMultiColor(ImVec2(x0, y - TrackH * 0.5f), ImVec2(xk, y + TrackH * 0.5f), ColAccent, ColAccent2, ColAccent2, ColAccent);
+        dl->AddCircleFilled(ImVec2(xk, y), Knob * 0.5f, ColKnob);
+        return changed;
+    }
+    inline bool CheckColor(const char* label, bool* v, float* col, const char* tip = nullptr) {
+        const float fh = ImGui::GetFrameHeight();
+        Label(label); RightAlign(fh * 2.0f + 8.0f); ImGui::PushID(label);
+        ImGui::ColorEdit4("##c", col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaPreview);
+        ImGui::SameLine(0.0f, 8.0f);
+        const bool r = ImGui::Checkbox("##v", v);
+        ImGui::PopID(); Tip(tip); return r;
+    }
+    inline bool Combo(const char* label, int* v, const char* const items[], int n, const char* tip = nullptr) {
+        const float w = ImGui::GetContentRegionAvail().x * 0.46f;
+        Label(label); RightAlign(w); ImGui::SetNextItemWidth(w);
+        ImGui::PushID(label); const bool r = ImGui::Combo("##v", v, items, n); ImGui::PopID(); Tip(tip); return r;
+    }
+    inline void MultiCombo(const char* label, bool* v, const char* const items[], int n, const char* tip = nullptr) {
+        char pv[128] = "";
+        // snprintf statt strncat: diese Datei bekommt den PCH und damit
+        // _CRT_SECURE_NO_WARNINGS nicht, und /sdl stuft C4996 als Fehler ein.
+        size_t used = 0;
+        for (int i = 0; i < n && used + 1 < sizeof(pv); i++) {
+            if (!v[i]) continue;
+            const int w = snprintf(pv + used, sizeof(pv) - used, "%s%s", used ? ", " : "", items[i]);
+            if (w < 0) break;
+            used = (static_cast<size_t>(w) >= sizeof(pv) - used) ? sizeof(pv) - 1
+                                                                 : used + static_cast<size_t>(w);
+        }
+        const float w = ImGui::GetContentRegionAvail().x * 0.46f;
+        Label(label); RightAlign(w); ImGui::SetNextItemWidth(w); ImGui::PushID(label);
+        if (ImGui::BeginCombo("##v", pv[0] ? pv : "None")) {
+            for (int i = 0; i < n; i++) ImGui::Selectable(items[i], &v[i], ImGuiSelectableFlags_NoAutoClosePopups);
+            ImGui::EndCombo();
+        }
+        ImGui::PopID(); Tip(tip);
+    }
+    inline bool Segment(const char* id, int* v, const char* const items[], int n) {
+        bool changed = false; ImGui::PushID(id);
+        const float w = (ImGui::GetContentRegionAvail().x - 4.0f * (n - 1)) / n;
+        for (int i = 0; i < n; i++) {
+            if (i) ImGui::SameLine(0.0f, 4.0f);
+            const bool sel = *v == i;
+            ImGui::PushStyleColor(ImGuiCol_Button, sel ? ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+            if (ImGui::Button(items[i], ImVec2(w, 0.0f))) { *v = i; changed = true; }
+            ImGui::PopStyleColor();
+        }
+        ImGui::PopID(); return changed;
+    }
+    inline bool Color(const char* label, float* col, const char* tip = nullptr) {
+        Label(label); RightAlign(34.0f); ImGui::PushID(label);
+        const bool r = ImGui::ColorEdit4("##v", col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaPreview);
+        ImGui::PopID(); Tip(tip); return r;
+    }
+    inline const char* KeyName(int vk) {
+        static char b[16];
+        switch (vk) {
+            case 0x01: return "LMB"; case 0x02: return "RMB"; case 0x04: return "MMB"; case 0x05: return "MOUSE4"; case 0x06: return "MOUSE5";
+            case 0x10: return "SHIFT"; case 0x11: return "CTRL"; case 0x12: return "ALT"; case 0x14: return "CAPS"; case 0x20: return "SPACE";
+            case 0x2D: return "INSERT"; case 0x2E: return "DELETE"; case 0x24: return "HOME"; case 0x23: return "END"; case 0x09: return "TAB";
+        }
+        if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) { b[0] = (char)vk; b[1] = 0; return b; }
+        if (vk >= 0x70 && vk <= 0x7B) { snprintf(b, sizeof(b), "F%d", vk - 0x6F); return b; }
+        snprintf(b, sizeof(b), "0x%02X", vk); return b;
+    }
+    inline bool Keybind(const char* label, int* vk, const char* tip = nullptr) {
+        static const char* waiting = nullptr;
+        const bool wait = waiting == label;
+        const char* txt = wait ? "..." : KeyName(*vk);
+        const float w = ImGui::CalcTextSize(txt).x + 26.0f;
+        Label(label); RightAlign(w); ImGui::PushID(label);
+        if (ImGui::Button(txt, ImVec2(w, 0.0f))) { waiting = label; for (int k = 1; k < 0xFF; k++) GetAsyncKeyState(k); }
+        ImGui::PopID(); Tip(tip);
+        if (wait) for (int k = 0x02; k < 0xFF; k++) if (GetAsyncKeyState(k) & 1) { if (k != 0x1B) *vk = k; waiting = nullptr; return true; }
+        return false;
+    }
+    inline bool Input(const char* label, char* buf, size_t size, const char* tip = nullptr) {
+        const float w = ImGui::GetContentRegionAvail().x * 0.46f;
+        Label(label); RightAlign(w); ImGui::SetNextItemWidth(w);
+        ImGui::PushID(label); const bool r = ImGui::InputText("##v", buf, size); ImGui::PopID(); Tip(tip); return r;
+    }
+    inline bool Button(const char* label, int style = 0) {
+        if (style == 1) { ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(ColAccent)); ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ColCheck)); }
+        if (style == 2) { ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.15f, 0.15f, 0.55f)); ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.99f, 0.65f, 0.65f, 1.0f)); }
+        const bool r = ImGui::Button(label, ImVec2(-FLT_MIN, 0.0f));
+        if (style) ImGui::PopStyleColor(2);
+        return r;
+    }
+    inline bool BeginCard(const char* id, const char* title) {
+        const bool open = ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
+        if (title && title[0]) { ImGui::TextUnformatted(title); ImGui::Spacing(); }
+        return open;
+    }
+    inline void EndCard() { ImGui::EndChild(); }
+    inline void Status(const char* label, int state, const char* text) {
+        static const ImU32 cols[3] = { IM_COL32(239, 68, 68, 255), IM_COL32(245, 158, 11, 255), IM_COL32(34, 197, 94, 255) };
+        const ImU32 c = cols[state < 0 ? 0 : (state > 2 ? 2 : state)];
+        Label(label); RightAlign(ImGui::CalcTextSize(text).x + 18.0f);
+        const ImVec2 p = ImGui::GetCursorScreenPos(); const float h = ImGui::GetFrameHeight();
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(p.x + 5.0f, p.y + h * 0.5f), 4.0f, c);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + 16.0f, p.y)); ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(c)); ImGui::TextUnformatted(text); ImGui::PopStyleColor();
+    }
+    inline bool LangButton(const char* t, bool on) {
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? ImGui::ColorConvertU32ToFloat4(ColAccent) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? ImGui::ColorConvertU32ToFloat4(ColAccent) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
+        const bool r = ImGui::Button(t, ImVec2(36.0f, 0.0f));
+        ImGui::PopStyleColor(2); return r;
+    }
+    inline bool TabButton(const char* label, bool active, float width = 0.0f) {
+        const ImVec2 sz(width > 0.0f ? width : ImGui::CalcTextSize(label).x + 26.0f, ImGui::GetFrameHeight() + 8.0f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool r = ImGui::InvisibleButton(label, sz);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        if (active) dl->AddRectFilled(ImVec2(p.x + 8.0f, p.y + sz.y - 3.0f), ImVec2(p.x + sz.x - 8.0f, p.y + sz.y), ColAccent, 2.0f);
+        const ImVec2 ts = ImGui::CalcTextSize(label);
+        dl->AddText(ImVec2(p.x + (sz.x - ts.x) * 0.5f, p.y + (sz.y - ts.y) * 0.5f), active ? ColTabOn : ColText3, label);
+        return r;
+    }
+
+    // ── Monitore für das Overlay ────────────────────────────────
+    // Primary monitor first, then the rest in enumeration order — the same
+    // order overlay.cpp uses, so index 0 is always the main monitor.
+    inline BOOL CALLBACK MonitorEnum(HMONITOR monitor, HDC, LPRECT, LPARAM data) {
+        int* count = reinterpret_cast<int*>(data);
+        if (*count < 8) {
+            MONITORINFO info = {};
+            info.cbSize = sizeof(info);
+            if (GetMonitorInfoW(monitor, &info)) {
+                s_monitor_primary[*count] = (info.dwFlags & MONITORINFOF_PRIMARY) != 0;
+            }
+        }
+        ++*count;
+        return TRUE;
+    }
+    inline void EnsureMonitors() {
+        int count = 0;
+        EnumDisplayMonitors(nullptr, nullptr, MonitorEnum, reinterpret_cast<LPARAM>(&count));
+        count = count < 1 ? 1 : (count > 8 ? 8 : count);
+        int item = 0;
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int i = 0; i < count; ++i) {
+                const bool primary = i < 8 ? s_monitor_primary[i] : false;
+                if ((pass == 0) != primary) {
+                    continue;
+                }
+                snprintf(s_monitor_items[item], sizeof(s_monitor_items[item]),
+                         "Monitor %d%s", item + 1, primary ? " [main]" : "");
+                i_monitor_items[item] = s_monitor_items[item];
+                ++item;
+            }
+        }
+        i_monitor_count = item;
+        if (i_overlay_monitor >= i_monitor_count) i_overlay_monitor = i_monitor_count - 1;
+        if (i_overlay_monitor < 0) i_overlay_monitor = 0;
+    }
+
+    // ── Engine-Brücke ───────────────────────────────────────────
+    inline ImVec4 V4(const float* c) { return ImVec4(c[0], c[1], c[2], c[3]); }
+
+    inline void ApplyProfile(int profile) {
+        if (profile == 1) {  // Legit
+            i_aim_fov = 8; i_aimspeed = 25; i_smooth = 70; b_vischeck = true;
+            i_smooth_mode = 1; i_priority = 0; b_bones[0] = true;
+            b_bones[1] = b_bones[2] = b_bones[3] = false;
+        } else if (profile == 2) {  // Rage
+            i_aim_fov = 60; i_aimspeed = 100; i_smooth = 1; b_vischeck = false;
+            i_smooth_mode = 0; i_priority = 0; b_bones[0] = true;
+            b_bones[1] = b_bones[2] = b_bones[3] = false;
+        } else if (profile == 0) {  // Default
+            i_aim_fov = 60; i_aimspeed = 65; i_smooth = 35; b_vischeck = true;
+            i_smooth_mode = 0; i_priority = 0;
+        }
+    }
+
+    void SaveConfig() {
+        CreateDirectoryA("zintix_configs", nullptr);
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "zintix_configs\\%s.cfg", s_cfgname[0] ? s_cfgname : "config");
+        std::ofstream f(path, std::ios::trunc);
+        if (!f) return;
+        f << "zintix 3\n";
+        f << "aimbot " << b_aimbot << ' ' << i_aimkey << ' ' << i_aim_fov << ' ' << b_draw_fov
+          << ' ' << i_smooth_mode << ' ' << i_aimspeed << ' ' << i_smooth << ' ' << i_priority
+          << ' ' << b_bones[0] << ' ' << b_bones[1] << ' ' << b_bones[2]
+          << ' ' << b_bones[3] << ' '
+          << i_maxdist << ' ' << b_vischeck << ' ' << b_ignore_team << ' '
+          << b_aim_robber << ' ' << b_aim_civil << ' ' << b_aim_police << ' '
+          << b_aim_prisoner << ' ' << b_aim_unknown << '\n';
+        f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
+          << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap << '\n';
+        f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
+          << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
+          << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
+        f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << '\n';
+        f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
+          << b_world_dist << ' ' << i_world_font
+          << ' ' << b_instant_loot << ' ' << b_instant_unlock << '\n';
+        f << "wcat" << ' ' << b_w_cash << ' ' << b_w_gold << ' ' << b_w_jewelry
+          << ' ' << b_w_loot_bag << ' ' << b_w_safe << ' ' << b_w_atm << ' ' << b_w_register
+          << ' ' << b_w_weapons << ' ' << b_w_ammo << ' ' << b_w_medkit << ' ' << b_w_armor
+          << ' ' << b_w_keys << ' ' << b_w_tools << ' ' << b_w_vehicles
+          << ' ' << b_w_police_cars << ' ' << b_w_delivery << ' ' << b_w_doors
+          << ' ' << b_w_cameras << ' ' << b_w_alarms << '\n';
+        f << "colors";
+        const float* cols[] = { b_esp_box_col, b_esp_skel_col, b_esp_name_col, b_esp_dist_col,
+                                b_esp_health_col, b_esp_snap_col, b_esp_cops_col, b_esp_robbers_col,
+                                b_esp_civs_col, b_esp_wanted_col, b_esp_role_col, col_visible,
+                                col_hidden, col_team, col_accent, b_w_cash_col, b_w_gold_col,
+                                b_w_jewelry_col, b_w_loot_bag_col, b_w_safe_col, b_w_atm_col,
+                                b_w_register_col, b_w_weapons_col, b_w_ammo_col, b_w_medkit_col,
+                                b_w_armor_col, b_w_keys_col, b_w_tools_col, b_w_vehicles_col,
+                                b_w_police_cars_col, b_w_delivery_col, b_w_doors_col,
+                                b_w_cameras_col, b_w_alarms_col };
+        for (const float* c : cols) f << ' ' << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << c[3];
+        f << '\n';
+        f << "ui " << key_menu << ' ' << b_watermark << ' ' << b_show_fps << ' ' << i_lang << '\n';
+        f << "dma " << i_dma_device << ' ' << b_dma_autoreconnect << ' ' << i_dma_retry << ' '
+          << i_dma_rate << ' ' << i_overlay_monitor << ' ' << i_overlay_mode << ' ' << i_fps << ' '
+          << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
+        f << "aimdev " << i_aimdev << ' ' << i_aimdev_baud << '\n';
+        f << "port " << s_aimdev_port << '\n';
+    }
+
+    void LoadConfig() {
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "zintix_configs\\%s.cfg", s_cfgname[0] ? s_cfgname : "config");
+        std::ifstream f(path);
+        if (!f) return;
+
+        // Version 2 schrieb die Bone- und Welt-Flags ohne Trennzeichen und liess
+        // sich darum nie zuruecklesen.  Aeltere Dateien werden deshalb verworfen
+        // statt halb angewandt -- dann greifen die Defaults.
+        {
+            std::string head;
+            std::getline(f, head);
+            std::istringstream h(head);
+            std::string magic;
+            int version = 0;
+            h >> magic >> version;
+            if (magic != "zintix" || version != 3) return;
+        }
+
+        // Jede Zeile fuer sich parsen: so kann ein einzelner defekter Wert nicht
+        // mehr den gesamten Rest der Config verschlucken.
+        std::string line;
+        while (std::getline(f, line)) {
+            std::istringstream s(line);
+            std::string key;
+            if (!(s >> key)) continue;
+            if (key == "aimbot") {
+                s >> b_aimbot >> i_aimkey >> i_aim_fov >> b_draw_fov >> i_smooth_mode >> i_aimspeed
+                  >> i_smooth >> i_priority >> b_bones[0] >> b_bones[1] >> b_bones[2] >> b_bones[3]
+                  >> i_maxdist >> b_vischeck >> b_ignore_team
+                  >> b_aim_robber >> b_aim_civil >> b_aim_police
+                  >> b_aim_prisoner >> b_aim_unknown;
+            } else if (key == "esp") {
+                s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health >> b_esp_snap;
+            } else if (key == "groups") {
+                s >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
+                  >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
+            } else if (key == "radar") {
+                s >> b_radar >> i_radar_size >> f_radar_zoom;
+            } else if (key == "world") {
+                s >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
+                  >> b_instant_loot >> b_instant_unlock;
+            } else if (key == "wcat") {
+                s >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
+                  >> b_w_register >> b_w_weapons >> b_w_ammo >> b_w_medkit >> b_w_armor >> b_w_keys
+                  >> b_w_tools >> b_w_vehicles >> b_w_police_cars >> b_w_delivery >> b_w_doors
+                  >> b_w_cameras >> b_w_alarms;
+            } else if (key == "colors") {
+                const float* cols[] = { b_esp_box_col, b_esp_skel_col, b_esp_name_col, b_esp_dist_col,
+                                        b_esp_health_col, b_esp_snap_col, b_esp_cops_col, b_esp_robbers_col,
+                                        b_esp_civs_col, b_esp_wanted_col, b_esp_role_col, col_visible,
+                                        col_hidden, col_team, col_accent, b_w_cash_col, b_w_gold_col,
+                                        b_w_jewelry_col, b_w_loot_bag_col, b_w_safe_col, b_w_atm_col,
+                                        b_w_register_col, b_w_weapons_col, b_w_ammo_col, b_w_medkit_col,
+                                        b_w_armor_col, b_w_keys_col, b_w_tools_col, b_w_vehicles_col,
+                                        b_w_police_cars_col, b_w_delivery_col, b_w_doors_col,
+                                        b_w_cameras_col, b_w_alarms_col };
+                for (const float* c : cols) s >> const_cast<float&>(c[0]) >> const_cast<float&>(c[1])
+                    >> const_cast<float&>(c[2]) >> const_cast<float&>(c[3]);
+            } else if (key == "ui") {
+                s >> key_menu >> b_watermark >> b_show_fps >> i_lang;
+            } else if (key == "dma") {
+                s >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
+                  >> i_overlay_monitor >> i_overlay_mode >> i_fps >> b_vsync
+                  >> b_overlay_streamproof >> i_game_res >> i_game_fov;
+            } else if (key == "aimdev") {
+                s >> i_aimdev >> i_aimdev_baud;
+            } else if (key == "port") {
+                s >> s_aimdev_port;
+            }
+        }
+    }
+
+    inline int AimKeyVk() {
+        switch (i_aimkey) {
+            case 0: return 0x02;
+            case 1: return 0x01;
+            case 2: return 0x05;
+            case 3: return 0x06;
+            default: return 0x10;
+        }
+    }
+    inline int AimBone() {
+        for (int i = 0; i < 4; ++i) if (b_bones[i]) return i;
+        return 0;
+    }
+    inline float GameAspect() {
+        switch (i_game_res) {
+            case 0: return 2560.0f / 1440.0f;
+            case 1: return 1920.0f / 1080.0f;
+            case 2: return 1680.0f / 1050.0f;
+            case 3: return 1280.0f / 960.0f;
+            default: return 0.0f;
+        }
+    }
+
+    inline void ApplyTo(crown::EspSettings& s, const crown::Snapshot& snap, bool dmaError) {
+        // Aimbot
+        s.aim.enabled = b_aimbot;
+        s.aim.key = AimKeyVk();
+        // Holding the key is the classic behaviour; toggle is offered by the config profile.
+        s.aim.toggle = false;
+        s.aim.fovDegrees = static_cast<float>(i_aim_fov);
+        s.aim.priority = i_priority;
+        s.aim.bone = AimBone();
+        s.aim.maxDistance = i_maxdist;
+        s.aim.visibleOnly = b_vischeck;
+        s.aim.ignoreTeam = b_ignore_team;
+        s.aim.aimRobber = b_aim_robber;
+        s.aim.aimCivil = b_aim_civil;
+        s.aim.aimPolice = b_aim_police;
+        s.aim.aimPrisoner = b_aim_prisoner;
+        s.aim.aimUnknown = b_aim_unknown;
+        s.aim.speed = i_aimspeed;
+        s.aim.smoothness = i_smooth;
+        s.aim.smoothMode = i_smooth_mode;
+        s.fovCircle = b_draw_fov;
+
+        // Player ESP
+        s.enabled = b_esp;
+        s.boxes = b_esp_box;
+        s.skeleton = b_esp_skel;
+        s.names = b_esp_name;
+        s.distance = b_esp_dist;
+        s.health = b_esp_health;
+        s.snaplines = b_esp_snap;
+        s.boxColor = V4(b_esp_box_col);
+        s.skeletonColor = V4(b_esp_skel_col);
+        s.colorName = V4(b_esp_name_col);
+        s.colorDistance = V4(b_esp_dist_col);
+        s.colorHealth = V4(b_esp_health_col);
+        s.colorSnapline = V4(b_esp_snap_col);
+
+        // Groups
+        s.roleColors = b_esp_cops || b_esp_robbers || b_esp_civs;
+        s.rolePolice = b_esp_cops;
+        s.roleRobber = b_esp_robbers;
+        s.roleCivil = b_esp_civs;
+        s.roleWanted = b_esp_wanted;
+        s.roleColorPolice = V4(b_esp_cops_col);
+        s.roleColorRobber = V4(b_esp_robbers_col);
+        s.roleColorCivil = V4(b_esp_civs_col);
+        s.roleColorWanted = V4(b_esp_wanted_col);
+        s.roleLabel = b_esp_role;
+        s.roleFontSize = i_role_font;
+        s.boxStyle = i_box_style;
+        s.colorVisible = V4(col_visible);
+        s.colorHidden = V4(col_hidden);
+        s.colorTeam = V4(col_team);
+        s.maxDistance = static_cast<float>(i_espdist);
+        s.lineThickness = f_esp_thick;
+        s.skeletonThickness = f_skel_thick;
+
+        // Radar
+        s.radar = b_radar;
+        s.radarSize = i_radar_size;
+        s.radarZoom = f_radar_zoom;
+
+        // World ESP
+        s.worldEsp = b_world;
+        s.worldMaxDistance = i_world_dist;
+        s.worldNames = b_world_names;
+        s.instantLoot = b_instant_loot;
+        s.instantUnlock = b_instant_unlock;
+        s.worldDistance = b_world_dist;
+        s.worldTextSize = i_world_font;
+        const bool wcat[] = { b_w_cash, b_w_gold, b_w_jewelry, b_w_loot_bag, b_w_safe, b_w_atm,
+                              b_w_register, b_w_weapons, b_w_ammo, b_w_medkit, b_w_armor, b_w_keys,
+                              b_w_tools, b_w_vehicles, b_w_police_cars, b_w_delivery, b_w_doors,
+                              b_w_cameras, b_w_alarms };
+        s.worldMask = (1u << static_cast<int>(crown::WorldCategory::Other));
+        for (int i = 0; i < 19; ++i) {
+            if (wcat[i]) s.worldMask |= (1u << i);
+        }
+        const float* wcols[] = { b_w_cash_col, b_w_gold_col, b_w_jewelry_col, b_w_loot_bag_col,
+                                 b_w_safe_col, b_w_atm_col, b_w_register_col, b_w_weapons_col,
+                                 b_w_ammo_col, b_w_medkit_col, b_w_armor_col, b_w_keys_col,
+                                 b_w_tools_col, b_w_vehicles_col, b_w_police_cars_col,
+                                 b_w_delivery_col, b_w_doors_col, b_w_cameras_col, b_w_alarms_col };
+        for (int i = 0; i < 19; ++i) s.worldColors[i] = V4(wcols[i]);
+        s.worldColors[static_cast<int>(crown::WorldCategory::Other)] = ImVec4(0.6f, 0.6f, 0.6f, 1.0f);
+
+        // Aim device -> external mouse backend
+        {
+            crown::MouseConfig cfg = s.mouse;
+            switch (i_aimdev) {
+                case 0: cfg.backend = crown::MouseBackend::Auto; break;       // serial, then KMBox Net
+                case 1: cfg.backend = crown::MouseBackend::Makcu; break;      // KMBox B+ serial
+                case 2: cfg.backend = crown::MouseBackend::KmBoxNet; break;   // KMBox Net UDP
+                case 3: cfg.backend = crown::MouseBackend::Makcu; break;      // Makcu
+                default: cfg.backend = crown::MouseBackend::None; break;      // None
+            }
+            cfg.deviceChoice = i_aimdev;
+            cfg.makcuBaud = i_aimdev_baud == 1 ? 4000000 : 115200;
+            // "COM port / IP": COMx selects the serial device, an IPv4 address
+            // (optionally ip:port) selects KMBox Net.
+            const std::string endpoint = s_aimdev_port;
+            const bool looksLikeIp = endpoint.find('.') != std::string::npos;
+            if (!looksLikeIp && !endpoint.empty()) {
+                cfg.makcuPort = endpoint;
+            } else {
+                cfg.makcuPort.clear();
+            }
+            if (looksLikeIp) {
+                std::string address = endpoint;
+                int port = 0;
+                const size_t colon = address.find(':');
+                if (colon != std::string::npos) {
+                    port = std::atoi(address.c_str() + colon + 1);
+                    address.erase(colon);
+                }
+                if (!address.empty()) cfg.kmboxAddress = address;
+                if (port > 0 && port < 65536) cfg.kmboxPort = port;
+            }
+            if (cfg.backend != s.mouse.backend || cfg.deviceChoice != s.mouse.deviceChoice ||
+                cfg.makcuPort != s.mouse.makcuPort ||
+                cfg.makcuBaud != s.mouse.makcuBaud || cfg.kmboxAddress != s.mouse.kmboxAddress ||
+                cfg.kmboxPort != s.mouse.kmboxPort) {
+                s.mouse = cfg;
+                s.mouseReconnect = true;
+            }
+        }
+
+        // Interface
+        s.menuKey = key_menu;
+        s.showStatus = b_watermark;
+        s.showFps = b_show_fps;
+        s.overlayMonitor = i_overlay_monitor;
+        s.overlayMode = i_overlay_mode;
+        s.fpsLimit = i_fps;
+        s.vsync = b_vsync;
+        s.streamproof = b_overlay_streamproof;
+        s.pollRate = i_dma_rate;
+        s.reconnectSeconds = i_dma_retry;
+        s.autoReconnect = b_dma_autoreconnect;
+        s.gameAspect = GameAspect();
+        s.aim.gameAspect = s.gameAspect;
+        s.useGameFov = b_use_game_fov;
+        s.fovOverride = static_cast<float>(i_game_fov);
+
+        // Statusanzeige im Menü
+        if (!snap.attached) i_dma_state = dmaError ? 0 : 1;
+        else if (snap.status.find("searching") != std::string::npos) i_dma_state = 1;
+        else i_dma_state = 2;
+        i_aimdev_state = s.mouseOk ? 2 : 0;
+    }
+
+    // ── Tab: Aimbot ────────────────────────────────────────────
+    inline void Tab0(crown::EspSettings& settings) {
+        if (ImGui::BeginTable("##cols0", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c0_0_0", T("Aktivierung", "Activation"));
+            Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
+            { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift" }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
+            Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
+            Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
+            EndCard();
+            BeginCard("##c0_0_1", T("Ziel", "Target"));
+            { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Kopf", "Head"), T("Hals", "Neck"), T("Brust", "Chest"), T("Becken", "Pelvis") }; MultiCombo(T("Ziel-Knochen", "Target bones"), b_bones, it, IM_ARRAYSIZE(it)); }
+            Slider<int>(T("Max. Distanz", "Max distance"), &i_maxdist, 0, 1000, "%d m");
+            Check(T("Nur sichtbare Ziele", "Visible targets only"), &b_vischeck);
+            Check(T("Teammates ignorieren", "Ignore teammates"), &b_ignore_team);
+            EndCard();
+            BeginCard("##c0_0_2", T("Ziel-Rollen", "Target roles"));
+            Check("Robber", &b_aim_robber);
+            Check("Cops", &b_aim_police);
+            Check(T("Zivilisten", "Civilians"), &b_aim_civil);
+            Check(T("Unbekannt", "Unknown"), &b_aim_unknown);
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c0_1_0", "Smoothing");
+            Segment("##i_smooth_mode", &i_smooth_mode, i_smooth_mode_items, IM_ARRAYSIZE(i_smooth_mode_items));
+            ImGui::TextDisabled("%s", "Curve preview"); ImGui::PlotLines("##f_curve", f_curve, IM_ARRAYSIZE(f_curve), 0, nullptr, -1.0f, 1.0f, ImVec2(-FLT_MIN, 92.0f));
+            Slider<int>("Aim Speed", &i_aimspeed, 0, 100, "%d%%");
+            Slider<int>("Smoothness", &i_smooth, 1, 100, "%d%%");
+            EndCard();
+            BeginCard("##c0_1_1", T("Status", "Status"));
+            { const char* tx[] = { T("Nicht verbunden", "Not connected"), T("Verbinde…", "Connecting…"), T("Verbunden", "Connected") };
+              Status("Aim-Device", settings.mouseOk ? 2 : 0, tx[settings.mouseOk ? 2 : 0]); }
+            if (!settings.mouseStatus.empty()) {
+                ImGui::TextDisabled("%s", settings.mouseStatus.c_str());
+            }
+            Label(T("Aim-Taste", "Aim key"));
+            RightAlign(ImGui::CalcTextSize(settings.aimKeyDown ? T("gedrückt", "held") : T("los", "idle")).x);
+            ImGui::TextDisabled("%s", settings.aimKeyDown ? T("gedrückt", "held") : T("los", "idle"));
+            Label(T("Ziel", "Target"));
+            char target[64];
+            if (settings.aimActive) snprintf(target, sizeof(target), "ID %d", settings.aimTargetId);
+            else snprintf(target, sizeof(target), "%s", T("keins", "none"));
+            RightAlign(ImGui::CalcTextSize(target).x);
+            ImGui::TextDisabled("%s", target);
+            Label("ESP / World");
+            RightAlign(ImGui::CalcTextSize(settings.enabled ? "on" : "off").x);
+            ImGui::TextDisabled("%s / %s", settings.enabled ? "on" : "off", settings.worldEsp ? "on" : "off");
+            EndCard();
+            ImGui::EndTable();
+        }
+    }
+
+    // ── Tab: Visuals ───────────────────────────────────────────
+    inline void Tab1() {
+        if (ImGui::BeginTable("##cols1", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c1_0_0", T("Spieler-ESP", "Player ESP"));
+            Check(T("ESP aktiv", "ESP enabled"), &b_esp);
+            CheckColor("Box", &b_esp_box, b_esp_box_col);
+            CheckColor("Skeleton", &b_esp_skel, b_esp_skel_col);
+            CheckColor("Name", &b_esp_name, b_esp_name_col);
+            CheckColor(T("Distanz", "Distance"), &b_esp_dist, b_esp_dist_col);
+            CheckColor("Health-Bar", &b_esp_health, b_esp_health_col);
+            CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
+            EndCard();
+            BeginCard("##c1_0_1", T("Spielergruppen", "Player groups"));
+            CheckColor("Cops", &b_esp_cops, b_esp_cops_col);
+            CheckColor("Robber", &b_esp_robbers, b_esp_robbers_col);
+            CheckColor(T("Zivilisten", "Civilians"), &b_esp_civs, b_esp_civs_col);
+            CheckColor(T("Statuszeichen [KD] [KO] [V]", "Status tags [KD] [KO] [V]"), &b_esp_wanted, b_esp_wanted_col);
+            CheckColor(T("Rolle anzeigen", "Show role"), &b_esp_role, b_esp_role_col);
+            Slider<int>(T("Rollen-Textgröße", "Role text size"), &i_role_font, 8, 24, "%d px");
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c1_1_0", T("Stil", "Style"));
+            Label(T("Box-Stil", "Box style")); Segment("##i_box_style", &i_box_style, i_box_style_items, IM_ARRAYSIZE(i_box_style_items));
+            Color(T("Sichtbar", "Visible"), col_visible);
+            Color(T("Nicht sichtbar", "Not visible"), col_hidden);
+            Color("Team", col_team);
+            Slider<int>(T("Render-Distanz", "Render distance"), &i_espdist, 0, 1000, "%d m");
+            Slider<float>(T("Linienstärke", "Line thickness"), &f_esp_thick, 0.5f, 4.0f, "%.1f px");
+            Slider<float>(T("Skeleton-Dicke", "Skeleton thickness"), &f_skel_thick, 0.5f, 5.0f, "%.1f px");
+            EndCard();
+            BeginCard("##c1_1_1", "Radar");
+            Check("2D-Radar", &b_radar);
+            Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
+            Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
+            EndCard();
+            ImGui::EndTable();
+        }
+    }
+
+    // ── Tab: World ESP ─────────────────────────────────────────
+    inline void Tab2() {
+        if (ImGui::BeginTable("##cols2", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c2_0_0", T("World-ESP", "World ESP"));
+            Check(T("World-ESP aktiv", "World ESP enabled"), &b_world);
+            Slider<int>(T("Max. Distanz", "Max distance"), &i_world_dist, 10, 1000, "%d m");
+            Check(T("Item-Namen", "Item names"), &b_world_names);
+            Check(T("Distanz anzeigen", "Show distance"), &b_world_dist);
+            Slider<int>(T("Textgröße", "Text size"), &i_world_font, 8, 20, "%d px");
+            EndCard();
+            BeginCard("##c2_0_2", "Fast Loot");
+            Check(T("Sofort looten", "Instant loot"), &b_instant_loot,
+                  T("Setzt den Fortschrittsbalken sofort auf fertig. Braucht eine DMA-Karte mit Schreibzugriff.",
+                    "Pins the interaction progress to done. Requires a DMA card with write access."));
+            Check(T("Safes & Türen sofort öffnen", "Instant safe & door unlock"), &b_instant_unlock,
+                  T("Entsperrt Safes und Türen in Reichweite ohne Wartezeit.",
+                    "Unlocks safes and doors in range without the timer."));
+            EndCard();
+            BeginCard("##c2_0_1", T("Ausrüstung", "Equipment"));
+            CheckColor(T("Waffen", "Weapons"), &b_w_weapons, b_w_weapons_col);
+            CheckColor(T("Munition", "Ammo"), &b_w_ammo, b_w_ammo_col);
+            CheckColor("Medkits", &b_w_medkit, b_w_medkit_col);
+            CheckColor(T("Westen / Rüstung", "Vests / armor"), &b_w_armor, b_w_armor_col);
+            CheckColor(T("Schlüssel & Keycards", "Keys & keycards"), &b_w_keys, b_w_keys_col);
+            CheckColor(T("Werkzeug / Dietriche", "Tools / lockpicks"), &b_w_tools, b_w_tools_col);
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c2_1_0", T("Beute & Geld", "Loot & cash"));
+            CheckColor(T("Bargeld", "Cash"), &b_w_cash, b_w_cash_col);
+            CheckColor(T("Goldbarren", "Gold bars"), &b_w_gold, b_w_gold_col);
+            CheckColor(T("Schmuck", "Jewelry"), &b_w_jewelry, b_w_jewelry_col);
+            CheckColor(T("Beutesäcke", "Loot bags"), &b_w_loot_bag, b_w_loot_bag_col);
+            CheckColor(T("Tresore", "Safes"), &b_w_safe, b_w_safe_col);
+            CheckColor(T("Geldautomaten", "ATMs"), &b_w_atm, b_w_atm_col);
+            CheckColor(T("Kassen", "Registers"), &b_w_register, b_w_register_col);
+            EndCard();
+            BeginCard("##c2_1_1", T("Fahrzeuge & Objekte", "Vehicles & objects"));
+            CheckColor(T("Fahrzeuge", "Vehicles"), &b_w_vehicles, b_w_vehicles_col);
+            CheckColor(T("Polizeifahrzeuge", "Police vehicles"), &b_w_police_cars, b_w_police_cars_col);
+            CheckColor(T("Lieferungen", "Deliveries"), &b_w_delivery, b_w_delivery_col);
+            CheckColor(T("Türen", "Doors"), &b_w_doors, b_w_doors_col);
+            CheckColor(T("Kameras", "Cameras"), &b_w_cameras, b_w_cameras_col);
+            CheckColor(T("Alarmanlagen", "Alarms"), &b_w_alarms, b_w_alarms_col);
+            EndCard();
+            ImGui::EndTable();
+        }
+    }
+
+    // ── Tab: Miscellaneous ─────────────────────────────────────
+    inline void Tab3() {
+        if (ImGui::BeginTable("##cols3", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c3_0_0", "Interface");
+            Keybind(T("Menü-Taste", "Menu key"), &key_menu);
+            Check("Watermark", &b_watermark);
+            Check(T("FPS-Anzeige", "FPS counter"), &b_show_fps);
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c3_1_0", T("Sprache & Theme", "Language & theme"));
+            Combo(T("Sprache", "Language"), &i_lang, i_lang_items, IM_ARRAYSIZE(i_lang_items));
+            Color(T("Akzentfarbe", "Accent color"), col_accent);
+            EndCard();
+            ImGui::EndTable();
+        }
+    }
+
+    // ── Tab: DMA ───────────────────────────────────────────────
+    inline void Tab4(crown::EspSettings& settings, bool dmaError) {
+        static int lastDmaDevice = -1;
+        if (ImGui::BeginTable("##cols4", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c4_0_0", T("DMA-Verbindung", "DMA connection"));
+            { const char* tx[] = { T("Getrennt", "Disconnected"), T("Verbindet…", "Connecting…"), T("Verbunden", "Connected") }; Status("DMA Status", i_dma_state, tx[i_dma_state < 0 ? 0 : (i_dma_state > 2 ? 2 : i_dma_state)]); }
+            { const char* it[] = { T("Automatisch", "Automatic"), "Captain DMA", "Screamer", "LeetDMA", T("Sonstiges", "Other") }; Combo(T("FPGA-Gerät", "FPGA device"), &i_dma_device, it, IM_ARRAYSIZE(it)); }
+            if (i_dma_device != lastDmaDevice) {
+                lastDmaDevice = i_dma_device;
+                settings.requestDevice.clear();
+                if (i_dma_device == 1 || i_dma_device == 2) settings.requestDevice = "fpga";
+                else if (i_dma_device == 3) settings.requestDevice = "usb3380";
+            }
+            Check("Auto-Reconnect", &b_dma_autoreconnect, T("Verbindet automatisch neu, wenn sie abbricht", "Reconnects automatically when it drops"));
+            Slider<int>(T("Reconnect-Intervall", "Reconnect interval"), &i_dma_retry, 1, 30, "%d s");
+            Slider<int>("Update-Rate", &i_dma_rate, 30, 500, "%d Hz");
+            if (Button(T("DMA neu verbinden", "Reconnect DMA"), 1)) { settings.requestDmaReconnect = true; }
+            EndCard();
+            BeginCard("##c4_0_1", "Overlay");
+            Combo(T("Bildschirm", "Monitor"), &i_overlay_monitor, i_monitor_items, i_monitor_count);
+            Label(T("Overlay-Modus", "Overlay mode")); { const char* it[] = { "Fuser", "2. Monitor", T("Fenster", "Window") }; Segment("##i_overlay_mode", &i_overlay_mode, it, IM_ARRAYSIZE(it)); }
+            Slider<int>("Overlay FPS", &i_fps, 30, 360, "%d");
+            Check("VSync", &b_vsync);
+            Check("Streamproof", &b_overlay_streamproof);
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c4_1_0", T("Aim-Device", "Aim device"));
+            { const char* tx[] = { T("Nicht gefunden", "Not found"), T("Verbindet…", "Connecting…"), T("Verbunden", "Connected") }; Status("Device Status", i_aimdev_state, tx[i_aimdev_state < 0 ? 0 : (i_aimdev_state > 2 ? 2 : i_aimdev_state)]); }
+            { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", "Arduino (Serial)", T("Keins", "None") }; Combo("Aim Device", &i_aimdev, it, IM_ARRAYSIZE(it)); }
+            Input(T("COM-Port / IP", "COM port / IP"), s_aimdev_port, sizeof(s_aimdev_port));
+            Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
+            if (Button(T("Device verbinden", "Connect device"))) { settings.mouseReconnect = true; }
+            EndCard();
+            BeginCard("##c4_1_1", T("Spiel-Auflösung", "Game resolution"));
+            Combo(T("Auflösung", "Resolution"), &i_game_res, i_game_res_items, IM_ARRAYSIZE(i_game_res_items));
+            Check(T("FOV aus dem Spiel", "FOV from the game"), &b_use_game_fov);
+            Slider<int>("In-Game FOV", &i_game_fov, 30, 120, "%d °");
+            EndCard();
+            ImGui::EndTable();
+        }
+        (void)dmaError;
+    }
+
+    // ── Tab: Configuration ─────────────────────────────────────
+    inline void Tab5(crown::EspSettings& settings) {
+        static int lastProfile = 0;
+        if (ImGui::BeginTable("##cols5", 2, ImGuiTableFlags_None)) {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            BeginCard("##c5_0_0", "Profile");
+            Combo("Profil", &i_profile, i_profile_items, IM_ARRAYSIZE(i_profile_items));
+            if (i_profile != lastProfile) { lastProfile = i_profile; ApplyProfile(i_profile); }
+            Input(T("Config-Name", "Config name"), s_cfgname, sizeof(s_cfgname));
+            if (Button(T("Config speichern", "Save config"), 1)) { SaveConfig(); }
+            if (Button(T("Config laden", "Load config"))) { LoadConfig(); }
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c5_1_0", "Info");
+            ImGui::TextDisabled("%s", "Zintix · Rob Run · Build 1.0");
+            Label(T("Lizenz", "License")); ImGui::ProgressBar(0.72f, ImVec2(-FLT_MIN, 6.0f), "");
+            if (Button("Unload", 2)) { settings.requestUnload = true; }
+            EndCard();
+            ImGui::EndTable();
+        }
+    }
+
+    // ── Menü ────────────────────────────────────────────────────
+    void ApplyDefaults(crown::EspSettings& settings) {
+        // Auto-load last config on startup (file "zintix_configs\config.cfg").
+        LoadConfig();
+        // After the load, not before: the monitor clamp has to see the value
+        // that came out of the file, otherwise a config written on a two-screen
+        // machine keeps pointing at a monitor that is no longer there.
+        EnsureMonitors();
+        // Aus einer aelteren Datei kann hier noch die entfallene 9600 stehen.
+        if (i_aimdev_baud < 0 || i_aimdev_baud > 1) i_aimdev_baud = 0;
+        if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
+        if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;
+        if (i_aim_fov < 5) i_aim_fov = 5;
+        ApplyTo(settings, crown::Snapshot{}, false);
+        settings.mouseReconnect = true;
+    }
+
+    void Render(crown::EspSettings& settings, const crown::Snapshot& snapshot, bool dmaError) {
+        static int tab = 0;
+        g_lang = i_lang;
+        const char* const tabs[] = { "Aimbot", "Visuals", T("World-ESP", "World ESP"), "Miscellaneous", "DMA", "Configuration" };
+        ImGui::SetNextWindowSize(ImVec2(1000.0f, 620.0f), ImGuiCond_FirstUseEver);
+        ImGui::Begin("Zintix", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar);
+        ImGui::TextUnformatted("[ZT]  Zintix");
+        for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) { ImGui::SameLine(); if (TabButton(tabs[i], tab == i)) tab = i; }
+        ImGui::SameLine(ImGui::GetWindowWidth() - 92.0f); if (LangButton("DE", g_lang == 0)) i_lang = 0;
+        ImGui::SameLine(0.0f, 4.0f); if (LangButton("EN", g_lang == 1)) i_lang = 1;
+        ImGui::Separator();
+        ImGui::BeginChild("##content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
+        ImGui::SetWindowFontScale(1.5f); ImGui::TextUnformatted(tabs[tab]); ImGui::SetWindowFontScale(1.0f); ImGui::Spacing();
+        switch (tab) {
+            case 0: Tab0(settings); break;
+            case 1: Tab1(); break;
+            case 2: Tab2(); break;
+            case 3: Tab3(); break;
+            case 4: Tab4(settings, dmaError); break;
+            case 5: Tab5(settings); break;
+        }
+        ImGui::EndChild();
+        ImGui::End();
+
+        ApplyTo(settings, snapshot, dmaError);
+
+        // Auto-save every 30 seconds so settings persist across restarts.
+        {
+            static ULONGLONG lastAutoSave = 0;
+            const ULONGLONG now = GetTickCount64();
+            if (now - lastAutoSave >= 30000) {
+                lastAutoSave = now;
+                SaveConfig();
+            }
+        }
+    }
+
+}  // namespace zx
