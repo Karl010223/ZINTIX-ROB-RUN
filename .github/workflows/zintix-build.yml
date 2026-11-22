@@ -27,6 +27,10 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: read
+    env:
+      # Auf Job-Ebene, weil "secrets" in einem Schritt-"if" nicht erlaubt ist,
+      # "env" aber schon.  Fehlt das Geheimnis, wird nur der Post uebersprungen.
+      DISCORD_WEBHOOK: ${{ secrets.ZINTIX_DISCORD_WEBHOOK }}
 
     steps:
       - name: Checkout
@@ -97,9 +101,8 @@ jobs:
       # Der Webhook liegt als Repository-Geheimnis, nicht im Code.  Fehlt er,
       # wird der Schritt uebersprungen statt den Build rot zu faerben.
       - name: In den Discord-Kanal posten
-        if: ${{ secrets.ZINTIX_DISCORD_WEBHOOK != '' }}
+        if: env.DISCORD_WEBHOOK != ''
         env:
-          DISCORD_WEBHOOK: ${{ secrets.ZINTIX_DISCORD_WEBHOOK }}
           NOTE: ${{ github.event.inputs.note }}
         shell: pwsh
         run: |
