@@ -89,14 +89,6 @@ jobs:
           if (Test-Path "maps") { Copy-Item "maps" (Join-Path $out "maps") -Recurse }
           Compress-Archive -Path "$out\*" -DestinationPath "ZintixRobRun.zip" -Force
 
-      - name: Artefakte anhaengen
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZintixRobRun
-          path: |
-            package/**
-            build-warnings.txt
-          retention-days: 30
 
       # Der Webhook liegt als Repository-Geheimnis, nicht im Code.  Fehlt er,
       # wird der Schritt uebersprungen statt den Build rot zu faerben.
@@ -129,3 +121,18 @@ jobs:
             throw "Discord antwortete mit HTTP $status"
           }
           Write-Host "Gepostet."
+
+      # Nach dem Posten und absichtlich fehlertolerant: der Artefakt-Speicher
+      # des Kontos kann voll sein ("storage quota has been hit"), und das darf
+      # die Zustellung nicht verhindern.  Nur die EXE, nicht das ganze Paket
+      # mit den 19 MB OrbitResources.
+      - name: Artefakte anhaengen (optional)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZintixRobRun
+          path: |
+            package/ZintixRobRun.exe
+            build-warnings.txt
+          retention-days: 7
+          if-no-files-found: ignore
