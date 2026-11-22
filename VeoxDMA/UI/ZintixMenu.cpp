@@ -734,6 +734,7 @@ namespace zx {
         s.showFps = b_show_fps;
         s.overlayMonitor = i_overlay_monitor;
         s.overlayMode = i_overlay_mode;
+        s.gameResIndex = i_game_res;
         s.fpsLimit = i_fps;
         s.vsync = b_vsync;
         s.streamproof = b_overlay_streamproof;

@@ -340,6 +340,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 			IconSprites::UsingEmbedded() ? 1 : 0, IconSprites::EmbeddedCount());
 		SetStage("overlay:backdrop");
 		Backdrop::Create(g_hInstance);
+		// Erst jetzt, nach Create: das Menue hat seine Config in Init geladen,
+		// das Backdrop-Fenster gab es zu dem Zeitpunkt aber noch nicht.
+		ZintixMenu::ApplyBackdrop();
 		SetStage("overlay:aim");
 		Aim::StartAimWorker();
 		SetStage("overlay:ready");

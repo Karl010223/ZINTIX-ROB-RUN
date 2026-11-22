@@ -16,6 +16,7 @@
 // projection stable while turning.
 
 #include "ZintixMenu.h"
+#include "Backdrop.h"
 
 #include "../Config/ConfigInstance.h"
 #include "../Misc/Colour.h"
@@ -345,11 +346,61 @@ void Init() {
     }
 }
 
+// Overlay-Modus.  Im 2-PC-Aufbau liegt hinter dem ESP nur der Desktop des
+// zweiten Rechners; das Backdrop ist ein undurchsichtiges Fenster, das ihn
+// samt Taskleiste verdeckt.  Veox steuert es ueber direkte Aufrufe, nicht
+// ueber die Config, also muss das hier passieren.
+//
+// Fuser       -> kein Backdrop, durchsichtig ueber dem Spielbild
+// 2. Monitor  -> Backdrop im Vollbild auf dem gewaehlten Monitor
+// Fenster     -> Backdrop in der eingestellten Spielaufloesung
+void ApplyBackdrop() {
+    static int lastMode = -1;
+    static int lastMonitor = -1;
+    static int lastRes = -1;
+    const crown::EspSettings& s = g_settings;
+    if (s.overlayMode == lastMode && s.overlayMonitor == lastMonitor &&
+        s.gameResIndex == lastRes) {
+        return;   // Show/Hide sind Fensteroperationen, nicht jedes Bild aufrufen
+    }
+    lastMode = s.overlayMode;
+    lastMonitor = s.overlayMonitor;
+    lastRes = s.gameResIndex;
+
+    Backdrop::SetMonitor(s.overlayMonitor < 0 ? 0 : s.overlayMonitor);
+
+    if (s.overlayMode <= 0) {
+        Backdrop::Hide();
+        ConfigInstance.Overlay.BackdropVisible = false;
+        return;
+    }
+
+    const bool fullscreen = (s.overlayMode == 1);
+    Backdrop::SetFullscreen(fullscreen);
+    if (!fullscreen) {
+        int w = 1920, h = 1080;
+        switch (s.gameResIndex) {
+            case 0: w = 2560; h = 1440; break;
+            case 2: w = 1680; h = 1050; break;
+            case 3: w = 1280; h =  960; break;
+            default: break;
+        }
+        Backdrop::SetResolution(w, h);
+        ConfigInstance.Overlay.BackdropWidth = w;
+        ConfigInstance.Overlay.BackdropHeight = h;
+    }
+    ConfigInstance.Overlay.BackdropFullscreen = fullscreen;
+    ConfigInstance.Overlay.BackdropCustomRes = !fullscreen;
+    ConfigInstance.Overlay.BackdropVisible = true;
+    Backdrop::Show();
+}
+
 void Draw(bool attached, const std::string& statusText) {
     if (!g_initialised) {
         Init();
     }
     RefreshStatus(g_settings);
+    ApplyBackdrop();
 
     // Das Menue leitet seine DMA-Anzeige aus diesen beiden Feldern ab; ohne sie
     // stand sie dauerhaft auf "Getrennt".

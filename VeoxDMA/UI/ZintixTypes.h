@@ -158,6 +158,9 @@ struct EspSettings {
     bool showFps = false;
     int overlayMonitor = 0;
     int overlayMode = 0;
+    // Index in die Auflösungsliste des Menues; gebraucht fuer die Groesse des
+    // Backdrop-Fensters im Modus "Fenster".
+    int gameResIndex = 1;
     int pollRate = 240;
     int reconnectSeconds = 5;
     float gameAspect = 0.0f;

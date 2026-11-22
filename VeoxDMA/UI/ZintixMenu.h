@@ -29,6 +29,10 @@ namespace ZintixMenu {
 void Init();
 void Draw(bool attached, const std::string& statusText);
 
+// Vom Start aufgerufen, direkt nach Backdrop::Create -- sonst erscheint das
+// Backdrop erst, wenn man das Menue einmal oeffnet.
+void ApplyBackdrop();
+
 // True once the menu's Unload button was pressed; Main can use this to leave
 // its loop the same way the Delete hotkey does.
 bool ShouldUnload();
