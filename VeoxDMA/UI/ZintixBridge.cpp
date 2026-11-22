@@ -16,7 +16,17 @@
 // projection stable while turning.
 
 #include "ZintixMenu.h"
-#include "Backdrop.h"
+// Backdrop.h zieht ein nacktes <Windows.h> herein; zusammen mit winsock2 aus
+// anderen Headern gibt das C2011 auf sockaddr, weil diese Datei ohne den
+// vorkompilierten Header baut.  Die gebrauchten Funktionen nehmen keine
+// Windows-Typen, also hier deklarieren statt den Header einzubinden.
+namespace Backdrop {
+void Show();
+void Hide();
+void SetResolution(int width, int height);
+void SetFullscreen(bool fullscreen);
+void SetMonitor(int index);
+}
 
 #include "../Config/ConfigInstance.h"
 #include "../Misc/Colour.h"
