@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <atomic>
 #include "Il2Cpp.h"
 #include "RobRunSDK.h"
 #include "Memory.h"
@@ -233,9 +234,13 @@ std::uintptr_t ClassTableSlotRva()
     return g_classTableSlot;
 }
 
+// Beim Attach aufgenommener SizeOfImage; 0 = noch nicht gelesen.
+static std::atomic<std::uint32_t> g_baselineSizeOfImage{ 0 };
+
 void Init(std::uintptr_t gameAssemblyBase)
 {
     gaBase = gameAssemblyBase;
+    g_baselineSizeOfImage.store(0, std::memory_order_release);
     std::lock_guard<std::mutex> lock(g_classCacheMutex);
     g_classCache.clear();
     std::lock_guard<std::mutex> nameLock(g_classNameCacheMutex);
@@ -284,9 +289,31 @@ bool VerifyFingerprint()
         DLOG("Fingerprint: SizeOfImage read failed");
         return false;
     }
-    if (sizeOfImage != rr::kPeSizeOfImage) {
-        DLOG("Fingerprint: SizeOfImage mismatch (got 0x%x, expected 0x%x)",
-             sizeOfImage, (unsigned)rr::kPeSizeOfImage);
+    // Diese Pruefung soll erkennen, dass sich das Modul UNTER uns geaendert hat
+    // -- Spielneustart, anderer Prozess hinter derselben Basis.  Sie soll NICHT
+    // erkennen, dass das Spiel ein Update bekommen hat.  Der Vergleich gegen die
+    // feste Konstante tat aber genau das: nach jedem Spielupdate schlug sie
+    // dauerhaft fehl, und RevalidateSession wirft dann jeden Zyklus alle
+    // Wurzeln, Metadaten-Caches und gecachten Skelette weg.  Das sah als
+    // stehenbleibendes ESP und als Aimbot aus, der kein Ziel halten kann.
+    //
+    // Darum wird der Wert beim ersten Mal nach dem Attach aufgenommen und
+    // danach nur noch gegen sich selbst geprueft.  Ein Spielupdate kostet
+    // damit nichts mehr; ein Moduswechsel waehrend der Sitzung faellt weiter
+    // auf.
+    std::uint32_t baseline = g_baselineSizeOfImage.load(std::memory_order_acquire);
+    if (baseline == 0) {
+        g_baselineSizeOfImage.store(sizeOfImage, std::memory_order_release);
+        if (sizeOfImage != rr::kPeSizeOfImage) {
+            DLOG("Fingerprint: anderer Build als im Header (SizeOfImage 0x%x, Header 0x%x) "
+                 "-- Feldoffsets werden zur Laufzeit per Name aufgeloest, TypeInfo-Adressen nicht",
+                 sizeOfImage, (unsigned)rr::kPeSizeOfImage);
+        }
+        return true;
+    }
+    if (sizeOfImage != baseline) {
+        DLOG("Fingerprint: SizeOfImage changed during session (got 0x%x, baseline 0x%x)",
+             sizeOfImage, baseline);
         return false;
     }
     return true;

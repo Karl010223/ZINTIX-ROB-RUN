@@ -379,13 +379,21 @@ static std::mutex g_bvhMutex;
 static std::shared_ptr<const CollisionBVH::Scene> g_bvhPublished =
     std::make_shared<CollisionBVH::Scene>();
 
+// Der Mutex ist nur fuer den Schreiber da.  BvhValid() darf ihn nicht nehmen:
+// die Funktion wird pro Gegner im Reader UND bei jedem IsCameraOccluded aus dem
+// Aim-Thread gefragt, und beide blockierten sich dadurch tausendfach pro
+// Sekunde -- auch dann, wenn ueberhaupt keine Szene geladen ist.  Darum ein
+// atomares Flag fuer die Abfrage und der Zeiger nur, wenn wirklich gerechnet
+// wird.
+static std::atomic<bool> g_bvhUsable{ false };
+
+static bool BvhValid() { return g_bvhUsable.load(std::memory_order_acquire); }
+
 static std::shared_ptr<const CollisionBVH::Scene> BvhRef()
 {
     std::lock_guard<std::mutex> lock(g_bvhMutex);
     return g_bvhPublished;
 }
-
-static bool BvhValid() { return BvhRef()->valid; }
 static std::string g_bvhLoadedPath;
 static CollisionBVH::DynamicOccluders g_dynOccluders;
 static std::mutex g_dynOccludersMutex;
@@ -459,6 +467,7 @@ static void TryLoadBvh(bool force = false)
         std::lock_guard<std::mutex> lock(g_bvhMutex);
         g_bvhPublished = fresh;  // alte Szene stirbt erst, wenn der letzte Leser fertig ist
     }
+    g_bvhUsable.store(ok && fresh->valid, std::memory_order_release);
     // Den ANGEFRAGTEN Pfad merken, nicht scene.loadedPath: Load() loest auf
     // einen absoluten Pfad auf, und der ist nie gleich dem relativen Wert in
     // Player.BvhPath -- die Bedingung in Update() blieb dadurch dauerhaft wahr.
@@ -4101,6 +4110,7 @@ std::shared_ptr<const CollisionBVH::Scene> GetBvhScene()
 
 bool IsOccluded(const Vector3& origin, const Vector3& target, float tMin, bool checkDynamic)
 {
+    if (!BvhValid()) return false;          // ohne Lock
     const auto bvh = BvhRef();
     if (!bvh->valid) return false;
     const CollisionBVH::Float3 o{ origin.x, origin.y, origin.z };
@@ -4117,6 +4127,7 @@ bool IsOccluded(const Vector3& origin, const Vector3& target, float tMin, bool c
 
 bool IsCameraOccluded(const Vector3& target, float tMin, bool checkDynamic)
 {
+    if (!BvhValid()) return false;          // ohne Lock
     const auto bvh = BvhRef();
     if (!bvh->valid) return false;
     RobRunCamera::CameraState cam = cameraState;

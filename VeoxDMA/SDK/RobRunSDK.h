@@ -2,7 +2,18 @@
 #include <cstdint>
 
 // ============================================================
-// ROB RUN - Steam 4262460 - Build 26549963
+// ROB RUN - Steam 4262460
+//
+// TypeInfo-Adressen und ClassIndex-Werte stammen aus einem Il2CppDumper-Lauf
+// nach dem Spielupdate vom 23.11.2026 (script.json / dump.cs).  Die
+// Feldoffsets wurden gegen denselben Dump geprueft und sind unveraendert
+// geblieben -- alle 421 vergleichbaren Werte passten.
+//
+// kPeTimestamp, kPeSizeOfImage und kGameAssemblySha256 unten stammen noch vom
+// Build 26549963 und sind jetzt rein informativ: Il2Cpp::VerifyFingerprint
+// nimmt den Wert beim Attach selbst auf und vergleicht nur noch gegen sich
+// selbst, damit ein Spielupdate nicht mehr jeden Zyklus alle Caches
+// invalidiert.  Vorher war das eine harte Sperre.
 //
 // Canonical memory reference for the supported build. Every offset in this
 // header is tied to the PE fingerprint below. If the game updates, re-verify
@@ -37,18 +48,18 @@ inline constexpr std::uintptr_t MetadataHeaderSlot = 0x8625550;
 // Loaded class indices are capture-specific. They are useful as a fast path,
 // but every resolved pointer must still be validated by class identity.
 namespace ClassIndex {
-inline constexpr int BattleCharacterModel       = 4309;
-inline constexpr int CharacterTransformModel    = 3426;
-inline constexpr int BattleEntitiesModel        = 5510;
-inline constexpr int BattleEntitiesUpdater      = 5517;
-inline constexpr int BattleModel                = 5520;
-inline constexpr int BattleCameraModel          = 7868;
-inline constexpr int PlayerEntityModel          = 8692;
-inline constexpr int BattleCharacterEntityModel = 9036;
-inline constexpr int GameGame                   = 29335;
-inline constexpr int GameGameModel              = 29336;
-inline constexpr int CinemachineBrain           = 29521;
-inline constexpr int CinemachineCore            = 29618;
+inline constexpr int BattleCharacterModel       = 4312;
+inline constexpr int CharacterTransformModel    = 3429;
+inline constexpr int BattleEntitiesModel        = 5517;
+inline constexpr int BattleEntitiesUpdater      = 5524;
+inline constexpr int BattleModel                = 5527;
+inline constexpr int BattleCameraModel          = 7887;
+inline constexpr int PlayerEntityModel          = 8711;
+inline constexpr int BattleCharacterEntityModel = 9056;
+inline constexpr int GameGame                   = 29431;
+inline constexpr int GameGameModel              = 29432;
+inline constexpr int CinemachineBrain           = 29621;
+inline constexpr int CinemachineCore            = 29718;
 }
 
 // ------------------------------------------------------------------
@@ -1307,19 +1318,19 @@ inline constexpr std::uintptr_t TypeCode        = 0x73E360;
 // GameModel+0x10 -> BattleModel; these remain as a fallback for sessions where
 // the Game object has not been located yet.
 namespace TypeInfo {
-inline constexpr std::uintptr_t UnityCamera                = 0x80F3C10;
-inline constexpr std::uintptr_t BattleModel                = 0x81C59A0;
-inline constexpr std::uintptr_t BattleEntitiesModel        = 0x81C2048;
-inline constexpr std::uintptr_t BattleEntitiesUpdater      = 0x81C2510;
-inline constexpr std::uintptr_t BattleCharacterEntityModel = 0x81BB720;
-inline constexpr std::uintptr_t PlayerEntityModel          = 0x81F8398;
+inline constexpr std::uintptr_t UnityCamera                = 0x8176C48;
+inline constexpr std::uintptr_t BattleModel                = 0x82496E8;
+inline constexpr std::uintptr_t BattleEntitiesModel        = 0x8245928;
+inline constexpr std::uintptr_t BattleEntitiesUpdater      = 0x8245E08;
+inline constexpr std::uintptr_t BattleCharacterEntityModel = 0x823EC50;
+inline constexpr std::uintptr_t PlayerEntityModel          = 0x816DCE8;
 inline constexpr std::uintptr_t BattleCameraModel          = 0x823C210;
-inline constexpr std::uintptr_t ClientCharacterSlotsModel  = 0x816E270;
-inline constexpr std::uintptr_t GlobalModel                = 0x813B310;
+inline constexpr std::uintptr_t ClientCharacterSlotsModel  = 0x81F2208;
+inline constexpr std::uintptr_t GlobalModel                = 0x81BFBA0;
 inline constexpr std::uintptr_t WorldEntitiesModel         = 0x82295C8;
 inline constexpr std::uintptr_t BattleCharacterModel       = 0x823FFD0;
 inline constexpr std::uintptr_t GameModels                 = 0x81B8870;
-inline constexpr std::uintptr_t BlindedEffect              = 0x81DC358; // new offset set
+inline constexpr std::uintptr_t BlindedEffect              = 0x8261180; // new offset set
 }
 
 } // namespace rr
