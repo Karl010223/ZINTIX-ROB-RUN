@@ -186,8 +186,14 @@ void PushToVeox(const crown::EspSettings& s) {
     // Menue-Standard 65 genau 1.0 ergibt, also Veox' eigenem Standard entspricht.
     {
         const float sp = static_cast<float>(s.aim.speed < 0 ? 0 : (s.aim.speed > 100 ? 100 : s.aim.speed));
+        // Obergrenze war 3.0 und damit unbrauchbar: HardwareGain ist
+        // countsPerPixel, also wie viele Geraete-Counts ein Pixel Zielfehler
+        // ausloest.  Bei 3.0 schiesst die Regelschleife ueber, sieht im
+        // naechsten Bild den Fehler umgekehrt und schiesst zurueck -- die
+        // Kamera zittert.  65 ergibt weiter 1.0 (Veox' Standard), das Maximum
+        // jetzt 1.5 statt 3.0.
         a.HardwareGain = (sp <= 65.0f) ? (0.25f + (sp / 65.0f) * 0.75f)
-                                       : (1.0f + ((sp - 65.0f) / 35.0f) * 2.0f);
+                                       : (1.0f + ((sp - 65.0f) / 35.0f) * 0.5f);
     }
     a.TargetBone = s.aim.bone;
     a.TargetPriority = s.aim.priority;

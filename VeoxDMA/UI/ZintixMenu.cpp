@@ -821,7 +821,10 @@ namespace zx {
                 ImGui::PlotLines("##f_curve", f_curve, IM_ARRAYSIZE(f_curve), 0, overlay,
                                  0.0f, 1.0f, ImVec2(-FLT_MIN, 92.0f));
             }
-            Slider<int>("Aim Speed", &i_aimspeed, 0, 100, "%d%%");
+            // Der Regler ist keine Geschwindigkeit, sondern countsPerPixel:
+            // wie viele Geraete-Counts ein Pixel Zielfehler ausloest.  Zu hoch
+            // heisst Ueberschwingen und zitternde Kamera.  65 % = 1.0.
+            Slider<int>(T("Aim-Staerke (Gain)", "Aim strength (gain)"), &i_aimspeed, 0, 100, "%d%%");
             Slider<int>("Smoothness", &i_smooth, 1, 100, "%d%%");
             EndCard();
             BeginCard("##c0_1_1", T("Status", "Status"));

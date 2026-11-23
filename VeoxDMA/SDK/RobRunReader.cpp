@@ -290,6 +290,11 @@ struct RigCacheEntry {
     std::uintptr_t view = 0;
     std::uint64_t layoutStamp = 0;
     std::uint64_t fallbackStamp = 0;
+    // Wann zuletzt eine Pose uebernommen wurde, die mindestens so viele
+    // Knochen hatte wie die vorherige.  Verhindert, dass eine halb gelesene
+    // Pose eine vollstaendige ersetzt, ohne dass ein dauerhaft kleineres Rig
+    // haengenbleiben kann.
+    std::uint64_t fullPoseStamp = 0;
     bool layoutValid = false;
     Skeleton::RigLayout layout;
     std::vector<Skeleton::BoneSegment> bones;
@@ -3551,11 +3556,25 @@ static void UpdateInternal()
                 auto fallback = Skeleton::BuildSkeleton(cachedGame, cachedBattleModel,
                     entity.entityId, DmaRead);
                 if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=D3 (post-BuildSkeleton, %zu bones)", uiCount, fallback.size());
-                if (!fallback.empty()) {
+                // Der Guard prueft nur auf LEER, nicht auf unvollstaendig.  Im
+                // Log kamen 30, 39, 48, 50, 53 und 54 Knochen vor; bei 30
+                // fehlt alles unterhalb des Oberkoerpers, und genau so sah es
+                // auf dem Schirm aus.  Eine aeltere, aber vollstaendige Pose
+                // ist besser als eine frische Haelfte.  Die Zeitgrenze sorgt
+                // dafuer, dass ein dauerhaft kleineres Rig (anderer Charakter
+                // im selben Slot) nach zwei Sekunden trotzdem durchkommt.
+                const std::size_t have = rig.bones.size();
+                const bool atLeastAsComplete = fallback.size() >= have;
+                const bool waitedLongEnough = now - rig.fullPoseStamp > 2000;
+                if (!fallback.empty() && (atLeastAsComplete || waitedLongEnough)) {
+                    if (atLeastAsComplete) rig.fullPoseStamp = now;
                     rig.bones = std::move(fallback);
                     rig.points = Skeleton::BonePoints{};
                     rig.smoothedValid = false;
                     rig.smoothedWorldMatrices.clear();
+                } else if (uiCount <= 3) {
+                    DLOG("UpdateInternal #%d: Teilpose verworfen (%zu < %zu Knochen)",
+                         uiCount, fallback.size(), have);
                 }
             }
 
