@@ -87,6 +87,12 @@ struct EntityData {
 // Inhalt eines gerade aufgedeckten Containers.  Die Items stehen vollstaendig
 // im Speicher, sobald der Container geoeffnet wurde; die Oberflaeche deckt sie
 // nur nach und nach auf.
+// Ergebnis der Rueckleseprobe aus dem Reveal-Patch: kann die DMA-Karte in den
+// Spielspeicher schreiben?  Davon haengen Memory Aim, Instant Loot und das
+// Sofort-Aufdecken im Spiel selbst ab.  -1 = noch nicht geprueft.
+void SetWriteCapable(bool capable);
+int WriteCapableState();
+
 struct RevealItem {
     int slot = 0;
     std::string itemId;

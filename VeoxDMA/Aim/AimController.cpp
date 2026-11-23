@@ -5,6 +5,7 @@
 #include "FovChanger.h"
 #include "RobRunSDK.h"
 #include "RobRunMemory.h"
+#include "DebugLog.h"
 #include "Il2Cpp.h"
 #include "Memory.h"
 #include "DeviceSession.h"
@@ -638,6 +639,24 @@ static void TickInstantLoot()
         const float nearZero = 0.0001f;
         const float zero = 0.0f;
         TargetProcess.Write(cachedRevealDescs + 0x58, nearZero);
+
+        // Rueckleseprobe: Write() meldet nur, dass der Auftrag abgesetzt wurde,
+        // nicht dass er angekommen ist.  Nur ein Rueckkesen beweist, ob die
+        // DMA-Karte ueberhaupt schreiben kann -- davon haengen auch Memory Aim
+        // und Instant Loot ab, und bisher gab es dafuer keine klare Antwort.
+        {
+            float readBack = -1.f;
+            const bool ok = RobRunMemory::ReadBytes(cachedRevealDescs + 0x58,
+                                                    &readBack, sizeof(readBack))
+                            && readBack > 0.f && readBack < 0.01f;
+            RobRunReader::SetWriteCapable(ok);
+            static int s_logged = 0;
+            if (s_logged < 3) {
+                ++s_logged;
+                DLOG("Schreibprobe: zurueckgelesen %.6f -> Karte %s",
+                     readBack, ok ? "kann schreiben" : "kann NICHT schreiben");
+            }
+        }
 
         const std::uintptr_t list = RobRunMemory::ReadPtr(
             cachedRevealDescs + rv::Items);

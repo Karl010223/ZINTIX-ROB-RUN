@@ -45,6 +45,8 @@ void SetMonitor(int index);
 // Lokal deklariert statt per #include "InputManager.h": das zieht ein nacktes
 // <Windows.h> in diese TU und bricht mit C2011 sockaddr (wie bei Backdrop.h).
 namespace Keyboard { bool IsReady(); }
+// Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
+namespace RobRunReader { int WriteCapableState(); }
 
 void RequestReattach();
 
@@ -474,6 +476,7 @@ void Draw(bool attached, const std::string& statusText) {
     g_snapshot.attached = attached;
     g_snapshot.status = statusText;
     g_snapshot.dmaKeyboard = Keyboard::IsReady();
+    g_snapshot.writeCapable = RobRunReader::WriteCapableState();
 
     // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
     // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.

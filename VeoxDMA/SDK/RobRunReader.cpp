@@ -830,6 +830,18 @@ static void MatchViewsToEntities()
 // Anzahl der zuletzt veroeffentlichten Gegner.  Die Schlafentscheidung des
 // Workers fragte bisher entities.empty() ab, und das waere nach dem Verschieben
 // immer leer.
+static std::atomic<int> g_writeCapable{ -1 };   // -1 unbekannt, 0 nein, 1 ja
+
+void SetWriteCapable(bool capable)
+{
+    g_writeCapable.store(capable ? 1 : 0, std::memory_order_release);
+}
+
+int WriteCapableState()
+{
+    return g_writeCapable.load(std::memory_order_acquire);
+}
+
 static std::vector<RevealContainer> g_revealState;
 
 static std::atomic<std::size_t> g_publishedEntityCount{ 0 };
