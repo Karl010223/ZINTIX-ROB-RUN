@@ -140,21 +140,56 @@ static void NoteSessionState()
         return;
     }
 
-    if (cachedBattleModel == lastBattleModel &&
-        cachedBattleEntities == lastBattleEntities &&
-        cachedCameraModel == lastCameraModel &&
-        cachedLocalCharacter == lastLocalCharacter &&
-        cachedUpdater == lastUpdater &&
-        localEntityId == lastLocalEntityId)
-        return;
+    // Ein kurzzeitig fehlgeschlagener Lesevorgang liefert hier 0 (Zeiger) bzw.
+    // -1 (Id).  Das ist KEIN Szenenwechsel -- aber MarkSessionChanged() wirft
+    // dann alle Caches weg (Slots, Views, Rollen, Waffen, Party) und setzt
+    // jeden Auflösungs-Zeitstempel zurueck.  Die folgende Neuauflösung kostet
+    // rund eine Sekunde: sichtbar als eingefrorenes Spieler-ESP, das danach
+    // springt, als flackerndes World-ESP (der Welt-Thread verwirft seinen
+    // frisch gelesenen Zustand, wenn sich die Generation waehrenddessen
+    // aendert) und als Aimbot ohne Ziele.
+    //
+    // Darum nur zwischen zwei GUELTIGEN Werten vergleichen.  Ein echter
+    // Wechsel wird weiterhin erkannt: A -> 0 -> B meldet beim Uebergang auf B,
+    // weil B gueltig und von A verschieden ist.  Nur A -> 0 -> A, der
+    // Aussetzer, wird jetzt ignoriert.
+    const auto ptrChanged = [](std::uintptr_t now, std::uintptr_t last) {
+        return now > 0x10000 && last > 0x10000 && now != last;
+    };
 
-    MarkSessionChanged();
-    lastBattleModel = cachedBattleModel;
-    lastBattleEntities = cachedBattleEntities;
-    lastCameraModel = cachedCameraModel;
-    lastLocalCharacter = cachedLocalCharacter;
-    lastUpdater = cachedUpdater;
-    lastLocalEntityId = localEntityId;
+    const bool changed =
+        ptrChanged(cachedBattleModel, lastBattleModel) ||
+        ptrChanged(cachedBattleEntities, lastBattleEntities) ||
+        ptrChanged(cachedCameraModel, lastCameraModel) ||
+        ptrChanged(cachedLocalCharacter, lastLocalCharacter) ||
+        ptrChanged(cachedUpdater, lastUpdater) ||
+        (localEntityId != -1 && lastLocalEntityId != -1 &&
+         localEntityId != lastLocalEntityId);
+
+    if (changed)
+        MarkSessionChanged();
+    else if (cachedBattleModel <= 0x10000 || cachedBattleEntities <= 0x10000 ||
+             cachedLocalCharacter <= 0x10000 || localEntityId == -1)
+    {
+        static std::uint64_t lastDropLog = 0;
+        const std::uint64_t nowMs = GetTickCount64();
+        if (nowMs - lastDropLog > 1000) {
+            lastDropLog = nowMs;
+            DLOG("NoteSessionState: Aussetzer ignoriert (bm=0x%llx be=0x%llx lc=0x%llx id=%d)",
+                 (unsigned long long)cachedBattleModel,
+                 (unsigned long long)cachedBattleEntities,
+                 (unsigned long long)cachedLocalCharacter, (int)localEntityId);
+        }
+    }
+
+    // Nur gueltige Werte als Referenz uebernehmen.  Sonst zieht ein Aussetzer
+    // die Referenz auf 0, und beim Zurueckkommen sieht es wie ein Wechsel aus.
+    if (cachedBattleModel > 0x10000)    lastBattleModel = cachedBattleModel;
+    if (cachedBattleEntities > 0x10000) lastBattleEntities = cachedBattleEntities;
+    if (cachedCameraModel > 0x10000)    lastCameraModel = cachedCameraModel;
+    if (cachedLocalCharacter > 0x10000) lastLocalCharacter = cachedLocalCharacter;
+    if (cachedUpdater > 0x10000)        lastUpdater = cachedUpdater;
+    if (localEntityId != -1)            lastLocalEntityId = localEntityId;
 }
 
 static std::vector<EntityData> entities;
