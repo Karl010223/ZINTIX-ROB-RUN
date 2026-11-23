@@ -9,7 +9,6 @@
 #include <vector>
 Memory::Memory()
 {
-	LOG("loading libraries...\n");
 	modules.VMM = LoadLibraryA("vmm.dll");
 	modules.FTD3XX = LoadLibraryA("FTD3XX.dll");
 	modules.LEECHCORE = LoadLibraryA("leechcore.dll");
@@ -22,15 +21,15 @@ Memory::Memory()
 		// A DebugBreak here looks like a freeze/crash with no explanation.
 		// Fail loudly instead: the runtime DLLs must be beside the exe.
 		MessageBoxA(nullptr,
-			"Required DMA libraries were not found next to debug.exe.\n\n"
-			"Place vmm.dll, leechcore.dll and FTD3XX.dll in the same folder "
-			"as debug.exe (the PURE\\New folder share already contains them).",
+			"Die DMA-Bibliotheken liegen nicht neben ZintixRobRun.exe.\n\n"
+			"Lege vmm.dll, leechcore.dll und FTD3XX.dll in denselben Ordner "
+			"wie ZintixRobRun.exe.",
 			"Zintix - Missing Runtime",
 			MB_OK | MB_ICONERROR | MB_TOPMOST);
 		ExitProcess(1);
 	}
 
-	LOG("Successfully loaded libraries!\n");
+	LOG("  dma    Bibliotheken geladen\n");
 }
 
 Memory::~Memory()
@@ -113,7 +112,7 @@ bool Memory::DumpMemoryMap(bool debug)
 	nFile.close();
 
 	VMMDLL_MemFree(pPhysMemMap);
-	LOG("Successfully dumped memory map to file!\n");
+	LOG("  dma    Memory-Map geschrieben\n");
 	VMMDLL_Close(handle);
 	return true;
 }
@@ -149,9 +148,7 @@ bool Memory::SetFPGA()
 		return false;
 	}
 
-	LOG("[+] VMMDLL_ConfigGet");
-	LOG(" ID = %lli", qwID);
-	LOG(" VERSION = %lli.%lli\n", qwVersionMajor, qwVersionMinor);
+	LOG("  dma    FPGA ID %lli, Version %lli.%lli\n", qwID, qwVersionMajor, qwVersionMinor);
 
 	if ((qwVersionMajor >= 4) && ((qwVersionMajor >= 5) || (qwVersionMinor >= 7)))
 	{
@@ -165,7 +162,6 @@ bool Memory::SetFPGA()
 		}
 
 		LcCommand(handle, LC_CMD_FPGA_CFGREGPCIE_MARKWR | 0x002, 4, (PBYTE)&abort2, NULL, NULL);
-		LOG("[-] Register auto cleared\n");
 		LcClose(handle);
 	}
 
@@ -176,7 +172,6 @@ bool Memory::Init(std::string process_name, bool memMap, bool debug)
 {
 	if (!DMA_INITIALIZED)
 	{
-		LOG("inizializing...\n");
 		bool vmmReady = false;
 		for (int attempt = 0; attempt < 2 && !vmmReady; ++attempt)
 		{
@@ -198,7 +193,6 @@ bool Memory::Init(std::string process_name, bool memMap, bool debug)
 					dumped = this->DumpMemoryMap(debug);
 				else
 					dumped = true;
-				LOG("dumping memory map to file...\n");
 				if (!dumped)
 				{
 					LOG("[!] ERROR: Could not dump memory map!\n");
@@ -206,7 +200,6 @@ bool Memory::Init(std::string process_name, bool memMap, bool debug)
 				}
 				else
 				{
-					LOG("Dumped memory map!\n");
 
 					//Add the memory map to the arguments and increase arg count.
 					args[argc++] = (LPSTR)"-memmap";
@@ -232,9 +225,7 @@ bool Memory::Init(std::string process_name, bool memMap, bool debug)
 		VMMDLL_ConfigGet(this->vHandle, LC_OPT_FPGA_FPGA_ID, &FPGA_ID);
 		VMMDLL_ConfigGet(this->vHandle, LC_OPT_FPGA_DEVICE_ID, &DEVICE_ID);
 
-		LOG("FPGA ID: %llu\n", FPGA_ID);
-		LOG("DEVICE ID: %llu\n", DEVICE_ID);
-		LOG("success!\n");
+		LOG("  dma    verbunden (FPGA %llu, Device %llu)\n", FPGA_ID, DEVICE_ID);
 
 		// Configure VMM's background refresh intervals.
 		//
@@ -295,10 +286,8 @@ bool Memory::Init(std::string process_name, bool memMap, bool debug)
 		return false;
 	}
 
-	LOG("Process information of %s\n", process_name.c_str());
-	LOG("PID: %i\n", this->current_process.PID);
-	LOG("Base Address: 0x%p\n", this->current_process.base_address);
-	LOG("Base Size: 0x%p\n", this->current_process.base_size);
+	LOG("  game   %s  PID %i  Basis 0x%p\n", process_name.c_str(),
+		this->current_process.PID, this->current_process.base_address);
 
 	PROCESS_INITIALIZED = TRUE;
 
@@ -369,7 +358,6 @@ VMMDLL_PROCESS_INFORMATION Memory::GetProcessInformation()
 		return { };
 	}
 
-	LOG("[+] Found process information\n");
 	return info;
 }
 
@@ -391,7 +379,6 @@ size_t Memory::GetBaseAddress(std::string module_name)
 	}
 
 	size_t vaBase = module_info->vaBase;
-	LOG("[+] Found Base Address for %s at 0x%p\n", module_name.c_str(), (void*)vaBase);
 	Modules[str] = vaBase;
 	VMMDLL_MemFree(module_info);
 	return vaBase;
@@ -406,7 +393,6 @@ size_t Memory::GetBaseSize(std::string module_name)
 	if (bResult && module_info)
 	{
 		size_t cbSize = module_info->cbImageSize;
-		LOG("[+] Found Base Size for %s at 0x%p\n", module_name.c_str(), (void*)cbSize);
 		VMMDLL_MemFree(module_info);
 		return cbSize;
 	}

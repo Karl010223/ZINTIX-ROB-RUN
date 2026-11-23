@@ -1546,7 +1546,8 @@ static void TickRecoil()
     // Burst diagnostics (once firing stops and all windows expire)
     const bool firing = fire.isFiring != 0;
     if (!firing && g_rcWasFiring && g_rcBudgetCount == 0 && g_rcBurstShots > 0) {
-        std::printf("[NoRecoil] burst: %d shots, kick cancelled %.3f deg, "
+        // Druckte nach JEDER Feuersalve auf die Konsole.
+        if (ConfigInstance.Aim.ShowDebug) std::printf("[NoRecoil] burst: %d shots, kick cancelled %.3f deg, "
                     "%d writes, kick/shot %.3f deg\n",
             g_rcBurstShots,
             g_rcBurstCancelled * 57.2957795f,

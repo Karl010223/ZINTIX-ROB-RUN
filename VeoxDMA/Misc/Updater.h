@@ -24,7 +24,11 @@ namespace zx_updater {
 static constexpr const char* kCurrentVersion = "1.0.0";
 
 static constexpr const wchar_t* kGithubHost   = L"api.github.com";
-static constexpr const wchar_t* kReleasesPath = L"/repos/Karl010223/crown-dma-releases/releases/latest";
+// Zeigte auf crown-dma-releases, das Repo aus der Vorlage.  ZINTIX-ROB-RUN
+// ist allerdings privat, und dieser Updater schickt kein Token -- die API
+// antwortet dann mit 404.  Solange das Repo privat ist, bleibt der Updater
+// also wirkungslos; er sagt es nur noch einmal und leise.
+static constexpr const wchar_t* kReleasesPath = L"/repos/Karl010223/ZINTIX-ROB-RUN/releases/latest";
 static constexpr const char*    kExeName      = "ZintixRobRun";
 
 // Einfaches HTTPS GET; gibt Body zurück
@@ -189,16 +193,14 @@ inline void CheckAndUpdate() {
         const auto cut = dir.find_last_of("\\/");
         if (cut != std::string::npos) dir.resize(cut + 1);
         if (GetFileAttributesA((dir + "no-update.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {
-            std::cout << "[updater] no-update.txt gefunden - uebersprungen.\n";
             return;
         }
     }
 
-    std::cout << "[updater] Version " << kCurrentVersion << " - pruefe auf Update...\n";
 
     std::string body = HttpGet(kGithubHost, kReleasesPath);
     if (body.empty()) {
-        std::cout << "[updater] Keine Verbindung zu GitHub – übersprungen.\n";
+        std::cout << "  update kein Kontakt zu GitHub, uebersprungen\n";
         return;
     }
 
@@ -206,18 +208,17 @@ inline void CheckAndUpdate() {
     std::string assetUrl  = JsonExtract(body, "browser_download_url");
 
     if (remoteTag.empty()) {
-        std::cout << "[updater] Kein Release gefunden – übersprungen.\n";
+        std::cout << "  update kein Release gefunden, uebersprungen\n";
         return;
     }
 
-    std::cout << "[updater] Neueste Version: " << remoteTag << "\n";
 
     if (!IsNewer(remoteTag, kCurrentVersion)) {
-        std::cout << "[updater] Bereits aktuell.\n";
+        std::cout << "  update aktuell (" << kCurrentVersion << ")\n";
         return;
     }
 
-    std::cout << "[updater] Update " << remoteTag << " verfügbar – lade herunter...\n";
+    std::cout << "  update " << remoteTag << " verfuegbar, lade herunter...\n";
 
     // Falls browser_download_url leer: im assets-Array suchen
     if (assetUrl.empty()) {
@@ -235,7 +236,7 @@ inline void CheckAndUpdate() {
     }
 
     if (assetUrl.empty()) {
-        std::cerr << "[updater] Kein passendes Asset (" << kExeName << ") gefunden.\n";
+        std::cerr << "  update kein passendes Asset (" << kExeName << ")\n";
         return;
     }
 
@@ -274,7 +275,7 @@ inline void CheckAndUpdate() {
         }
     }
 
-    std::cout << "[updater] Update heruntergeladen. Neustart...\n";
+    std::cout << "  update heruntergeladen, Neustart\n";
     Sleep(500);
 
     // Die laufende EXE kann nicht ueberschrieben, aber umbenannt werden.

@@ -60,6 +60,38 @@ void VeoxSetStage(const char* stage)
 static void Diag(const char* fmt, ...);
 
 // Public form for other translation units (the ESP logs a snapshot probe).
+// Protokoll und Konsole sind getrennt: in die Datei geht alles, auf die
+// Konsole nur Meilensteine.  Vorher druckte VeoxDiag jede Zeile auch auf die
+// Konsole -- die ESP-Sonden und der Stall-Detektor haben sie damit geflutet.
+// Die Logdatei bleibt jetzt offen statt pro Zeile neu geoeffnet zu werden; das
+// lief auf dem Render-Thread.
+static void DiagEmit(const char* line, bool toConsole)
+{
+	std::lock_guard<std::mutex> lock(g_diagMutex);
+
+	static FILE* s_log = nullptr;
+	static bool s_opened = false;
+	if (!s_opened) {
+		s_opened = true;
+		wchar_t exePath[MAX_PATH]{};
+		GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+		std::wstring path(exePath);
+		const auto pos = path.find_last_of(L"\\/");
+		if (pos != std::wstring::npos) path.resize(pos + 1);
+		path += L"zintix-diag.log";
+		s_log = _wfopen(path.c_str(), L"a");
+	}
+
+	SYSTEMTIME st{};
+	GetLocalTime(&st);
+	if (s_log) {
+		fprintf(s_log, "[%02d:%02d:%02d] %s\n", st.wHour, st.wMinute, st.wSecond, line);
+		fflush(s_log);   // sonst fehlt nach einem Absturz genau das Ende
+	}
+	if (toConsole)
+		printf("  %02d:%02d:%02d  %s\n", st.wHour, st.wMinute, st.wSecond, line);
+}
+
 void VeoxDiag(const char* fmt, ...)
 {
 	char line[1024];
@@ -67,22 +99,7 @@ void VeoxDiag(const char* fmt, ...)
 	va_start(args, fmt);
 	vsnprintf(line, sizeof(line), fmt, args);
 	va_end(args);
-
-	wchar_t exePath[MAX_PATH]{};
-	GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-	std::wstring path(exePath);
-	const auto pos = path.find_last_of(L"\\/");
-	if (pos != std::wstring::npos) path.resize(pos + 1);
-	path += L"zintix-diag.log";
-
-	std::lock_guard<std::mutex> lock(g_diagMutex);
-	if (FILE* f = _wfopen(path.c_str(), L"a")) {
-		SYSTEMTIME st{};
-		GetLocalTime(&st);
-		fprintf(f, "[%02d:%02d:%02d] %s\n", st.wHour, st.wMinute, st.wSecond, line);
-		fclose(f);
-	}
-	printf("%s\n", line);
+	DiagEmit(line, false);
 }
 
 static void Diag(const char* fmt, ...)
@@ -92,7 +109,7 @@ static void Diag(const char* fmt, ...)
 	va_start(args, fmt);
 	vsnprintf(line, sizeof(line), fmt, args);
 	va_end(args);
-	VeoxDiag("%s", line);
+	DiagEmit(line, true);
 }
 
 static void SeTranslator(unsigned int code, EXCEPTION_POINTERS* info)
@@ -151,17 +168,15 @@ static bool AttachGame()
 		RobRunReader::Init(gaBase, unityBase);
 		SkinChanger::Start();
 	}
-	printf("GameAssembly @ 0x%llX | UnityPlayer @ 0x%llX\n", gaBase, unityBase);
 	Diag("attached: GameAssembly=0x%llX UnityPlayer=0x%llX", (unsigned long long)gaBase, (unsigned long long)unityBase);
 	// Resolve the game PC's gafAsyncKeyState once the DMA process context is
 	// live. This can take a few seconds (kernel module scans), so it belongs on
 	// the attach thread. Without it every aim key read returns false.
 	SetStage("attach:keyboard");
 	const bool keyboardReady = Keyboard::InitKeyboard();
-	printf("[Input] game PC keyboard %s\n",
-		keyboardReady ? "ready" : "unavailable (host/device input only)");
 	SetStage("attach:done");
-	Diag("keyboard %s", keyboardReady ? "ready" : "unavailable");
+	Diag("Tastenerkennung Spiel-PC: %s", keyboardReady
+		? "aktiv" : "nicht gefunden (Aim-Taste auf \"Immer\" stellen)");
 	if (!keyboardReady) {
 		// Die Signatursuche in win32k trifft gelegentlich einen ausgelagerten
 		// Zustand und scheitert dann dauerhaft fuer die ganze Sitzung -- und
@@ -304,8 +319,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	freopen_s(&fDummy, "CONIN$", "r", stdin);
 	freopen_s(&fDummy, "CONOUT$", "w", stderr);
 	freopen_s(&fDummy, "CONOUT$", "w", stdout);
-	printf("Zintix Rob Run - Starting...\n");
-	Diag("=== Zintix starting (pid %lu) ===", GetCurrentProcessId());
+	SetConsoleTitleA("Zintix - Rob Run");
+	printf("\n  ZINTIX  Rob Run\n");
+	printf("  Version %s\n", zx_updater::kCurrentVersion);
+	printf("  ------------------------------------------------\n");
+	Diag("Start (pid %lu)", GetCurrentProcessId());
 	DLOG("=== WinMain entry ===");
 
 	// Vor allem anderen: findet der Updater eine neuere Version, tauscht er die
