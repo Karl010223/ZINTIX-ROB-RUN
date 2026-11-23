@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <string>
 #include <map>
+#include <set>
 #include <mutex>
 #include <vector>
 #include <utility>
@@ -796,6 +797,44 @@ bool BuildLayoutFromView(U view, const Read& read, RigLayout& out)
     int nameMatched = RefineBonemapByName(count, root, out.parent, rh.reachable, rh.transforms,
         read, out.boneMap);
     for (int i = 6; i <= 38; ++i) out.boneMap[i] = -1;
+
+    // Eintraege ohne Namenstreffer behalten ihren Wert aus kDefaultBoneMapMan
+    // bzw. -Woman, und diese Tabellen sind fuer ein Rig mit rund 200 Knochen
+    // gemacht -- ihre Indizes gehen bis 150.  Im Log eines Nutzers stand
+    // "count=98 named=98 matched=65/94"; dort zeigen 29 Eintraege hinter das
+    // Ende des Arrays, und dasselbe Rig lieferte 29 statt 54 Knochen.
+    //
+    // Nur eindeutig ungueltige Indizes streichen, nicht die bloss nicht
+    // getroffenen: -1 ist der etablierte Wert fuer "kein Knochen" (oben wird
+    // er fuer die Gesichtsknochen selbst gesetzt) und wird von den Lesern
+    // abgefangen.  Ein fehlender Knochen ist besser als ein falscher.
+    {
+        int outOfRange = 0;
+        for (std::size_t i = 0; i < out.boneMap.size(); ++i) {
+            if (out.boneMap[i] >= count) {
+                out.boneMap[i] = -1;
+                ++outOfRange;
+            }
+        }
+        // Welche erwarteten Knochen fehlen, einmal je Rig-Groesse.  Erst damit
+        // laesst sich sagen, ob das kleine Rig sie anders benennt oder nicht hat.
+        if (outOfRange > 0 || nameMatched < 94) {
+            static std::set<int> s_reported;
+            if (s_reported.size() < 8 && s_reported.insert(count).second) {
+                DLOG("Bonemap count=%d: %d/94 per Name, %d Eintraege ausserhalb des Arrays",
+                     count, nameMatched, outOfRange);
+                std::string missing;
+                for (std::size_t i = 0; i < out.boneMap.size() && i < 94; ++i) {
+                    if (out.boneMap[i] >= 0) continue;
+                    if (i >= 6 && i <= 38) continue;   // Gesicht, absichtlich leer
+                    if (!missing.empty()) missing += ", ";
+                    missing += kMeshBoneNames[i];
+                }
+                DLOG("  fehlende Knochen: %s", missing.empty() ? "(keine)" : missing.c_str());
+            }
+        }
+    }
+
     return !out.segments.empty();
 }
 
@@ -1280,6 +1319,44 @@ bool BuildLayoutByName(U view, const Read& read, RigLayout& out)
     int nameMatched = RefineBonemapByName(count, root, out.parent, rh.reachable, rh.transforms,
         read, out.boneMap);
     for (int i = 6; i <= 38; ++i) out.boneMap[i] = -1;
+
+    // Eintraege ohne Namenstreffer behalten ihren Wert aus kDefaultBoneMapMan
+    // bzw. -Woman, und diese Tabellen sind fuer ein Rig mit rund 200 Knochen
+    // gemacht -- ihre Indizes gehen bis 150.  Im Log eines Nutzers stand
+    // "count=98 named=98 matched=65/94"; dort zeigen 29 Eintraege hinter das
+    // Ende des Arrays, und dasselbe Rig lieferte 29 statt 54 Knochen.
+    //
+    // Nur eindeutig ungueltige Indizes streichen, nicht die bloss nicht
+    // getroffenen: -1 ist der etablierte Wert fuer "kein Knochen" (oben wird
+    // er fuer die Gesichtsknochen selbst gesetzt) und wird von den Lesern
+    // abgefangen.  Ein fehlender Knochen ist besser als ein falscher.
+    {
+        int outOfRange = 0;
+        for (std::size_t i = 0; i < out.boneMap.size(); ++i) {
+            if (out.boneMap[i] >= count) {
+                out.boneMap[i] = -1;
+                ++outOfRange;
+            }
+        }
+        // Welche erwarteten Knochen fehlen, einmal je Rig-Groesse.  Erst damit
+        // laesst sich sagen, ob das kleine Rig sie anders benennt oder nicht hat.
+        if (outOfRange > 0 || nameMatched < 94) {
+            static std::set<int> s_reported;
+            if (s_reported.size() < 8 && s_reported.insert(count).second) {
+                DLOG("Bonemap count=%d: %d/94 per Name, %d Eintraege ausserhalb des Arrays",
+                     count, nameMatched, outOfRange);
+                std::string missing;
+                for (std::size_t i = 0; i < out.boneMap.size() && i < 94; ++i) {
+                    if (out.boneMap[i] >= 0) continue;
+                    if (i >= 6 && i <= 38) continue;   // Gesicht, absichtlich leer
+                    if (!missing.empty()) missing += ", ";
+                    missing += kMeshBoneNames[i];
+                }
+                DLOG("  fehlende Knochen: %s", missing.empty() ? "(keine)" : missing.c_str());
+            }
+        }
+    }
+
     return !out.segments.empty();
 }
 
