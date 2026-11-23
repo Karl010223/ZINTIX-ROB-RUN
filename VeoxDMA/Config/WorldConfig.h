@@ -18,6 +18,7 @@ public:
 	bool Grenades = true;
 	bool Valuables = true;
 	bool ShowEmpty = true;
+	bool ShowNames = true;
 	bool ShowDistance = true;
 	int MaxDistance = 600;
 	int FontSize = 10;

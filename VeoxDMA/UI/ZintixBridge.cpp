@@ -277,6 +277,16 @@ void PushToVeox(const crown::EspSettings& s) {
     // Der Index deckt nur sieben Tasten ab; alles andere ergab -1 und wurde
     // stillschweigend verworfen -- man konnte die Taste einstellen, sie tat
     // aber nichts.  MenuKeyVk gilt direkt und kennt jede Taste.
+    // Bisher toter Draht: diese Regler schrieben nur in EspSettings.
+    o.FovChanger = s.useGameFov;
+    o.CameraFov = s.fovOverride < 20.f ? 20.f : (s.fovOverride > 160.f ? 160.f : s.fovOverride);
+    o.VSync = s.vsync;
+    o.Streamproof = s.streamproof;
+    o.DmaAutoReconnect = s.autoReconnect;
+    o.DmaRetrySeconds = s.reconnectSeconds;
+    w.ShowNames = s.worldNames;
+    ConfigInstance.Player.PollRateHz = s.pollRate;
+
     o.MenuKeyVk = s.menuKey;
 
     // Battle Mode aus dem Menue statt per Taste.  Der letzte Eintrag in

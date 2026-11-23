@@ -151,12 +151,30 @@ void ApplyOverlayPerPixelTransparency(HWND hwnd, bool transparent)
 void SyncOverlayWindowChrome(HWND hwnd)
 {
 	const bool clickThrough = g_clickThrough && !g_menuOpen;
+	const bool streamproof = ConfigInstance.Overlay.Streamproof;
+	static bool s_appliedStreamproof = false;
+	static bool s_streamproofValid = false;
 	const ChromeState wanted{ g_transparent, clickThrough, g_alwaysOnTop, true };
 	if (g_appliedChrome.valid
 		&& g_appliedChrome.transparent == wanted.transparent
 		&& g_appliedChrome.clickThrough == wanted.clickThrough
-		&& g_appliedChrome.alwaysOnTop == wanted.alwaysOnTop)
+		&& g_appliedChrome.alwaysOnTop == wanted.alwaysOnTop
+		&& s_streamproofValid && s_appliedStreamproof == streamproof)
 		return;
+
+	// WDA_EXCLUDEFROMCAPTURE blendet das Fenster aus Bildschirmaufnahmen aus.
+	// Erst ab Windows 10 2004 vorhanden, darum dynamisch geladen; schlaegt der
+	// Aufruf fehl, bleibt das Overlay sichtbar statt dass hier etwas kaputtgeht.
+	if (!s_streamproofValid || s_appliedStreamproof != streamproof) {
+		using SetAffinityFn = BOOL (WINAPI*)(HWND, DWORD);
+		static const auto setAffinity = reinterpret_cast<SetAffinityFn>(
+			GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetWindowDisplayAffinity"));
+		if (setAffinity)
+			setAffinity(hwnd, streamproof ? 0x00000011u /*WDA_EXCLUDEFROMCAPTURE*/
+			                              : 0x00000000u /*WDA_NONE*/);
+		s_appliedStreamproof = streamproof;
+		s_streamproofValid = true;
+	}
 
 	LONG ex = GetWindowLong(hwnd, GWL_EXSTYLE);
 	if (wanted.transparent) ex |= WS_EX_LAYERED; else ex &= ~WS_EX_LAYERED;
@@ -648,7 +666,7 @@ int Run(HINSTANCE instance, const wchar_t* title, const wchar_t* windowClass,
 		g_context->OMSetRenderTargets(1, &g_rtv, nullptr);
 		g_context->ClearRenderTargetView(g_rtv, clear);
 		ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-		g_swapChain->Present(0, 0);
+		g_swapChain->Present(ConfigInstance.Overlay.VSync ? 1 : 0, 0);
 		WaitForFrameCap();
 	}
 

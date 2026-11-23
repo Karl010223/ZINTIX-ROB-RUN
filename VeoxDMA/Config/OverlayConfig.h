@@ -77,6 +77,11 @@ public:
 	int ReattachKey = 0;             // 0=Off, 1=F1, 2=F2...
 	bool CustomCameraDistance = false; // extended third-person camera
 	float CameraDistance = 3.5f;     // follow distance in meters (1.0 - 15.0)
+	// Vom Zintix-Menue gesetzt, absichtlich nicht in ToJson/FromJson.
+	bool VSync = false;              // Present-Intervall 1 statt 0
+	bool Streamproof = false;        // WDA_EXCLUDEFROMCAPTURE
+	bool DmaAutoReconnect = true;    // Attach-Schleife weiter versuchen
+	int  DmaRetrySeconds = 3;        // Wartezeit zwischen den Versuchen
 	bool FovChanger = false;         // override Cinemachine virtual camera FOV
 	float CameraFov = 90.0f;         // target FOV in degrees (20.0 - 160.0)
 	D2D1::ColorF BackgroundColour = Colour(0, 0, 0);

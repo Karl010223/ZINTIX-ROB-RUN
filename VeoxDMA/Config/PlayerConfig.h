@@ -39,6 +39,9 @@ public:
 	D2D1::ColorF VisibleColour = Colour(255, 50, 50);  // unoccluded from camera
 	D2D1::ColorF HiddenColour = Colour(255, 255, 255); // occluded / culled
 	bool WallCheck = false;
+	// Vom Zintix-Menue gesetzt: Zielrate des Spieler-Workers in Hz.
+	// 0 = Veox-Vorgabe (1 ms aktiv, 10 ms in der Lobby).
+	int PollRateHz = 0;
 	std::string BvhPath = "city_colliders.bvh";
 	bool ShowBvh = false;
 	int BvhDrawDist = 100;

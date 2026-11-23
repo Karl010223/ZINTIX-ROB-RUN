@@ -871,7 +871,11 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
             Update();
             // Adaptive sleep: 1 ms when entities are active to keep snapshots fresh (50-60 Hz),
             // or 10 ms during empty lobbies / scene transitions.
-            const int sleepMs = (cachedBattleModel > 0x10000 && !entities.empty()) ? 1 : 10;
+            // Update-Rate aus dem Menue; ausserhalb 30..500 Hz die Vorgabe 1 ms.
+            const int hz = ConfigInstance.Player.PollRateHz;
+            const int activeMs = (hz >= 30 && hz <= 500)
+                ? ((1000 / hz) < 1 ? 1 : (1000 / hz)) : 1;
+            const int sleepMs = (cachedBattleModel > 0x10000 && !entities.empty()) ? activeMs : 10;
             for (int i = 0; i < sleepMs && !g_workerStop.load(std::memory_order_relaxed); ++i)
                 Sleep(1);
         }

@@ -389,7 +389,8 @@ void DrawWorldEntities()
 
 		const bool wantIcon  = filterOn && (flags & LootFilter::RenderIcon);
 		const bool wantDot   = !filterOn || (flags & LootFilter::RenderDot);
-		const bool wantName  = !filterOn || (flags & LootFilter::RenderName);
+		const bool wantName  = ConfigInstance.World.ShowNames &&
+			(!filterOn || (flags & LootFilter::RenderName));
 		const bool wantPrice = !filterOn || (flags & LootFilter::RenderPrice);
 		const bool wantDist  = filterOn
 			? (flags & LootFilter::RenderDistance) != 0

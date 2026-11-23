@@ -622,7 +622,7 @@ namespace zx {
         s.aim.aimUnknown = b_aim_unknown;
         s.aim.speed = i_aimspeed;
         s.aim.smoothness = i_smooth;
-        s.aim.smoothMode = i_smooth_mode;
+        s.aim.smoothMode = i_smooth_mode;  // ohne Control, nur fuer das Config-Format
         s.fovCircle = b_draw_fov;
 
         // Player ESP
@@ -792,8 +792,29 @@ namespace zx {
             EndCard();
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c0_1_0", "Smoothing");
-            Segment("##i_smooth_mode", &i_smooth_mode, i_smooth_mode_items, IM_ARRAYSIZE(i_smooth_mode_items));
-            ImGui::TextDisabled("%s", "Curve preview"); ImGui::PlotLines("##f_curve", f_curve, IM_ARRAYSIZE(f_curve), 0, nullptr, -1.0f, 1.0f, ImVec2(-FLT_MIN, 92.0f));
+            // Der frueher hier stehende Umschalter "Advanced / Basic / Aim path"
+            // hatte in Veox kein Gegenstueck -- Veox kennt nur Smoothness und
+            // eine daraus abgeleitete Antwortzeit.  Entfernt statt erfunden.
+            //
+            // f_curve war ein Nullarray und wurde nie beschrieben, die Vorschau
+            // also eine flache Linie.  Jetzt die echte Annaeherungskurve mit
+            // derselben Zuordnung wie Aim::ResponseForSmoothness:
+            // response = 12 + 8 * (1 + s*9) ms, s = (Smoothness-1)/99.
+            {
+                const float s = std::clamp((static_cast<float>(i_smooth) - 1.f) / 99.f, 0.f, 1.f);
+                const float responseMs = 12.f + 8.f * (1.f + s * 9.f);   // 20..92 ms
+                const float spanMs = 250.f;
+                for (int i = 0; i < IM_ARRAYSIZE(f_curve); ++i) {
+                    const float t = spanMs * static_cast<float>(i) /
+                                    static_cast<float>(IM_ARRAYSIZE(f_curve) - 1);
+                    f_curve[i] = 1.f - std::exp(-t / responseMs);
+                }
+                char overlay[48];
+                snprintf(overlay, sizeof(overlay), "Antwortzeit %.0f ms", responseMs);
+                ImGui::TextDisabled("%s", T("Annaeherung ueber 250 ms", "Approach over 250 ms"));
+                ImGui::PlotLines("##f_curve", f_curve, IM_ARRAYSIZE(f_curve), 0, overlay,
+                                 0.0f, 1.0f, ImVec2(-FLT_MIN, 92.0f));
+            }
             Slider<int>("Aim Speed", &i_aimspeed, 0, 100, "%d%%");
             Slider<int>("Smoothness", &i_smooth, 1, 100, "%d%%");
             EndCard();

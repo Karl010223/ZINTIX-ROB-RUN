@@ -201,7 +201,14 @@ static void StartAttachLoop()
 			} catch (...) {
 				Diag("attach thread unknown exception (stage=%s)", g_stage.load());
 			}
-			for (int i = 0; i < 30 && !g_stopAttach.load(); ++i)
+			if (!ConfigInstance.Overlay.DmaAutoReconnect) {
+				SetAttachStatus("Failed to attach (auto-reconnect off).");
+				return;
+			}
+			const int secs = ConfigInstance.Overlay.DmaRetrySeconds < 1 ? 1
+				: (ConfigInstance.Overlay.DmaRetrySeconds > 30 ? 30
+					: ConfigInstance.Overlay.DmaRetrySeconds);
+			for (int i = 0; i < secs * 10 && !g_stopAttach.load(); ++i)
 				Sleep(100);
 		}
 	});
