@@ -271,6 +271,13 @@ void PushToVeox(const crown::EspSettings& s) {
     // stillschweigend verworfen -- man konnte die Taste einstellen, sie tat
     // aber nichts.  MenuKeyVk gilt direkt und kennt jede Taste.
     o.MenuKeyVk = s.menuKey;
+
+    // Battle Mode aus dem Menue statt per Taste.  Der letzte Eintrag in
+    // Aim::KeyNames() ist "Always" und wird von der Umschaltlogik bewusst
+    // ausgenommen (key < KeyCount() - 1) -- damit ist keine Taste mehr
+    // belegt und der Rechtsklick schaltet nicht mehr um.
+    o.BattleMode = s.battleMode;
+    o.BattleModeKey = Aim::KeyCount() - 1;
     if (const int menuKeyIdx = MenuKeyIndexFromVk(s.menuKey); menuKeyIdx >= 0) {
         o.MenuKey = menuKeyIdx;   // haelt Veox' eigene Config konsistent
     }

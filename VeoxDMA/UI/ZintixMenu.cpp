@@ -95,6 +95,7 @@ namespace zx {
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
+    inline bool  b_battle_mode = true;
     inline bool  b_instant_loot = false;
     inline bool  b_instant_unlock = false;
     inline bool  b_world_dist = true;
@@ -475,7 +476,8 @@ namespace zx {
         f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << '\n';
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
-          << ' ' << b_instant_loot << ' ' << b_instant_unlock << '\n';
+          << ' ' << b_instant_loot << ' ' << b_instant_unlock
+          << ' ' << b_battle_mode << '\n';
         f << "wcat" << ' ' << b_w_cash << ' ' << b_w_gold << ' ' << b_w_jewelry
           << ' ' << b_w_loot_bag << ' ' << b_w_safe << ' ' << b_w_atm << ' ' << b_w_register
           << ' ' << b_w_weapons << ' ' << b_w_ammo << ' ' << b_w_medkit << ' ' << b_w_armor
@@ -544,7 +546,7 @@ namespace zx {
                 s >> b_radar >> i_radar_size >> f_radar_zoom;
             } else if (key == "world") {
                 s >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
-                  >> b_instant_loot >> b_instant_unlock;
+                  >> b_instant_loot >> b_instant_unlock >> b_battle_mode;
             } else if (key == "wcat") {
                 s >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
                   >> b_w_register >> b_w_weapons >> b_w_ammo >> b_w_medkit >> b_w_armor >> b_w_keys
@@ -667,6 +669,7 @@ namespace zx {
         s.worldEsp = b_world;
         s.worldMaxDistance = i_world_dist;
         s.worldNames = b_world_names;
+        s.battleMode = b_battle_mode;
         s.instantLoot = b_instant_loot;
         s.instantUnlock = b_instant_unlock;
         s.worldDistance = b_world_dist;
@@ -866,6 +869,11 @@ namespace zx {
             Check(T("Distanz anzeigen", "Show distance"), &b_world_dist);
             Slider<int>(T("Textgröße", "Text size"), &i_world_font, 8, 20, "%d px");
             EndCard();
+            Check(T("Battle Mode (nur Spieler-ESP)", "Battle mode (player ESP only)"), &b_battle_mode,
+                  T("Blendet World-ESP, Radar und Geld-HUD aus. Die Umschalttaste ist entfernt, sonst schaltete jeder Rechtsklick um.",
+                    "Hides world ESP, radar and the money HUD. The toggle key is removed; otherwise every right click flipped it."));
+            EndCard();
+
             BeginCard("##c2_0_2", "Fast Loot");
             Check(T("Sofort looten", "Instant loot"), &b_instant_loot,
                   T("Setzt den Fortschrittsbalken sofort auf fertig. Braucht eine DMA-Karte mit Schreibzugriff.",

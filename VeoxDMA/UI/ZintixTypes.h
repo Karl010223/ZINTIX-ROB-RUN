@@ -157,6 +157,12 @@ struct EspSettings {
     bool showStatus = true;
     bool showFps = false;
     int overlayMonitor = 0;
+    // Battle Mode: unterdrueckt World-ESP, Radar und Geld-HUD, zeigt also nur
+    // Spieler.  Veox' Vorgabe schaltet ihn mit der RECHTEN MAUSTASTE um
+    // (BattleModeKey = 0 ist Index 0 in Aim::kKeys = VK_RBUTTON), was beim
+    // Zielen dauernd passiert.
+    bool battleMode = true;
+
     int overlayMode = 0;
     // Index in die Auflösungsliste des Menues; gebraucht fuer die Groesse des
     // Backdrop-Fensters im Modus "Fenster".
