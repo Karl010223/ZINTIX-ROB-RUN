@@ -1051,7 +1051,8 @@ void RunServerLoop(int port)
 		// Routing: /api/bvh (2D collision wall contours)
 		else if (path == "/api/bvh") {
 			json lines = json::array();
-			const auto& scene = RobRunReader::GetBvhScene();
+			const auto scenePtr = RobRunReader::GetBvhScene();
+			const CollisionBVH::Scene& scene = *scenePtr;
 			const auto snap = RobRunReader::GetSnapshot();
 
 			if (scene.valid && !scene.tris.empty()) {

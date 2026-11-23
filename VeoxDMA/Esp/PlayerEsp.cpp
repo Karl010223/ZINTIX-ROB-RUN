@@ -1225,7 +1225,8 @@ void DrawBvhDebug()
 {
 	if (!ConfigInstance.Player.ShowBvh) return;
 
-	const auto& scene = RobRunReader::GetBvhScene();
+	const auto scenePtr = RobRunReader::GetBvhScene();
+	const CollisionBVH::Scene& scene = *scenePtr;
 	if (!scene.valid || scene.nodes.empty()) return;
 
 	const ImVec2 display = ImGui::GetIO().DisplaySize;

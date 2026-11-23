@@ -242,7 +242,9 @@ struct BvhStatus {
 };
 BvhStatus GetBvhStatus();
 void ReloadBvh();
-const CollisionBVH::Scene& GetBvhScene();
+// Zeiger statt Referenz: die Szene kann waehrend des Lesens neu geladen
+// werden, der Zeiger haelt sie am Leben.
+std::shared_ptr<const CollisionBVH::Scene> GetBvhScene();
 
 bool IsOccluded(const Vector3& origin, const Vector3& target, float tMin = 0.20f, bool checkDynamic = true);
 bool IsCameraOccluded(const Vector3& target, float tMin = 0.20f, bool checkDynamic = true);

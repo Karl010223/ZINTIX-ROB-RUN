@@ -370,7 +370,22 @@ static Vector3 g_nativeCameraPosition{};
 static Vector3 g_nativeCameraForward{};
 static bool g_nativeCameraPoseValid = false;
 
-static CollisionBVH::Scene g_bvhScene;
+// Die Szene wird vom Attach-Thread (Init), vom Render-Thread (ReloadBvh) und
+// vom Spieler-Thread neu geladen, aber vom Aim-Thread (IsCameraOccluded), vom
+// Render-Thread und vom WebRadar-Thread gelesen.  Eine Zuweisung am lebenden
+// Objekt gibt nodes/tris frei, waehrend ein Leser darin rechnet.  Darum wie
+// beim Snapshot: unveraenderliches Objekt, Veroeffentlichung per Zeiger.
+static std::mutex g_bvhMutex;
+static std::shared_ptr<const CollisionBVH::Scene> g_bvhPublished =
+    std::make_shared<CollisionBVH::Scene>();
+
+static std::shared_ptr<const CollisionBVH::Scene> BvhRef()
+{
+    std::lock_guard<std::mutex> lock(g_bvhMutex);
+    return g_bvhPublished;
+}
+
+static bool BvhValid() { return BvhRef()->valid; }
 static std::string g_bvhLoadedPath;
 static CollisionBVH::DynamicOccluders g_dynOccluders;
 static std::mutex g_dynOccludersMutex;
@@ -429,7 +444,7 @@ static void TryLoadBvh(bool force = false)
 
     if (!force)
     {
-        if (g_bvhScene.valid && path == s_lastAttemptPath)
+        if (BvhValid() && path == s_lastAttemptPath)
             return;
         if (s_lastAttemptMs != 0 && (now - s_lastAttemptMs) < 3000 && path == s_lastAttemptPath)
             return;
@@ -438,15 +453,17 @@ static void TryLoadBvh(bool force = false)
     s_lastAttemptMs = now ? now : 1;
     s_lastAttemptPath = path;
 
-    g_bvhScene = CollisionBVH::Scene{};
-    if (CollisionBVH::Load(path, g_bvhScene))
+    auto fresh = std::make_shared<CollisionBVH::Scene>();
+    const bool ok = CollisionBVH::Load(path, *fresh);
     {
-        g_bvhLoadedPath = g_bvhScene.loadedPath;
+        std::lock_guard<std::mutex> lock(g_bvhMutex);
+        g_bvhPublished = fresh;  // alte Szene stirbt erst, wenn der letzte Leser fertig ist
     }
-    else
-    {
-        g_bvhLoadedPath.clear();
-    }
+    // Den ANGEFRAGTEN Pfad merken, nicht scene.loadedPath: Load() loest auf
+    // einen absoluten Pfad auf, und der ist nie gleich dem relativen Wert in
+    // Player.BvhPath -- die Bedingung in Update() blieb dadurch dauerhaft wahr.
+    if (ok) g_bvhLoadedPath = path;
+    else    g_bvhLoadedPath.clear();
 }
 
 static bool DmaRead(std::uint64_t address, void* buffer, std::size_t size)
@@ -839,7 +856,7 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
 
     DLOG("RobRunReader::Init: TryLoadBvh");
     TryLoadBvh(true);
-    DLOG("RobRunReader::Init: BVH done, valid=%d", g_bvhScene.valid);
+    DLOG("RobRunReader::Init: BVH done, valid=%d", BvhValid());
 
     {
         std::lock_guard<std::mutex> lock(g_snapshotMutex);
@@ -3560,9 +3577,10 @@ static void UpdateInternal()
                 }
             }
             else if ((ConfigInstance.Player.VisCheck || ConfigInstance.Player.WallCheck || ConfigInstance.Aim.VisibleBonesOnly) &&
-                g_bvhScene.valid && visCamera.valid &&
+                BvhValid() && visCamera.valid &&
                 entity.entityId != localEntityId)
             {
+                const auto bvhRef = BvhRef();
                 const CollisionBVH::Float3 cam = {
                     visCamera.position.x,
                     visCamera.position.y,
@@ -3582,8 +3600,8 @@ static void UpdateInternal()
                         entity.position.y + 1.65f,
                         entity.position.z };
 
-                    bool torsoVis = !CollisionBVH::IsOccluded(g_bvhScene, cam, torso, &dynCopy, carCabinSolid);
-                    bool headVis = !CollisionBVH::IsOccluded(g_bvhScene, cam, head, &dynCopy, carCabinSolid);
+                    bool torsoVis = !CollisionBVH::IsOccluded(*bvhRef, cam, torso, &dynCopy, carCabinSolid);
+                    bool headVis = !CollisionBVH::IsOccluded(*bvhRef, cam, head, &dynCopy, carCabinSolid);
                     anyVisible = torsoVis || headVis;
                     for (auto& seg : entity.bones) {
                         seg.visible = anyVisible;
@@ -3608,12 +3626,12 @@ static void UpdateInternal()
                         CollisionBVH::Float3{ entity.position.x + 0.40f, entity.position.y + 1.0f, entity.position.z };
                     const CollisionBVH::Float3 pFeet = { entity.position.x, entity.position.y + 0.15f, entity.position.z };
 
-                    bool vHead   = !CollisionBVH::IsOccluded(g_bvhScene, cam, pHead, &dynCopy, carCabinSolid);
-                    bool vChest  = !CollisionBVH::IsOccluded(g_bvhScene, cam, pChest, &dynCopy, carCabinSolid);
-                    bool vPelvis = !CollisionBVH::IsOccluded(g_bvhScene, cam, pPelvis, &dynCopy, carCabinSolid);
-                    bool vLHand  = !CollisionBVH::IsOccluded(g_bvhScene, cam, pLHand, &dynCopy, carCabinSolid);
-                    bool vRHand  = !CollisionBVH::IsOccluded(g_bvhScene, cam, pRHand, &dynCopy, carCabinSolid);
-                    bool vFeet   = !CollisionBVH::IsOccluded(g_bvhScene, cam, pFeet, &dynCopy, carCabinSolid);
+                    bool vHead   = !CollisionBVH::IsOccluded(*bvhRef, cam, pHead, &dynCopy, carCabinSolid);
+                    bool vChest  = !CollisionBVH::IsOccluded(*bvhRef, cam, pChest, &dynCopy, carCabinSolid);
+                    bool vPelvis = !CollisionBVH::IsOccluded(*bvhRef, cam, pPelvis, &dynCopy, carCabinSolid);
+                    bool vLHand  = !CollisionBVH::IsOccluded(*bvhRef, cam, pLHand, &dynCopy, carCabinSolid);
+                    bool vRHand  = !CollisionBVH::IsOccluded(*bvhRef, cam, pRHand, &dynCopy, carCabinSolid);
+                    bool vFeet   = !CollisionBVH::IsOccluded(*bvhRef, cam, pFeet, &dynCopy, carCabinSolid);
 
                     anyVisible = (vHead || vChest || vPelvis || vLHand || vRHand || vFeet);
 
@@ -3634,7 +3652,7 @@ static void UpdateInternal()
                             (seg.a.x + seg.b.x) * 0.5f,
                             (seg.a.y + seg.b.y) * 0.5f,
                             (seg.a.z + seg.b.z) * 0.5f };
-                        seg.visible = !CollisionBVH::IsOccluded(g_bvhScene, cam, mid, &dynCopy, carCabinSolid);
+                        seg.visible = !CollisionBVH::IsOccluded(*bvhRef, cam, mid, &dynCopy, carCabinSolid);
                         if (seg.visible)
                             anyVisible = true;
                     }
@@ -3719,7 +3737,7 @@ void Update()
         DLOG("Update #%d", updateCount);
 
     try {
-        if (!g_bvhScene.valid || ConfigInstance.Player.BvhPath != g_bvhLoadedPath)
+        if (!BvhValid() || ConfigInstance.Player.BvhPath != g_bvhLoadedPath)
         {
             TryLoadBvh(false);
         }
@@ -4047,10 +4065,11 @@ bool ProjectWorld(const Matrix4x4& viewProjection, const Vector3& world,
 BvhStatus GetBvhStatus()
 {
     BvhStatus s;
-    s.loaded = g_bvhScene.valid;
-    s.nodeCount = (uint32_t)g_bvhScene.nodes.size();
-    s.triCount = (uint32_t)g_bvhScene.tris.size();
-    s.path = g_bvhScene.loadedPath;
+    const auto bvh = BvhRef();
+    s.loaded = bvh->valid;
+    s.nodeCount = (uint32_t)bvh->nodes.size();
+    s.triCount = (uint32_t)bvh->tris.size();
+    s.path = bvh->loadedPath;
     return s;
 }
 
@@ -4059,14 +4078,15 @@ void ReloadBvh()
     TryLoadBvh(true);
 }
 
-const CollisionBVH::Scene& GetBvhScene()
+std::shared_ptr<const CollisionBVH::Scene> GetBvhScene()
 {
-    return g_bvhScene;
+    return BvhRef();
 }
 
 bool IsOccluded(const Vector3& origin, const Vector3& target, float tMin, bool checkDynamic)
 {
-    if (!g_bvhScene.valid) return false;
+    const auto bvh = BvhRef();
+    if (!bvh->valid) return false;
     const CollisionBVH::Float3 o{ origin.x, origin.y, origin.z };
     const CollisionBVH::Float3 t{ target.x, target.y, target.z };
     CollisionBVH::DynamicOccluders dynCopy;
@@ -4076,12 +4096,13 @@ bool IsOccluded(const Vector3& origin, const Vector3& target, float tMin, bool c
         dynCopy = g_dynOccluders;
         dyn = &dynCopy;
     }
-    return CollisionBVH::IsOccluded(g_bvhScene, o, t, dyn, ConfigInstance.Player.CarCabinSolid, tMin);
+    return CollisionBVH::IsOccluded(*bvh, o, t, dyn, ConfigInstance.Player.CarCabinSolid, tMin);
 }
 
 bool IsCameraOccluded(const Vector3& target, float tMin, bool checkDynamic)
 {
-    if (!g_bvhScene.valid) return false;
+    const auto bvh = BvhRef();
+    if (!bvh->valid) return false;
     RobRunCamera::CameraState cam = cameraState;
     RobRunCamera::CameraState fresh{};
     if (GetFreshCamera(fresh)) cam = fresh;
@@ -4095,7 +4116,7 @@ bool IsCameraOccluded(const Vector3& target, float tMin, bool checkDynamic)
         dynCopy = g_dynOccluders;
         dyn = &dynCopy;
     }
-    return CollisionBVH::IsOccluded(g_bvhScene, o, t, dyn, ConfigInstance.Player.CarCabinSolid, tMin);
+    return CollisionBVH::IsOccluded(*bvh, o, t, dyn, ConfigInstance.Player.CarCabinSolid, tMin);
 }
 
 } // namespace RobRunReader
