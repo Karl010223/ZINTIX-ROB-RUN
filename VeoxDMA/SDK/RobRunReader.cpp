@@ -834,6 +834,10 @@ static std::vector<RevealContainer> g_revealState;
 
 static std::atomic<std::size_t> g_publishedEntityCount{ 0 };
 
+// ReadPtr steht weiter unten; hier nur angekuendigt, damit die Lesefunktion
+// vor ihrer Definition stehen kann.
+static std::uintptr_t ReadPtr(std::uintptr_t address);
+
 // Liest die Inhalte gerade geoeffneter Container.
 //
 // InventoryRevealModel.CreateRevealModel bekommt den vollstaendigen Inhalt als
