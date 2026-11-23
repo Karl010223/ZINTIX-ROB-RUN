@@ -2164,6 +2164,15 @@ static void UpdateInternal()
     }
 
     if (uiCount <= 3) DLOG("UpdateInternal #%d: game=0x%llx", uiCount, (unsigned long long)cachedGame);
+    // Die cp=-Marker protokollieren nur die ersten drei Zyklen, weshalb sich
+    // der Dauerbetrieb bisher nicht messen liess.  Diese Uhr laeuft immer und
+    // meldet einmal pro Sekunde, wie sich ein Zyklus aufteilt.
+    const auto phaseClock = std::chrono::steady_clock::now();
+    auto sinceStart = [phaseClock]() {
+        return (int)std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - phaseClock).count();
+    };
+    int msRoots = 0, msEntities = 0;
 
     if (!cachedBattleModel)
         cachedBattleModel = ResolveBattleModel(cachedGame);
@@ -2527,6 +2536,7 @@ static void UpdateInternal()
         RefreshParty(cachedGame, localEntityId, localPublicId);
     }
 
+    msRoots = sinceStart();
     if (uiCount <= 3) DLOG("UpdateInternal #%d: pre-entity, battleModel=0x%llx, battleEntities=0x%llx",
         uiCount, (unsigned long long)cachedBattleModel, (unsigned long long)cachedBattleEntities);
 
@@ -3764,6 +3774,16 @@ static void UpdateInternal()
             if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=G (entity done)", uiCount);
         }
         if (uiCount <= 3) DLOG("UpdateInternal #%d: entity loop done, %zu entities", uiCount, entities.size());
+        msEntities = sinceStart();
+        {
+            static std::uint64_t s_lastPhaseLog = 0;
+            const std::uint64_t nowMs = GetTickCount64();
+            if (nowMs - s_lastPhaseLog >= 1000) {
+                s_lastPhaseLog = nowMs;
+                DLOG("Zyklus: gesamt=%dms davon Wurzeln=%dms Entities=%dms (%zu Stueck)",
+                     msEntities, msRoots, msEntities - msRoots, entities.size());
+            }
+        }
 
         // Mark clan mates: match each entity's clan tag against the local player's.
         std::wstring localClan;
