@@ -2955,7 +2955,7 @@ static void UpdateInternal()
             // anderen Thread, ohne diesen Zyklus aufzuhalten.
             if (!rig.layoutValid && viewPtr > 0x10000) {
                 rigshop::Result done;
-                if (rigshop::Take(entity.entityId, rigshop::Kind::Layout, viewPtr, done)) {
+                if (rigshop::Take(w.entityId, rigshop::Kind::Layout, viewPtr, done)) {
                     if (done.ok) {
                         rig.layout = std::move(done.layout);
                         rig.layoutValid = true;
@@ -2980,7 +2980,7 @@ static void UpdateInternal()
                 rig.layoutStamp = now;
                 rigshop::Job job;
                 job.kind = rigshop::Kind::Layout;
-                job.entityId = entity.entityId;
+                job.entityId = w.entityId;
                 job.view = viewPtr;
                 rigshop::Submit(job);
             }
@@ -3717,7 +3717,7 @@ static void UpdateInternal()
                 // hinfaellig: der Leser wartet nicht mehr, und die Werkstatt
                 // verwirft doppelte Auftraege ohnehin.
                 rigshop::Result done;
-                if (rigshop::Take(entity.entityId, rigshop::Kind::Fallback, viewPtr, done)) {
+                if (rigshop::Take(w.entityId, rigshop::Kind::Fallback, entity.viewPtr, done)) {
                     auto fallback = std::move(done.bones);
                     // Nur auf LEER zu pruefen reicht nicht: im Log kamen 30,
                     // 39, 48, 50, 53 und 54 Knochen vor, und bei 30 fehlt
@@ -3739,8 +3739,8 @@ static void UpdateInternal()
 
                 rigshop::Job job;
                 job.kind = rigshop::Kind::Fallback;
-                job.entityId = entity.entityId;
-                job.view = viewPtr;
+                job.entityId = w.entityId;
+                job.view = entity.viewPtr;
                 job.game = cachedGame;
                 job.battleModel = cachedBattleModel;
                 rigshop::Submit(job);
