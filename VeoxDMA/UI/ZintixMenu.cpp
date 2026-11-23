@@ -95,6 +95,7 @@ namespace zx {
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
+    inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
     inline bool  b_battle_mode = true;
     inline bool  b_instant_loot = false;
     inline bool  b_instant_unlock = false;
@@ -467,7 +468,8 @@ namespace zx {
           << ' ' << b_bones[3] << ' '
           << i_maxdist << ' ' << b_vischeck << ' ' << b_ignore_team << ' '
           << b_aim_robber << ' ' << b_aim_civil << ' ' << b_aim_police << ' '
-          << b_aim_prisoner << ' ' << b_aim_unknown << '\n';
+          << b_aim_prisoner << ' ' << b_aim_unknown
+          << ' ' << i_aim_mode << '\n';
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
           << ' ' << b_pose_smooth << ' ' << f_pose_alpha << '\n';
@@ -536,7 +538,7 @@ namespace zx {
                   >> i_smooth >> i_priority >> b_bones[0] >> b_bones[1] >> b_bones[2] >> b_bones[3]
                   >> i_maxdist >> b_vischeck >> b_ignore_team
                   >> b_aim_robber >> b_aim_civil >> b_aim_police
-                  >> b_aim_prisoner >> b_aim_unknown;
+                  >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode;
             } else if (key == "esp") {
                 s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha;
@@ -605,6 +607,7 @@ namespace zx {
 
     inline void ApplyTo(crown::EspSettings& s, const crown::Snapshot& snap, bool dmaError) {
         // Aimbot
+        s.aim.aimMode = i_aim_mode;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
         // Holding the key is the classic behaviour; toggle is offered by the config profile.
@@ -766,6 +769,9 @@ namespace zx {
             ImGui::TableSetColumnIndex(0);
             BeginCard("##c0_0_0", T("Aktivierung", "Activation"));
             Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
+            { const char* it[] = { T("Memory (DMA-Schreibzugriff)", "Memory (DMA write)"),
+                                   T("Hardware (KMBox / Makcu)", "Hardware (KMBox / Makcu)") };
+              Combo(T("Aim-Modus", "Aim mode"), &i_aim_mode, it, IM_ARRAYSIZE(it)); }
             { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift", T("Immer (ohne Taste)", "Always (no key)") }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
             if (i_aimkey != 5) {
                 // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
@@ -1040,6 +1046,7 @@ namespace zx {
         EnsureMonitors();
         // Aus einer aelteren Datei kann hier noch die entfallene 9600 stehen.
         if (i_aimdev_baud < 0 || i_aimdev_baud > 1) i_aimdev_baud = 0;
+        if (i_aim_mode < 0 || i_aim_mode > 1) i_aim_mode = 1;
         if (i_aimkey < 0 || i_aimkey >= IM_ARRAYSIZE(i_aimkey_items)) i_aimkey = 0;
         if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
         if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;

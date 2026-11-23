@@ -42,6 +42,13 @@ struct MouseConfig {
 struct AimSettings {
     bool enabled = false;
 
+    // Veox' AimType: 0 = Memory Aim (schreibt die Kamerawinkel per DMA und
+    // faellt ohne Schreibzugriff auf den Mauszeiger DIESES PCs zurueck, was
+    // auf einem Zwei-PC-Aufbau nichts bewirkt), 1 = Hardware Aim ueber
+    // KMBox/Makcu.  Vorgabe 1, denn ohne schreibfaehige Karte ist das die
+    // einzige Variante, die beim Spiel ankommt.
+    int aimMode = 1;
+
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;
 

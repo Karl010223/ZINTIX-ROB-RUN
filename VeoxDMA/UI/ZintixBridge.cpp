@@ -200,6 +200,18 @@ void PushToVeox(const crown::EspSettings& s) {
     a.ExpIgnoreCivilian = !s.aim.aimCivil;
     a.ExpIgnoreCriminal = !s.aim.aimRobber;
     // Rolle "Hubber" -- das Menue nennt sie "Unbekannt".
+    // Stand seit jeher auf Veox' Vorgabe 0 (Memory Aim), weil das Menue kein
+    // Control dafuer hatte und die Bruecke es nie schrieb.  Mit AimType 0 und
+    // MemoryWrite=false faellt AimController direkt in den Cursor-Pfad --
+    // "moving (cursor)" im Wasserzeichen, waehrend nur der Mauszeiger DIESES
+    // PCs bewegt wird.  Auf einem Zwei-PC-Aufbau kommt davon nichts an.
+    a.AimType = s.aim.aimMode;
+    a.MemoryWrite = (s.aim.aimMode == 0);
+    // Der Cursor-Rueckfall kann auf diesem Aufbau nie helfen; ohne ihn meldet
+    // der Debug-Text ehrlich "memory write unavailable" statt eine Bewegung
+    // vorzutaeuschen.
+    a.CursorFallback = false;
+
     a.ExpIgnoreHubber = !s.aim.aimUnknown;
 
     // Written only on an actual change: this runs every frame, and the device
