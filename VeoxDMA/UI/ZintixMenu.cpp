@@ -908,7 +908,6 @@ namespace zx {
             Check(T("Item-Namen", "Item names"), &b_world_names);
             Check(T("Distanz anzeigen", "Show distance"), &b_world_dist);
             Slider<int>(T("Textgröße", "Text size"), &i_world_font, 8, 20, "%d px");
-            EndCard();
             Check(T("Battle Mode (nur Spieler-ESP)", "Battle mode (player ESP only)"), &b_battle_mode,
                   T("Blendet World-ESP, Radar und Geld-HUD aus. Die Umschalttaste ist entfernt, sonst schaltete jeder Rechtsklick um.",
                     "Hides world ESP, radar and the money HUD. The toggle key is removed; otherwise every right click flipped it."));
