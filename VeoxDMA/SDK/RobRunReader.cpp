@@ -11,6 +11,9 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
+#include <map>
+#include <set>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -492,6 +495,135 @@ static bool DmaReadFresh(std::uint64_t address, void* buffer, std::size_t size)
     return TargetProcess.ReadFresh(static_cast<std::uintptr_t>(address), buffer, size);
 }
 
+// ---------------------------------------------------------------------------
+// Rig-Werkstatt
+//
+// BuildLayoutFromView und BuildSkeleton lesen die Knochenhierarchie ueber DMA.
+// Gemessen im Log eines Nutzers kosteten sie 300 bis 1900 ms pro Aufruf, und
+// sie liefen mitten im Lesezyklus -- in dieser Zeit wurde keine einzige
+// Position aktualisiert.  Das war das Haengenbleiben des ESP.
+//
+// Sie laufen jetzt auf einem eigenen Thread.  Der Leser stellt nur noch einen
+// Auftrag ein (ein paar Mikrosekunden) und arbeitet mit der bisherigen Pose
+// weiter, bis ein Ergebnis vorliegt.  Pro Gegner und Auftragsart wird immer
+// nur der neueste Auftrag gehalten, und ein Ergebnis zu einer inzwischen
+// veralteten View wird verworfen statt eingebaut.
+// ---------------------------------------------------------------------------
+namespace rigshop {
+
+enum class Kind { Layout = 0, Fallback = 1 };
+using Key = std::pair<std::int32_t, int>;
+
+struct Job {
+    Kind kind = Kind::Layout;
+    std::int32_t entityId = 0;
+    std::uintptr_t view = 0;
+    std::uintptr_t game = 0;
+    std::uintptr_t battleModel = 0;
+};
+
+struct Result {
+    Kind kind = Kind::Layout;
+    std::uintptr_t view = 0;
+    bool ok = false;
+    Skeleton::RigLayout layout;
+    std::vector<Skeleton::BoneSegment> bones;
+};
+
+static std::mutex g_shopMutex;
+static std::condition_variable g_shopCv;
+static std::map<Key, Job> g_shopQueue;
+static std::map<Key, Result> g_shopDone;
+static std::set<Key> g_shopInFlight;
+static std::atomic<bool> g_shopStop{ false };
+static std::thread g_shopThread;
+
+static Key MakeKey(std::int32_t entityId, Kind kind) {
+    return Key{ entityId, static_cast<int>(kind) };
+}
+
+static void Submit(const Job& job) {
+    const Key key = MakeKey(job.entityId, job.kind);
+    std::lock_guard<std::mutex> lock(g_shopMutex);
+    if (g_shopInFlight.count(key)) return;   // laeuft schon
+    g_shopQueue[key] = job;
+    g_shopCv.notify_one();
+}
+
+// Holt ein fertiges Ergebnis ab.  Passt es nicht mehr zur aktuellen View,
+// wird es trotzdem entfernt und false gemeldet.
+static bool Take(std::int32_t entityId, Kind kind, std::uintptr_t view, Result& out) {
+    const Key key = MakeKey(entityId, kind);
+    std::lock_guard<std::mutex> lock(g_shopMutex);
+    const auto it = g_shopDone.find(key);
+    if (it == g_shopDone.end()) return false;
+    const bool matches = (it->second.view == view);
+    if (matches) out = std::move(it->second);
+    g_shopDone.erase(it);
+    return matches;
+}
+
+static void Worker() {
+    while (!g_shopStop.load(std::memory_order_relaxed)) {
+        Job job;
+        Key key;
+        {
+            std::unique_lock<std::mutex> lock(g_shopMutex);
+            g_shopCv.wait_for(lock, std::chrono::milliseconds(50), [] {
+                return g_shopStop.load(std::memory_order_relaxed) || !g_shopQueue.empty();
+            });
+            if (g_shopStop.load(std::memory_order_relaxed)) return;
+            if (g_shopQueue.empty()) continue;
+            const auto it = g_shopQueue.begin();
+            key = it->first;
+            job = it->second;
+            g_shopQueue.erase(it);
+            g_shopInFlight.insert(key);
+        }
+
+        Result res;
+        res.kind = job.kind;
+        res.view = job.view;
+        try {
+            if (job.kind == Kind::Layout) {
+                res.ok = Skeleton::BuildLayoutFromView(job.view, DmaRead, res.layout);
+                if (!res.ok)
+                    res.ok = Skeleton::BuildLayoutByName(job.view, DmaRead, res.layout);
+            } else {
+                res.bones = Skeleton::BuildSkeleton(job.game, job.battleModel,
+                                                    job.entityId, DmaRead);
+                res.ok = !res.bones.empty();
+            }
+        } catch (...) {
+            res.ok = false;
+        }
+
+        std::lock_guard<std::mutex> lock(g_shopMutex);
+        g_shopInFlight.erase(key);
+        if (g_shopDone.size() > 128) g_shopDone.clear();
+        g_shopDone[key] = std::move(res);
+    }
+}
+
+static void Start() {
+    g_shopStop.store(false, std::memory_order_relaxed);
+    if (!g_shopThread.joinable())
+        g_shopThread = std::thread(Worker);
+}
+
+static void Stop() {
+    g_shopStop.store(true, std::memory_order_relaxed);
+    g_shopCv.notify_all();
+    if (g_shopThread.joinable())
+        g_shopThread.join();
+    std::lock_guard<std::mutex> lock(g_shopMutex);
+    g_shopQueue.clear();
+    g_shopDone.clear();
+    g_shopInFlight.clear();
+}
+
+} // namespace rigshop
+
 // High-resolution monotonic clock for pose timestamps. GetTickCount64 is far
 // too coarse (~15.6 ms) to interpolate a 30 Hz pose stream.
 static std::uint64_t SteadyMicros()
@@ -764,6 +896,7 @@ static void PublishSnapshot()
 void Shutdown()
 {
     RestoreDefaultCrosshair();
+    rigshop::Stop();
     g_workerStop.store(true, std::memory_order_relaxed);
     g_worldWorkerStop.store(true, std::memory_order_relaxed);
     if (g_workerThread.joinable())
@@ -877,6 +1010,7 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
         g_snapshot = std::make_shared<Snapshot>();
     }
 
+    rigshop::Start();
     DLOG("RobRunReader::Init: starting worker threads");
     g_workerStop.store(false, std::memory_order_relaxed);
     g_workerThread = std::thread([] {
@@ -2012,11 +2146,6 @@ static bool IsPartyMember(std::int32_t entityId, std::uint64_t publicId)
         g_party.entityIds.end();
 }
 
-// Geregelter Takt fuer den Pose-Rueckfall; siehe die Begruendung an der
-// Messstelle weiter unten.  Start bei 200 ms, wird nach gemessener Last
-// zwischen 200 und 1000 ms nachgezogen.
-static std::uint64_t g_fallbackIntervalMs = 200;
-
 static int fingerprintFailures = 0;
 
 static void RevalidateSession()
@@ -2821,30 +2950,39 @@ static void UpdateInternal()
                     rig.layoutStamp = 0;
                 }
             }
+            // Ein fertiges Layout der Werkstatt uebernehmen.  Das kostet nur
+            // einen Mutex und einen Map-Zugriff; gebaut wurde es auf dem
+            // anderen Thread, ohne diesen Zyklus aufzuhalten.
+            if (!rig.layoutValid && viewPtr > 0x10000) {
+                rigshop::Result done;
+                if (rigshop::Take(entity.entityId, rigshop::Kind::Layout, viewPtr, done)) {
+                    if (done.ok) {
+                        rig.layout = std::move(done.layout);
+                        rig.layoutValid = true;
+                        rig.poseFailures = 0;
+                        rig.poseFailureSince = 0;
+                        rig.smoothedValid = false;
+                    } else {
+                        if (rig.poseFailureSince == 0)
+                            rig.poseFailureSince = now;
+                        if (now - rig.poseFailureSince >= 2500) {
+                            rig.bones.clear();
+                            rig.points = Skeleton::BonePoints{};
+                            rig.smoothedValid = false;
+                            rig.smoothedWorldMatrices.clear();
+                        }
+                    }
+                }
+            }
             const bool dueForRebuild = !rig.layoutValid && viewPtr > 0x10000 &&
                 (rig.layoutStamp == 0 || now - rig.layoutStamp >= 250);
             if (dueForRebuild) {
                 rig.layoutStamp = now;
-                Skeleton::RigLayout candidate;
-                bool ok = Skeleton::BuildLayoutFromView(viewPtr, DmaRead, candidate);
-                if (!ok)
-                    ok = Skeleton::BuildLayoutByName(viewPtr, DmaRead, candidate);
-                if (ok) {
-                    rig.layout = std::move(candidate);
-                    rig.layoutValid = true;
-                    rig.poseFailures = 0;
-                    rig.poseFailureSince = 0;
-                    rig.smoothedValid = false;
-                } else {
-                    if (rig.poseFailureSince == 0)
-                        rig.poseFailureSince = now;
-                    if (now - rig.poseFailureSince >= 2500) {
-                        rig.bones.clear();
-                        rig.points = Skeleton::BonePoints{};
-                        rig.smoothedValid = false;
-                        rig.smoothedWorldMatrices.clear();
-                    }
-                }
+                rigshop::Job job;
+                job.kind = rigshop::Kind::Layout;
+                job.entityId = entity.entityId;
+                job.view = viewPtr;
+                rigshop::Submit(job);
             }
             } catch (...) {}
 
@@ -3570,61 +3708,53 @@ static void UpdateInternal()
             // Skelett, das "eine Sekunde spaeter" wieder am Gegner klebt.
             // 200 ms laeuft knapp vor dem Layout-Versuch, sodass der schnelle
             // Pfad sofort uebernimmt, sobald das Layout wieder steht.
-            } else if (!rig.layoutValid && now - rig.fallbackStamp > g_fallbackIntervalMs) {
+            } else if (!rig.layoutValid && now - rig.fallbackStamp > 200) {
                 rig.fallbackStamp = now;
-                if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=D2 (pre-BuildSkeleton)", uiCount);
-                // Never replace good bones with an empty result: this fallback
-                // runs on a timer, so a single failed read used to blank the
-                // skeleton for a full second (a visible strobe).
-                auto fallback = Skeleton::BuildSkeleton(cachedGame, cachedBattleModel,
-                    entity.entityId, DmaRead);
-                if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=D3 (post-BuildSkeleton, %zu bones)", uiCount, fallback.size());
-                // Der Guard prueft nur auf LEER, nicht auf unvollstaendig.  Im
-                // Log kamen 30, 39, 48, 50, 53 und 54 Knochen vor; bei 30
-                // fehlt alles unterhalb des Oberkoerpers, und genau so sah es
-                // auf dem Schirm aus.  Eine aeltere, aber vollstaendige Pose
-                // ist besser als eine frische Haelfte.  Die Zeitgrenze sorgt
-                // dafuer, dass ein dauerhaft kleineres Rig (anderer Charakter
-                // im selben Slot) nach zwei Sekunden trotzdem durchkommt.
-                const std::size_t have = rig.bones.size();
-                const bool atLeastAsComplete = fallback.size() >= have;
-                const bool waitedLongEnough = now - rig.fullPoseStamp > 2000;
-                if (!fallback.empty() && (atLeastAsComplete || waitedLongEnough)) {
-                    if (atLeastAsComplete) rig.fullPoseStamp = now;
-                    rig.bones = std::move(fallback);
-                    rig.points = Skeleton::BonePoints{};
-                    rig.smoothedValid = false;
-                    rig.smoothedWorldMatrices.clear();
-                } else if (uiCount <= 3) {
-                    DLOG("UpdateInternal #%d: Teilpose verworfen (%zu < %zu Knochen)",
-                         uiCount, fallback.size(), have);
+
+                // Fertige Ersatzpose der Werkstatt uebernehmen.  Gebaut wurde
+                // sie auf dem anderen Thread; hier kostet sie nur den
+                // Map-Zugriff.  Die Taktregelung von vorhin ist damit
+                // hinfaellig: der Leser wartet nicht mehr, und die Werkstatt
+                // verwirft doppelte Auftraege ohnehin.
+                rigshop::Result done;
+                if (rigshop::Take(entity.entityId, rigshop::Kind::Fallback, viewPtr, done)) {
+                    auto fallback = std::move(done.bones);
+                    // Nur auf LEER zu pruefen reicht nicht: im Log kamen 30,
+                    // 39, 48, 50, 53 und 54 Knochen vor, und bei 30 fehlt
+                    // alles unterhalb des Oberkoerpers.  Eine aeltere, aber
+                    // vollstaendige Pose ist besser als eine frische Haelfte.
+                    // Die Zeitgrenze laesst ein dauerhaft kleineres Rig
+                    // (anderer Charakter im selben Slot) trotzdem durch.
+                    const std::size_t have = rig.bones.size();
+                    const bool atLeastAsComplete = fallback.size() >= have;
+                    const bool waitedLongEnough = now - rig.fullPoseStamp > 2000;
+                    if (!fallback.empty() && (atLeastAsComplete || waitedLongEnough)) {
+                        if (atLeastAsComplete) rig.fullPoseStamp = now;
+                        rig.bones = std::move(fallback);
+                        rig.points = Skeleton::BonePoints{};
+                        rig.smoothedValid = false;
+                        rig.smoothedWorldMatrices.clear();
+                    }
                 }
-                // Wie oft der langsame Pfad ueberhaupt greift: solange das
-                // Layout steht, laeuft die Pose mit voller Lesefrequenz, und
-                // nur hier faellt sie auf den getakteten Rueckfall zurueck.
+
+                rigshop::Job job;
+                job.kind = rigshop::Kind::Fallback;
+                job.entityId = entity.entityId;
+                job.view = viewPtr;
+                job.game = cachedGame;
+                job.battleModel = cachedBattleModel;
+                rigshop::Submit(job);
+
+                // Wie oft der langsame Pfad ueberhaupt greift.  Jetzt nur noch
+                // eine Messgroesse: der Aufwand liegt auf dem anderen Thread.
                 {
                     static std::uint64_t s_slowCount = 0;
                     static std::uint64_t s_lastReport = 0;
                     ++s_slowCount;
                     if (now - s_lastReport >= 1000) {
-                        // Jeder Rueckfall laeuft ueber ein komplettes
-                        // Woerterbuch per DMA.  Mit festen 200 ms und rund 20
-                        // Gegnern auf dem langsamen Pfad waren das ~100
-                        // Aufrufe/s, und der Leser fiel von 87 auf 36
-                        // Updates/s -- gemessen im Log eines Nutzers.  Der
-                        // Takt richtet sich daher nach der gemessenen Last und
-                        // haelt sie bei etwa 20 Aufrufen pro Sekunde: wenige
-                        // Gegner bekommen die schnellen 200 ms, viele fallen
-                        // automatisch auf bis zu 1000 ms zurueck.
-                        const std::uint64_t perSec = s_slowCount * 1000 / (now - s_lastReport);
-                        std::uint64_t want = perSec > 0 ? (g_fallbackIntervalMs * perSec / 20) : 200;
-                        if (want < 200) want = 200;
-                        if (want > 1000) want = 1000;
-                        g_fallbackIntervalMs = want;
-                        DLOG("Pose-Rueckfall: %llu x in %llu ms -> Takt %llu ms (Layout ungueltig)",
+                        DLOG("Pose-Rueckfall: %llu x in %llu ms (Layout ungueltig, Werkstatt)",
                              (unsigned long long)s_slowCount,
-                             (unsigned long long)(now - s_lastReport),
-                             (unsigned long long)g_fallbackIntervalMs);
+                             (unsigned long long)(now - s_lastReport));
                         s_lastReport = now;
                         s_slowCount = 0;
                     }
