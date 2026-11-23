@@ -6,6 +6,9 @@
 #include <cmath>
 #include <initializer_list>
 #include <string>
+#include <map>
+#include <mutex>
+#include <vector>
 #include <utility>
 
 namespace Skeleton {
@@ -359,6 +362,36 @@ static int RefineBonemapByName(int count, int root,
 {
     EnsureNameOffsetsProbed(count, root, parent, reachable, transforms, read);
     if (s_goOffset == 0) return 0;
+
+    // Die rund 200 Knochennamen werden einzeln per DMA gelesen, zwei
+    // Rundreisen pro Knochen.  Im Log eines Nutzers kostete ein Aufruf 0,9 bis
+    // 1,9 Sekunden, und er laeuft inline im Leser -- in dieser Zeit stehen
+    // alle Positionen still.  Das ist das Hinterherhaengen des ESP.
+    //
+    // Fuer jede Instanz desselben Charaktermodells kommt dabei dasselbe heraus,
+    // und die Hierarchiepruefung stoesst den Aufbau pro Gegner alle 1,5
+    // Sekunden erneut an.  Darum einmal rechnen und ueber (Knochenzahl, Name
+    // der Wurzel) wiederverwenden; aendert sich eines von beidem, ist es ein
+    // anderes Modell und der Eintrag greift nicht.
+    struct CachedMap { std::vector<int> map; int matched; };
+    static std::mutex s_mapMutex;
+    static std::map<std::string, CachedMap> s_mapCache;
+
+    std::string cacheKey;
+    if (root >= 0 && root < count && static_cast<std::size_t>(root) < transforms.size()) {
+        char rootName[64]{};
+        if (ReadBoneName(read, transforms[root], rootName, sizeof(rootName))) {
+            cacheKey = std::to_string(count);
+            cacheKey += '|';
+            cacheKey += rootName;
+            std::lock_guard<std::mutex> lock(s_mapMutex);
+            const auto it = s_mapCache.find(cacheKey);
+            if (it != s_mapCache.end() && it->second.map.size() == boneMap.size()) {
+                boneMap = it->second.map;
+                return it->second.matched;
+            }
+        }
+    }
     auto isAnc = [&](int a, int b) -> bool {
         for (int s = 0; b >= 0 && b < count && s < count; b = parent[b], ++s)
             if (a == b) return true;
@@ -385,6 +418,11 @@ static int RefineBonemapByName(int count, int root,
             (unsigned long long)s_goOffset, (unsigned long long)s_nameOffset);
         for (std::size_t i = 0; i < named.size() && i < 30; ++i)
             DLOG("  bone[%d] = '%s'", named[i].index, named[i].name.c_str());
+    }
+    if (!cacheKey.empty()) {
+        std::lock_guard<std::mutex> lock(s_mapMutex);
+        if (s_mapCache.size() > 32) s_mapCache.clear();
+        s_mapCache[cacheKey] = CachedMap{ boneMap, matched };
     }
     return matched;
 }
