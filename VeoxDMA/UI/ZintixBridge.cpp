@@ -42,6 +42,10 @@ void SetMonitor(int index);
 // Defined in Main.cpp with external linkage but not exposed by any header.
 // Declared at file scope on purpose: inside the anonymous namespace below this
 // would declare a different, internal-linkage function and fail to link.
+// Lokal deklariert statt per #include "InputManager.h": das zieht ein nacktes
+// <Windows.h> in diese TU und bricht mit C2011 sockaddr (wie bei Backdrop.h).
+namespace Keyboard { bool IsReady(); }
+
 void RequestReattach();
 
 namespace {
@@ -77,6 +81,9 @@ int MenuKeyIndexFromVk(int vk) {
 }
 
 int AimKeyIndexFromVk(int vk) {
+    // -1 ist die Menue-Option "Immer": der letzte Eintrag in Aim::kKeys ist 0,
+    // und Held() gibt dafuer ohne jede Tastenabfrage true zurueck.
+    if (vk == -1) return Aim::KeyCount() - 1;
     switch (vk) {
         case VK_RBUTTON:  return 0;
         case VK_LBUTTON:  return 1;
@@ -423,6 +430,7 @@ void Draw(bool attached, const std::string& statusText) {
     // stand sie dauerhaft auf "Getrennt".
     g_snapshot.attached = attached;
     g_snapshot.status = statusText;
+    g_snapshot.dmaKeyboard = Keyboard::IsReady();
 
     // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
     // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.

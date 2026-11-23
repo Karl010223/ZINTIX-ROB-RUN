@@ -75,6 +75,10 @@ struct AimSettings {
 struct Snapshot {
     bool attached = false;
     std::string status;
+    // Keyboard::IsReady(): wurde gafAsyncKeyState auf dem Spiel-PC gefunden?
+    // Auf einem Zwei-PC-Aufbau ist das die einzige Quelle fuer die Aim-Taste,
+    // denn GetAsyncKeyState laeuft auf dem Cheat-PC und sieht nichts.
+    bool dmaKeyboard = false;
 };
 
 struct EspSettings {

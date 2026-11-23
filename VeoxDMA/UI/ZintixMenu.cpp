@@ -31,7 +31,7 @@ namespace zx {
     // ── Einstellungen ───────────────────────────────────────────
     inline bool  b_aimbot = true;
     inline int   i_aimkey = 0;
-    inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift" };
+    inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift", "Always" };
     inline int   i_aim_fov = 60;
     inline bool  b_draw_fov = true;
     inline int   i_smooth_mode = 0;
@@ -145,6 +145,7 @@ namespace zx {
     inline const char* const i_lang_items[] = { "Deutsch", "English" };
     inline float col_accent[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
     inline int   i_dma_state = 2; // 0 = rot, 1 = gelb, 2 = grün
+    inline int   i_kbd_state = 0; // Keyboard::IsReady() auf dem Spiel-PC
     inline const char* const i_dma_state_text[] = { "Disconnected", "Connecting…", "Connected" };
     inline int   i_dma_device = 0;
     inline int   i_dma_retry = 5;
@@ -584,6 +585,7 @@ namespace zx {
             case 1: return 0x01;
             case 2: return 0x05;
             case 3: return 0x06;
+            case 5: return -1;   // "Immer" -- kein VK, die Bruecke mappt auf Aim::kKeys[18] = 0
             default: return 0x10;
         }
     }
@@ -750,6 +752,7 @@ namespace zx {
         s.fovOverride = static_cast<float>(i_game_fov);
 
         // Statusanzeige im Menü
+        i_kbd_state = snap.dmaKeyboard ? 1 : 0;
         if (!snap.attached) i_dma_state = dmaError ? 0 : 1;
         else if (snap.status.find("searching") != std::string::npos) i_dma_state = 1;
         else i_dma_state = 2;
@@ -763,7 +766,14 @@ namespace zx {
             ImGui::TableSetColumnIndex(0);
             BeginCard("##c0_0_0", T("Aktivierung", "Activation"));
             Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
-            { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift" }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift", T("Immer (ohne Taste)", "Always (no key)") }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
+            if (i_aimkey != 5) {
+                // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
+                // gedrueckt" und der Aimbot laeuft nie an.
+                const char* tk[] = { T("Fehlt - Taste auf \"Immer\"", "Missing - set key to \"Always\""),
+                                     T("DMA-Keyboard aktiv", "DMA keyboard active") };
+                Status(T("Tastenerkennung", "Key source"), i_kbd_state ? 2 : 0, tk[i_kbd_state ? 1 : 0]);
+            }
             Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
             EndCard();
@@ -1009,6 +1019,7 @@ namespace zx {
         EnsureMonitors();
         // Aus einer aelteren Datei kann hier noch die entfallene 9600 stehen.
         if (i_aimdev_baud < 0 || i_aimdev_baud > 1) i_aimdev_baud = 0;
+        if (i_aimkey < 0 || i_aimkey >= IM_ARRAYSIZE(i_aimkey_items)) i_aimkey = 0;
         if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
         if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;
         if (i_aim_fov < 5) i_aim_fov = 5;

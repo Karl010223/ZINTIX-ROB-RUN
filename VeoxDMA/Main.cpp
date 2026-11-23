@@ -16,6 +16,8 @@
 #include "SDK/SkinChanger.h"
 #include "SDK/FovChanger.h"
 #include "Input/InputManager.h"
+#include <chrono>
+#include <thread>
 #include "Input/DeviceSession.h"
 #include "UI/VeoxMenu.h"
 #include "UI/ZintixMenu.h"
@@ -160,6 +162,24 @@ static bool AttachGame()
 		keyboardReady ? "ready" : "unavailable (host/device input only)");
 	SetStage("attach:done");
 	Diag("keyboard %s", keyboardReady ? "ready" : "unavailable");
+	if (!keyboardReady) {
+		// Die Signatursuche in win32k trifft gelegentlich einen ausgelagerten
+		// Zustand und scheitert dann dauerhaft fuer die ganze Sitzung -- und
+		// ohne sie bleibt die Aim-Taste auf einem Zwei-PC-Aufbau fuer immer
+		// "nicht gedrueckt".  Darum im Hintergrund nachfassen.
+		std::thread([] {
+			for (int attempt = 1; attempt <= 5; ++attempt) {
+				std::this_thread::sleep_for(std::chrono::seconds(6));
+				if (!g_attached.load(std::memory_order_acquire)) return;
+				if (Keyboard::IsReady()) return;
+				if (Keyboard::InitKeyboard()) {
+					Diag("keyboard ready (Versuch %d)", attempt + 1);
+					return;
+				}
+			}
+			Diag("keyboard bleibt unavailable -- Aim-Taste auf \"Immer\" stellen");
+		}).detach();
+	}
 	SetAttachStatus("Attached.");
 	g_attached.store(true, std::memory_order_release);
 	g_pendingAttachToast.store(true);
