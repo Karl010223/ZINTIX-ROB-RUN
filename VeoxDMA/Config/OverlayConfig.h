@@ -70,7 +70,12 @@ public:
 	// When enabled, only player ESP is drawn (world ESP, radar and the money
 	// HUD are suppressed). Toggled by BattleModeKey.
 	bool BattleMode = false;
-	int BattleModeKey = 0;           // index into Aim::KeyNames()
+	// Index in Aim::KeyNames().  Veox' Vorgabe war 0, und kKeys[0] ist
+	// VK_RBUTTON -- jeder Rechtsklick schaltete den Battle Mode um, beim Zielen
+	// also dauernd.  18 ist der letzte Eintrag ("Always"), den die
+	// Umschaltlogik bewusst ausnimmt (key < KeyCount() - 1); damit ist von der
+	// ersten Anweisung an keine Taste belegt, unabhaengig von der Bruecke.
+	int BattleModeKey = 18;
 	int MenuKey = 0;                 // 0=Insert, 1=Home, 2=Delete, 3=End, 4=F11, 5=F12, 6=Right Shift
 	bool PanicMode = false;          // true = immediately blank overlay & stop targeting
 	int PanicKey = 0;                // 0=None, 1=End, 2=F8, 3=F9, 4=F10, 5=F11, 6=F12

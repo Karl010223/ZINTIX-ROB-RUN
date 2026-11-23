@@ -389,6 +389,15 @@ void Init() {
 // 2. Monitor  -> Backdrop im Vollbild auf dem gewaehlten Monitor
 // Fenster     -> Backdrop in der eingestellten Spielaufloesung
 void ApplyBackdrop() {
+    // Draw() laeuft nur bei geoeffnetem Menue und ist die einzige Stelle, die
+    // Init() rief -- und erst Init() schiebt die gespeicherten Einstellungen
+    // einmal ins Backend.  Bis zum ersten Menue-Oeffnen stand BattleModeKey
+    // daher noch auf 0 (rechte Maustaste) und der Rechtsklick schaltete den
+    // Battle Mode weiter um.  ApplyBackdrop laeuft jeden Frame, also hier.
+    if (!g_initialised) {
+        Init();
+    }
+
     static int lastMode = -1;
     static int lastMonitor = -1;
     static int lastRes = -1;
