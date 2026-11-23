@@ -18,6 +18,9 @@ public:
 	bool Grenades = true;
 	bool Valuables = true;
 	bool ShowEmpty = true;
+	// Container-Inhalte sofort anzeigen, ohne die Aufdeck-Animation
+	// abzuwarten.  Rein lesend.
+	bool InstantReveal = false;
 	bool ShowNames = true;
 	bool ShowDistance = true;
 	int MaxDistance = 600;

@@ -269,6 +269,7 @@ void PushToVeox(const crown::EspSettings& s) {
 
     // Fast Loot haengt nicht am World-ESP: Veox' Aim-Worker ruft TickInstantLoot
     // und TickInstantUnlock alle 50 ms auf, unabhaengig vom Aimbot.
+    w.InstantReveal = s.instantReveal;
     w.InstantLoot = s.instantLoot;
     w.InstantUnlock = s.instantUnlock;
 

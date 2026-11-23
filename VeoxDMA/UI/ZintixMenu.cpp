@@ -99,6 +99,7 @@ namespace zx {
     inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
     inline bool  b_head_circle = true;
     inline bool  b_battle_mode = true;
+    inline bool  b_instant_reveal = false;
     inline bool  b_instant_loot = false;
     inline bool  b_instant_unlock = false;
     inline bool  b_world_dist = true;
@@ -483,7 +484,7 @@ namespace zx {
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
           << ' ' << b_instant_loot << ' ' << b_instant_unlock
-          << ' ' << b_battle_mode << '\n';
+          << ' ' << b_battle_mode << ' ' << b_instant_reveal << '\n';
         f << "wcat" << ' ' << b_w_cash << ' ' << b_w_gold << ' ' << b_w_jewelry
           << ' ' << b_w_loot_bag << ' ' << b_w_safe << ' ' << b_w_atm << ' ' << b_w_register
           << ' ' << b_w_weapons << ' ' << b_w_ammo << ' ' << b_w_medkit << ' ' << b_w_armor
@@ -553,7 +554,8 @@ namespace zx {
                 s >> b_radar >> i_radar_size >> f_radar_zoom;
             } else if (key == "world") {
                 s >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
-                  >> b_instant_loot >> b_instant_unlock >> b_battle_mode;
+                  >> b_instant_loot >> b_instant_unlock >> b_battle_mode
+                  >> b_instant_reveal;
             } else if (key == "wcat") {
                 s >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
                   >> b_w_register >> b_w_weapons >> b_w_ammo >> b_w_medkit >> b_w_armor >> b_w_keys
@@ -681,6 +683,7 @@ namespace zx {
         s.worldMaxDistance = i_world_dist;
         s.worldNames = b_world_names;
         s.battleMode = b_battle_mode;
+        s.instantReveal = b_instant_reveal;
         s.instantLoot = b_instant_loot;
         s.instantUnlock = b_instant_unlock;
         s.worldDistance = b_world_dist;
@@ -922,6 +925,9 @@ namespace zx {
             EndCard();
 
             BeginCard("##c2_0_2", "Fast Loot");
+            Check(T("Inhalte sofort anzeigen", "Reveal contents instantly"), &b_instant_reveal,
+                  T("Zeigt den kompletten Inhalt eines geoeffneten Containers, ohne die Aufdeck-Animation abzuwarten. Liest nur -- funktioniert auch ohne schreibfaehige DMA-Karte.",
+                    "Shows a container's full contents without waiting for the reveal animation. Read-only, so it works without a write-capable DMA card."));
             Check(T("Sofort looten", "Instant loot"), &b_instant_loot,
                   T("Setzt den Fortschrittsbalken sofort auf fertig. Braucht eine DMA-Karte mit Schreibzugriff.",
                     "Pins the interaction progress to done. Requires a DMA card with write access."));

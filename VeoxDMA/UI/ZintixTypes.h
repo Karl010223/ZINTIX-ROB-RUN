@@ -92,6 +92,8 @@ struct EspSettings {
     // Veox zeichnet beides standardmaessig, und bisher gab es dafuer keinen
     // Schalter: StatusRing ist ein pulsierender gruener Kreis um die Brust
     // (Vorgabefarbe 0,255,128), HeadCircle ein Kreis um den Kopf.
+    // Containerinhalte sofort anzeigen -- rein lesend, anders als Instant Loot.
+    bool instantReveal = false;
     bool statusRing = false;
     bool headCircle = true;
 

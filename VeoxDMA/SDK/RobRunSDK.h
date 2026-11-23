@@ -149,6 +149,7 @@ inline constexpr std::uintptr_t GameModel      = 0xD8;
 
 namespace GameModel {
 inline constexpr std::uintptr_t BattleModel = 0x10;
+inline constexpr std::uintptr_t GlobalModel = 0x30;
 }
 
 namespace BattleModel {
@@ -884,6 +885,42 @@ inline constexpr std::uintptr_t Description = 0x20; // V3 position at +0x24
 
 // LootObjectItemDescription (EnumItem) -> Func<InventoryItemDescription> at 0x20.
 // Following it is what yields the tiered item id ("starh_m2") and its rarity.
+// ------------------------------------------------------------------
+// Loot-Reveal (lesend)
+//
+// Beim Oeffnen eines Containers erzeugt InventoryRevealModel.CreateRevealModel
+// das Reveal-Modell mit dem VOLLSTAENDIGEN Inhalt als Dictionary<int,string>
+// (Slot -> Item-Id).  Die Oberflaeche deckt daraus nur nach und nach auf und
+// zaehlt das in RevealingCount mit.  Der Inhalt steht also von Anfang an im
+// Speicher und laesst sich ohne Schreibzugriff lesen -- anders als Veox'
+// Variante, die die Reveal-Dauer auf null patcht und dafuer eine
+// schreibfaehige Karte braucht.
+//
+// Kette: GlobalModel -> InventoryRevealModels -> InventoryRevealModel
+//        -> Dictionary<long, RevealContainerModel> -> _snapshot
+// ------------------------------------------------------------------
+namespace GlobalModelFields {
+inline constexpr std::uintptr_t InventoryRevealModels = 0x3D8;
+}
+
+namespace InventoryRevealModels {
+inline constexpr std::uintptr_t Permanent = 0x10;  // InventoryRevealModel
+inline constexpr std::uintptr_t Temporary = 0x18;  // InventoryRevealModel
+inline constexpr std::uintptr_t IsLoaded  = 0x20;
+}
+
+namespace InventoryRevealModel {
+inline constexpr std::uintptr_t Capacity   = 0x10;
+inline constexpr std::uintptr_t Queue      = 0x18;  // Queue<long>
+inline constexpr std::uintptr_t Dictionary = 0x20;  // Dictionary<long, IRevealContainerModel>
+}
+
+namespace RevealContainerModel {
+inline constexpr std::uintptr_t Snapshot       = 0x10;  // Dictionary<int, string>
+inline constexpr std::uintptr_t Slot           = 0x18;
+inline constexpr std::uintptr_t RevealingCount = 0x1C;
+}
+
 namespace LootObjectItemDescriptionModel {
 inline constexpr std::uintptr_t ItemDescriptionFunc = 0x20;
 }
