@@ -374,35 +374,14 @@ static int RefineBonemapByName(int count, int root,
         named.push_back({b, std::string(buf)});
     }
     int matched = 0;
-    int dropped = 0;
-    for (std::size_t i = 0; i < 94 && i < boneMap.size(); ++i) {
-        bool found = false;
+    for (std::size_t i = 0; i < 94 && i < boneMap.size(); ++i)
         for (const auto& nb : named)
-            if (nb.name == kMeshBoneNames[i]) { boneMap[i] = nb.index; ++matched; found = true; break; }
-        if (found) continue;
-        // Ohne Namenstreffer bleibt der Wert aus kDefaultBoneMapMan/Woman
-        // stehen, und diese Tabellen gehen bis Index 150.  Charaktere mit
-        // einem kleineren Rig (im Log eines Nutzers: count=98, matched=65/94)
-        // bekamen dadurch 29 Eintraege, die auf nicht existierende oder
-        // fremde Knochen zeigen -- Segmente an falschen Stellen, und was
-        // nicht auflöst, fehlt ganz.  Lieber kein Knochen als ein falscher.
-        const int fallback = boneMap[i];
-        if (fallback < 0 || fallback >= count ||
-            static_cast<std::size_t>(fallback) >= reachable.size() ||
-            !reachable[fallback]) {
-            boneMap[i] = -1;
-            ++dropped;
-        }
-    }
-    // Vorher protokollierte nur der allererste Aufruf.  Genau die
-    // abweichenden Rigs blieben damit unsichtbar, obwohl sie das Problem sind.
-    static int s_loggedCount = 0;
-    static int s_lastMatched = -1;
-    if (s_loggedCount < 8 || matched != s_lastMatched) {
-        ++s_loggedCount;
-        s_lastMatched = matched;
-        DLOG("RefineBonemapByName: count=%d named=%zu matched=%d/94 verworfen=%d (goOff=0x%llx nameOff=0x%llx)",
-            count, named.size(), matched, dropped,
+            if (nb.name == kMeshBoneNames[i]) { boneMap[i] = nb.index; ++matched; break; }
+    static bool loggedOnce = false;
+    if (!loggedOnce) {
+        loggedOnce = true;
+        DLOG("RefineBonemapByName: count=%d named=%zu matched=%d/94 (goOff=0x%llx nameOff=0x%llx)",
+            count, named.size(), matched,
             (unsigned long long)s_goOffset, (unsigned long long)s_nameOffset);
         for (std::size_t i = 0; i < named.size() && i < 30; ++i)
             DLOG("  bone[%d] = '%s'", named[i].index, named[i].name.c_str());

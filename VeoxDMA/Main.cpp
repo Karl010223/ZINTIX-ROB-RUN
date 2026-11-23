@@ -424,6 +424,19 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 					Radar::DrawFullMap();
 				}
 			}
+			// Einmal nach ein paar Sekunden die Einstellungen protokollieren, die
+			// das Verhalten bestimmen.  Erst hier, weil die Bruecke sie vorher in
+			// ConfigInstance schiebt, und per DLOG, damit sie in derselben
+			// debug.log landen wie alles andere.
+			if (frameCount == 300) {
+				const auto& ac = ConfigInstance.Aim;
+				const auto& pc = ConfigInstance.Player;
+				DLOG("Einstellungen: AimType=%d Fov=%d Gain=%.2f Smoothness=%d Bone=%d "
+				     "VisibleOnly=%d | PoseSmoothing=%d Alpha=%.2f VisCheck=%d WallCheck=%d",
+				     ac.AimType, ac.Fov, ac.HardwareGain, ac.Smoothness, ac.TargetBone,
+				     (int)ac.VisibleBonesOnly, (int)pc.PoseSmoothing, pc.PoseSmoothAlpha,
+				     (int)pc.VisCheck, (int)pc.WallCheck);
+			}
 			SetStage("draw:aim");
 			Aim::Draw();
 			Aim::DrawDebug();

@@ -35,9 +35,6 @@ void SetMonitor(int index);
 #include "../Input/DeviceSession.h"
 #include "VeoxMenu.h"
 
-// Diag.h deklariert nur; DebugLog.h waere hier falsch, weil es <windows.h>
-// hereinzieht und damit C2011 sockaddr ausloest (siehe Backdrop-Kommentar unten).
-#include "../Misc/Diag.h"
 #include <cstdlib>
 #include <iterator>
 #include <string>
@@ -392,19 +389,6 @@ void Init() {
     // without this the saved Zintix config would not reach the backend until
     // the user opened the menu once.
     PushToVeox(g_settings);
-
-    // Einmal beim Start die Einstellungen protokollieren, die das Verhalten
-    // bestimmen.  Ohne das musste bisher jede Diagnose per Screenshot
-    // erfragen, wie Aim-Staerke, Smoothness und Glaettung stehen.
-    {
-        const auto& a = ConfigInstance.Aim;
-        const auto& pl = ConfigInstance.Player;
-        VeoxDiag("Einstellungen: AimType=%d Fov=%d Gain=%.2f Smoothness=%d Bone=%d "
-             "VisibleOnly=%d | PoseSmoothing=%d Alpha=%.2f VisCheck=%d WallCheck=%d",
-             a.AimType, a.Fov, a.HardwareGain, a.Smoothness, a.TargetBone,
-             (int)a.VisibleBonesOnly, (int)pl.PoseSmoothing, pl.PoseSmoothAlpha,
-             (int)pl.VisCheck, (int)pl.WallCheck);
-    }
 
     // Same reason: open the saved aim device now instead of waiting for the
     // first time the menu is opened.
