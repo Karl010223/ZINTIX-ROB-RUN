@@ -868,13 +868,25 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
     g_workerThread = std::thread([] {
         DLOG("Worker thread started");
         while (!g_workerStop.load(std::memory_order_relaxed)) {
+            const auto cycleStart = std::chrono::steady_clock::now();
             Update();
             // Adaptive sleep: 1 ms when entities are active to keep snapshots fresh (50-60 Hz),
             // or 10 ms during empty lobbies / scene transitions.
-            // Update-Rate aus dem Menue; ausserhalb 30..500 Hz die Vorgabe 1 ms.
+            //
+            // Die Update-Rate aus dem Menue ist eine OBERGRENZE, keine
+            // zusaetzliche Pause: vom Zeitbudget pro Durchlauf wird abgezogen,
+            // was der Zyklus schon gebraucht hat.  Sonst haette eine Vorgabe
+            // von 240 Hz feste 4 ms Schlaf bedeutet und die Rate gegenueber
+            // Veox' 1 ms gesenkt, weil der Lesezyklus laenger als 4 ms dauert.
             const int hz = ConfigInstance.Player.PollRateHz;
-            const int activeMs = (hz >= 30 && hz <= 500)
-                ? ((1000 / hz) < 1 ? 1 : (1000 / hz)) : 1;
+            int activeMs = 1;
+            if (hz >= 30 && hz <= 500) {
+                const auto spentMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - cycleStart).count();
+                const long long budgetMs = 1000 / hz;
+                const long long restMs = budgetMs - spentMs;
+                activeMs = restMs > 1 ? static_cast<int>(restMs) : 1;
+            }
             const int sleepMs = (cachedBattleModel > 0x10000 && !entities.empty()) ? activeMs : 10;
             for (int i = 0; i < sleepMs && !g_workerStop.load(std::memory_order_relaxed); ++i)
                 Sleep(1);
