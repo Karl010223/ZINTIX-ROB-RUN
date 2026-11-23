@@ -89,6 +89,12 @@ struct Snapshot {
 };
 
 struct EspSettings {
+    // Veox zeichnet beides standardmaessig, und bisher gab es dafuer keinen
+    // Schalter: StatusRing ist ein pulsierender gruener Kreis um die Brust
+    // (Vorgabefarbe 0,255,128), HeadCircle ein Kreis um den Kopf.
+    bool statusRing = false;
+    bool headCircle = true;
+
     bool enabled = true;
 
     // Players

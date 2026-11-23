@@ -79,11 +79,25 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 {
 	if (!text || !text[0] || !font) return;
 	const ImVec2 p = Snap(pos);
-	const ImU32 outline = IM_COL32(0, 0, 0, 220);
-	for (int dy = -1; dy <= 1; ++dy)
-		for (int dx = -1; dx <= 1; ++dx)
-			if (dx || dy)
-				dl->AddText(font, size, ImVec2(p.x + dx, p.y + dy), outline, text);
+	// Vorher standen alle acht Richtungen auf Alpha 220.  Bei kleinen
+	// Schriftgraden verschmiert das zu einem schwarzen Klumpen, aus dem die
+	// eigentliche Glyphe kaum noch heraussticht -- das laesst ein ESP billig
+	// wirken.  Die Lesbarkeit tragen die vier Kardinalrichtungen; die
+	// Diagonalen schliessen nur die Ecken und duerfen deutlich schwaecher
+	// sein.  Darunter noch ein versetzter Schatten, der die Schrift von
+	// hellem Hintergrund abhebt, ohne sie zu verdicken.
+	const ImU32 shadow  = IM_COL32(0, 0, 0, 90);
+	const ImU32 edge    = IM_COL32(0, 0, 0, 205);
+	const ImU32 corner  = IM_COL32(0, 0, 0, 100);
+	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 2.f), shadow, text);
+	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y), edge, text);
+	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y), edge, text);
+	dl->AddText(font, size, ImVec2(p.x, p.y - 1.f), edge, text);
+	dl->AddText(font, size, ImVec2(p.x, p.y + 1.f), edge, text);
+	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y - 1.f), corner, text);
+	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y - 1.f), corner, text);
+	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y + 1.f), corner, text);
+	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), corner, text);
 	dl->AddText(font, size, p, col, text);
 }
 

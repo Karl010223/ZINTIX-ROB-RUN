@@ -149,6 +149,11 @@ void PushToVeox(const crown::EspSettings& s) {
 
     // Vom Nutzer abbestellt: Money-HUD und die "schaut dich an"-Anzeigen.
     // Als Schalter statt per Loeschung, damit sie sich zurueckholen lassen.
+    // Beide standen auf Veox' Vorgabe true, ohne dass das Menue sie je
+    // geschrieben haette -- der gruene Brustkreis liess sich darum nicht
+    // abschalten.
+    p.StatusRing = s.statusRing;
+    p.HeadCircle = s.headCircle;
     p.ExpMoneyHud = false;
     p.LookingAtYou = false;
     p.LookingAlert = false;

@@ -96,6 +96,8 @@ namespace zx {
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
     inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
+    inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
+    inline bool  b_head_circle = true;
     inline bool  b_battle_mode = true;
     inline bool  b_instant_loot = false;
     inline bool  b_instant_unlock = false;
@@ -472,7 +474,8 @@ namespace zx {
           << ' ' << i_aim_mode << '\n';
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
-          << ' ' << b_pose_smooth << ' ' << f_pose_alpha << '\n';
+          << ' ' << b_pose_smooth << ' ' << f_pose_alpha
+          << ' ' << b_status_ring << ' ' << b_head_circle << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
@@ -541,7 +544,8 @@ namespace zx {
                   >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode;
             } else if (key == "esp") {
                 s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
-                  >> b_esp_snap >> b_pose_smooth >> f_pose_alpha;
+                  >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
+                  >> b_status_ring >> b_head_circle;
             } else if (key == "groups") {
                 s >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
@@ -607,6 +611,8 @@ namespace zx {
 
     inline void ApplyTo(crown::EspSettings& s, const crown::Snapshot& snap, bool dmaError) {
         // Aimbot
+        s.statusRing = b_status_ring;
+        s.headCircle = b_head_circle;
         s.aim.aimMode = i_aim_mode;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
@@ -863,6 +869,8 @@ namespace zx {
             CheckColor(T("Distanz", "Distance"), &b_esp_dist, b_esp_dist_col);
             CheckColor("Health-Bar", &b_esp_health, b_esp_health_col);
             CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
+            Check(T("Kopfkreis", "Head circle"), &b_head_circle);
+            Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
             EndCard();
             BeginCard("##c1_0_1", T("Spielergruppen", "Player groups"));
             CheckColor("Cops", &b_esp_cops, b_esp_cops_col);

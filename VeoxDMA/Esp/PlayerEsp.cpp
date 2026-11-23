@@ -852,8 +852,14 @@ void DrawPlayers()
 			if (pcfg.Health && ent.healthKnown && ent.maxHealth > 0.f)
 			{
 				const float pct = std::clamp(ent.health / ent.maxHealth, 0.f, 1.f);
-				const ImU32 barCol = IM_COL32(
-					(int)(255.f * (1.f - pct)), (int)(255.f * pct), 60, 230);
+				// Rot und Gruen linear zu mischen ergibt bei der Haelfte ein
+				// schmutziges Oliv (127,127,60) -- genau das sieht billig aus.
+				// Ueber Gelb als Zwischenstufe bleibt die Saettigung auf dem
+				// ganzen Weg erhalten: rot, gelb, gruen.
+				float barR, barG;
+				if (pct > 0.5f) { const float t = (pct - 0.5f) * 2.f; barR = 1.f - t * 0.78f; barG = 1.f; }
+				else            { const float t = pct * 2.f;          barR = 1.f;             barG = t; }
+				const ImU32 barCol = IM_COL32((int)(barR * 238.f), (int)(barG * 226.f), 72, 242);
 				// Der Balken rechnete mit festen 4 Pixeln und stand nach der
 				// mitwachsenden Luft nicht mehr auf der Boxkante.  Und ganze
 				// Pixel: ein 3 Pixel breiter Balken auf x.37 wird sonst als
@@ -862,10 +868,21 @@ void DrawPlayers()
 				const float barTop = std::floor(minY - pad);
 				const float barBot = std::floor(maxY + pad);
 				const float barH   = barBot - barTop;
+				// Rahmen, dunkle Spur, Fuellung, Lichtkante.  Der Balken
+				// hatte bisher nur Spur und Fuellung und stand dadurch je
+				// nach Hintergrund ohne Kante da.
+				const float barR_ = barX + 3.f;
+				dl->AddRectFilled(ImVec2(barX - 1.f, barTop - 1.f),
+					ImVec2(barR_ + 1.f, barBot + 1.f), IM_COL32(0, 0, 0, 215));
 				dl->AddRectFilled(ImVec2(barX, barTop),
-					ImVec2(barX + 3.f, barBot), IM_COL32(0, 0, 0, 180));
-				dl->AddRectFilled(ImVec2(barX, std::floor(barBot - barH * pct)),
-					ImVec2(barX + 3.f, barBot), barCol);
+					ImVec2(barR_, barBot), IM_COL32(20, 20, 24, 205));
+				const float fillTop = std::floor(barBot - barH * pct);
+				dl->AddRectFilled(ImVec2(barX, fillTop), ImVec2(barR_, barBot), barCol);
+				// Feine helle Kante auf der Fuellung: gibt dem Balken Tiefe,
+				// statt ihn als flachen Farbblock stehen zu lassen.
+				if (barH * pct >= 2.f)
+					dl->AddLine(ImVec2(barX, fillTop + 0.5f), ImVec2(barR_, fillTop + 0.5f),
+						IM_COL32(255, 255, 255, 110), 1.f);
 
 				char hpNum[16];
 				std::snprintf(hpNum, sizeof(hpNum), "%.0f", ent.health);
