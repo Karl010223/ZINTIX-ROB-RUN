@@ -3547,7 +3547,15 @@ static void UpdateInternal()
                         rig.smoothedValid = true;
                     }
                 }
-            } else if (!rig.layoutValid && now - rig.fallbackStamp > 1000) {
+            // Diese Grenze stand auf 1000 ms, waehrend die Layout-Aufloesung
+            // oben alle 250 ms neu versucht.  Solange layoutValid false ist --
+            // im Log eines Nutzers rund ein Drittel der Stichproben -- wurde
+            // die Pose damit nur einmal pro Sekunde erneuert, waehrend sich
+            // Position und Box mit 87 Hz bewegten.  Das ist das stehenbleibende
+            // Skelett, das "eine Sekunde spaeter" wieder am Gegner klebt.
+            // 200 ms laeuft knapp vor dem Layout-Versuch, sodass der schnelle
+            // Pfad sofort uebernimmt, sobald das Layout wieder steht.
+            } else if (!rig.layoutValid && now - rig.fallbackStamp > 200) {
                 rig.fallbackStamp = now;
                 if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=D2 (pre-BuildSkeleton)", uiCount);
                 // Never replace good bones with an empty result: this fallback
@@ -3575,6 +3583,21 @@ static void UpdateInternal()
                 } else if (uiCount <= 3) {
                     DLOG("UpdateInternal #%d: Teilpose verworfen (%zu < %zu Knochen)",
                          uiCount, fallback.size(), have);
+                }
+                // Wie oft der langsame Pfad ueberhaupt greift: solange das
+                // Layout steht, laeuft die Pose mit voller Lesefrequenz, und
+                // nur hier faellt sie auf den getakteten Rueckfall zurueck.
+                {
+                    static std::uint64_t s_slowCount = 0;
+                    static std::uint64_t s_lastReport = 0;
+                    ++s_slowCount;
+                    if (now - s_lastReport >= 1000) {
+                        DLOG("Pose-Rueckfall: %llu x in %llu ms (Layout ungueltig)",
+                             (unsigned long long)s_slowCount,
+                             (unsigned long long)(now - s_lastReport));
+                        s_lastReport = now;
+                        s_slowCount = 0;
+                    }
                 }
             }
 
