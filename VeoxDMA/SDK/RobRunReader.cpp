@@ -2012,6 +2012,11 @@ static bool IsPartyMember(std::int32_t entityId, std::uint64_t publicId)
         g_party.entityIds.end();
 }
 
+// Geregelter Takt fuer den Pose-Rueckfall; siehe die Begruendung an der
+// Messstelle weiter unten.  Start bei 200 ms, wird nach gemessener Last
+// zwischen 200 und 1000 ms nachgezogen.
+static std::uint64_t g_fallbackIntervalMs = 200;
+
 static int fingerprintFailures = 0;
 
 static void RevalidateSession()
@@ -3555,7 +3560,7 @@ static void UpdateInternal()
             // Skelett, das "eine Sekunde spaeter" wieder am Gegner klebt.
             // 200 ms laeuft knapp vor dem Layout-Versuch, sodass der schnelle
             // Pfad sofort uebernimmt, sobald das Layout wieder steht.
-            } else if (!rig.layoutValid && now - rig.fallbackStamp > 200) {
+            } else if (!rig.layoutValid && now - rig.fallbackStamp > g_fallbackIntervalMs) {
                 rig.fallbackStamp = now;
                 if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=D2 (pre-BuildSkeleton)", uiCount);
                 // Never replace good bones with an empty result: this fallback
@@ -3592,9 +3597,24 @@ static void UpdateInternal()
                     static std::uint64_t s_lastReport = 0;
                     ++s_slowCount;
                     if (now - s_lastReport >= 1000) {
-                        DLOG("Pose-Rueckfall: %llu x in %llu ms (Layout ungueltig)",
+                        // Jeder Rueckfall laeuft ueber ein komplettes
+                        // Woerterbuch per DMA.  Mit festen 200 ms und rund 20
+                        // Gegnern auf dem langsamen Pfad waren das ~100
+                        // Aufrufe/s, und der Leser fiel von 87 auf 36
+                        // Updates/s -- gemessen im Log eines Nutzers.  Der
+                        // Takt richtet sich daher nach der gemessenen Last und
+                        // haelt sie bei etwa 20 Aufrufen pro Sekunde: wenige
+                        // Gegner bekommen die schnellen 200 ms, viele fallen
+                        // automatisch auf bis zu 1000 ms zurueck.
+                        const std::uint64_t perSec = s_slowCount * 1000 / (now - s_lastReport);
+                        std::uint64_t want = perSec > 0 ? (g_fallbackIntervalMs * perSec / 20) : 200;
+                        if (want < 200) want = 200;
+                        if (want > 1000) want = 1000;
+                        g_fallbackIntervalMs = want;
+                        DLOG("Pose-Rueckfall: %llu x in %llu ms -> Takt %llu ms (Layout ungueltig)",
                              (unsigned long long)s_slowCount,
-                             (unsigned long long)(now - s_lastReport));
+                             (unsigned long long)(now - s_lastReport),
+                             (unsigned long long)g_fallbackIntervalMs);
                         s_lastReport = now;
                         s_slowCount = 0;
                     }
