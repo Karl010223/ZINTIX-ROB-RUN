@@ -827,10 +827,20 @@ static void MatchViewsToEntities()
     viewOwnerMisses.swap(nextMisses);
 }
 
+// Anzahl der zuletzt veroeffentlichten Gegner.  Die Schlafentscheidung des
+// Workers fragte bisher entities.empty() ab, und das waere nach dem Verschieben
+// immer leer.
+static std::atomic<std::size_t> g_publishedEntityCount{ 0 };
+
 static void PublishSnapshot()
 {
     auto snapshot = std::make_shared<Snapshot>();
-    snapshot->entities = entities;
+    // Verschieben statt kopieren: entities wird am Anfang jedes Zyklus geleert
+    // und danach neu aufgebaut, niemand liest es nach dieser Stelle.  Die
+    // Kopie zog jedes Mal alle Knochenvektoren aller Gegner mit, bei zwoelf
+    // Gegnern also rund 150 KB samt frischer Speicheranforderung pro Vektor.
+    snapshot->entities = std::move(entities);
+    g_publishedEntityCount.store(snapshot->entities.size(), std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(g_worldMutex);
         snapshot->world = g_worldState;
@@ -1035,7 +1045,8 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
                 const long long restMs = budgetMs - spentMs;
                 activeMs = restMs > 1 ? static_cast<int>(restMs) : 1;
             }
-            const int sleepMs = (cachedBattleModel > 0x10000 && !entities.empty()) ? activeMs : 10;
+            const bool haveEntities = g_publishedEntityCount.load(std::memory_order_acquire) > 0;
+            const int sleepMs = (cachedBattleModel > 0x10000 && haveEntities) ? activeMs : 10;
             for (int i = 0; i < sleepMs && !g_workerStop.load(std::memory_order_relaxed); ++i)
                 Sleep(1);
         }
@@ -3776,7 +3787,13 @@ static void UpdateInternal()
             const auto& activeWorldMatrices = (ConfigInstance.Player.PoseSmoothing && rig.smoothedValid && !rig.smoothedWorldMatrices.empty())
                 ? rig.smoothedWorldMatrices
                 : rig.worldMatrices;
-            if (!activeWorldMatrices.empty() &&
+            // boneWorldMatrices wird einzig vom Chams-Pfad in PlayerEsp
+            // gelesen (hinter g_charMesh.valid).  Die Kopie kostet 64 Byte je
+            // Knochen, bei rund 207 Knochen also 13 KB pro Gegner und Zyklus
+            // -- und PublishSnapshot kopierte sie gleich noch einmal mit.  Bei
+            // ausgeschaltetem Chams war das reine Verschwendung.
+            if (ConfigInstance.Player.Chams &&
+                !activeWorldMatrices.empty() &&
                 activeWorldMatrices.size() == static_cast<std::size_t>(rig.layout.count)) {
                 entity.boneWorldMatrices = activeWorldMatrices;
                 entity.boneCount = rig.layout.count;
