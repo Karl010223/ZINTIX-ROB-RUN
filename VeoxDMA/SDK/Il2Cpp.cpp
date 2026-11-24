@@ -672,6 +672,21 @@ std::uintptr_t FindClassByName(const char* name, int maxIndex)
     const auto it = g_classCache.find(name);
     if (it != g_classCache.end()) return it->second;
 
+    // Negativ-Cache.  Treffer wurden schon immer gemerkt, Fehlschlaege nicht --
+    // und ein Fehlschlag ist der teuerste Fall ueberhaupt: die Schleife unten
+    // laeuft dann die GESAMTE Klassentabelle durch und liest fuer jede gueltige
+    // Klasse den Namen nach, also zwei DMA-Anfragen mal bis zu 45000 Klassen.
+    // Jeder weitere Aufruf mit demselben Namen wiederholte das vollstaendig.
+    // Ein kurzes Fenster statt eines dauerhaften Nein, weil Klassen beim Laden
+    // des Spiels nachtraeglich erscheinen koennen.
+    {
+        static std::unordered_map<std::string, std::uint64_t> s_misses;
+        const std::uint64_t nowMs = GetTickCount64();
+        const auto miss = s_misses.find(name);
+        if (miss != s_misses.end() && nowMs - miss->second < 30000) return 0;
+        s_misses[name] = nowMs;
+    }
+
     const std::uintptr_t slot = ClassTableSlotRva();
     if (!slot) return 0;
     const std::uintptr_t table = ReadPtr(gaBase + slot);

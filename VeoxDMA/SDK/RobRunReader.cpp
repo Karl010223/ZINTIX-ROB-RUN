@@ -1397,23 +1397,90 @@ static std::uintptr_t ResolveBattleModel(std::uintptr_t game)
     return 0;
 }
 
+// Liest die Enden aller Updater-Ketten aus game.ActiveUpdaters.
+//
+// Die Kette a -> +a_step -> +b_step -> +c_step ist tief, ueber die Eintraege
+// hinweg aber unabhaengig.  Sequentiell gelesen kostet das bei 40 Updatern
+// ueber 160 einzelne DMA-Anfragen zu je etwa 2 ms -- rund 300 ms, in denen der
+// Reader steht und das ESP auf dem letzten Snapshot einfriert.  Im Log war
+// genau das zu sehen: Zyklus-Median 11 ms, Ausreisser bis 457 ms mit
+// Wurzel-Anteilen von 130 bis 314 ms.  Getroffen hat es sowohl die Suche nach
+// dem BattleEntitiesUpdater (bei jedem Wechsel des BattleModels) als auch
+// RefreshParty, das einmal pro Sekunde laeuft.
+//
+// Jede Ebene wird daher fuer alle Eintraege gleichzeitig gelesen: vier
+// Scatter-Durchgaenge statt 160 Einzelanfragen.
+static bool CollectUpdaterChainEnds(std::uintptr_t game,
+                                    std::vector<std::uintptr_t>& out)
+{
+    out.clear();
+    if (game <= 0x10000) return false;
+    const std::uintptr_t list = ReadPtr(game + rr::Game::ActiveUpdaters);
+    const std::uintptr_t array = ReadPtr(list + rr::List::items);
+    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
+    if (array <= 0x10000 || count <= 0 || count > 512) return false;
+
+    const std::size_t n = static_cast<std::size_t>(count);
+    std::vector<std::uintptr_t> lvl(n, 0), next(n, 0);
+    {
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) return false;
+        for (std::size_t i = 0; i < n; ++i)
+            TargetProcess.AddScatterReadRequest(scatter,
+                array + rr::Array::vector + i * rr::Array::stride,
+                &lvl[i], sizeof(std::uintptr_t));
+        TargetProcess.ExecuteReadScatter(scatter);
+    }
+    const std::uintptr_t steps[3] = {
+        rr::UpdaterChain::a_step, rr::UpdaterChain::b_step, rr::UpdaterChain::c_step };
+    for (const std::uintptr_t step : steps) {
+        std::fill(next.begin(), next.end(), 0);
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) return false;
+        bool any = false;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (lvl[i] <= 0x10000) continue;
+            TargetProcess.AddScatterReadRequest(scatter,
+                lvl[i] + step, &next[i], sizeof(std::uintptr_t));
+            any = true;
+        }
+        if (any) TargetProcess.ExecuteReadScatter(scatter);
+        lvl.swap(next);
+    }
+    out = std::move(lvl);
+    return true;
+}
+
 static std::uintptr_t FindUpdater(std::uintptr_t game, std::uintptr_t battleModel)
 {
-    if (game > 0x10000) {
-        const std::uintptr_t list = ReadPtr(game + rr::Game::ActiveUpdaters);
-        const std::uintptr_t array = ReadPtr(list + rr::List::items);
-        const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
-        if (array > 0x10000 && count > 0 && count <= 512) {
-            for (int i = 0; i < count; ++i) {
-                const std::uintptr_t a = ReadPtr(array + rr::Array::vector +
-                    static_cast<std::uintptr_t>(i) * rr::Array::stride);
-                const std::uintptr_t b = ReadPtr(a + rr::UpdaterChain::a_step);
-                const std::uintptr_t c = ReadPtr(b + rr::UpdaterChain::b_step);
-                const std::uintptr_t updater = ReadPtr(c + rr::UpdaterChain::c_step);
-                if (!IsClass(updater, "BattleEntitiesUpdater")) continue;
-                if (ReadPtr(updater + rr::BattleEntitiesUpdater::_battleModel) != battleModel)
-                    continue;
-                return updater;
+    {
+        // Listenkopf und Plausibilitaet prueft CollectUpdaterChainEnds selbst --
+        // die Vorab-Lesungen hier waeren drei zusaetzliche DMA-Anfragen auf
+        // genau dem Pfad, der hier billiger werden soll.
+        std::vector<std::uintptr_t> ends;
+        {
+            if (CollectUpdaterChainEnds(game, ends) && !ends.empty()) {
+                // Erst ueber _battleModel vorfiltern -- ebenfalls als Scatter --
+                // damit die teure Klassenpruefung nur den einen echten
+                // Kandidaten sieht statt aller vierzig.
+                std::vector<std::uintptr_t> owner(ends.size(), 0);
+                {
+                    Memory::ScopedScatter scatter(TargetProcess);
+                    if (scatter.handle) {
+                        for (std::size_t i = 0; i < ends.size(); ++i) {
+                            if (ends[i] <= 0x10000) continue;
+                            TargetProcess.AddScatterReadRequest(scatter,
+                                ends[i] + rr::BattleEntitiesUpdater::_battleModel,
+                                &owner[i], sizeof(std::uintptr_t));
+                        }
+                        TargetProcess.ExecuteReadScatter(scatter);
+                    }
+                }
+                for (std::size_t i = 0; i < ends.size(); ++i) {
+                    if (ends[i] <= 0x10000 || owner[i] != battleModel) continue;
+                    if (!IsClass(ends[i], "BattleEntitiesUpdater")) continue;
+                    return ends[i];
+                }
             }
         }
     }
@@ -2239,18 +2306,14 @@ static bool ReadPartyDataObject(std::uintptr_t data, PartyMemberIds& ids)
 static std::uintptr_t FindActiveUpdaterByName(std::uintptr_t game, const char* name)
 {
     if (game <= 0x10000 || !name || !*name) return 0;
-    const std::uintptr_t list = ReadPtr(game + rr::Game::ActiveUpdaters);
-    const std::uintptr_t array = ReadPtr(list + rr::List::items);
-    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
-    if (array <= 0x10000 || count <= 0 || count > 512) return 0;
-    for (std::int32_t i = 0; i < count; ++i) {
-        const std::uintptr_t a = ReadPtr(array + rr::Array::vector +
-            static_cast<std::uintptr_t>(i) * rr::Array::stride);
-        const std::uintptr_t b = ReadPtr(a + rr::UpdaterChain::a_step);
-        const std::uintptr_t c = ReadPtr(b + rr::UpdaterChain::b_step);
-        const std::uintptr_t updater = ReadPtr(c + rr::UpdaterChain::c_step);
-        if (IsClass(updater, name)) return updater;
-        if (IsClass(a, name)) return a;
+    // Laeuft unter anderem aus RefreshParty, also einmal pro Sekunde.  Ueber
+    // CollectUpdaterChainEnds sind das vier Scatter-Durchgaenge statt der
+    // frueheren rund 160 Einzelanfragen; siehe Kommentar dort.
+    std::vector<std::uintptr_t> ends;
+    if (!CollectUpdaterChainEnds(game, ends)) return 0;
+    for (const std::uintptr_t u : ends) {
+        if (u <= 0x10000) continue;
+        if (IsClass(u, name)) return u;
     }
     return 0;
 }

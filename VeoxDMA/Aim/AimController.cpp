@@ -582,17 +582,49 @@ static std::uintptr_t FindActiveUpdaterByNameLocal(std::uintptr_t game, const ch
     const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
     const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
     if (array <= 0x10000 || count <= 0 || count > 512) return 0;
-    for (std::int32_t i = 0; i < count; ++i) {
-        const std::uintptr_t a = RobRunMemory::ReadPtr(
-            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
-        // Erst das Listenelement selbst pruefen, dann die Kette.  Der Reader
-        // schaut nur ans Kettenende; der Reveal-Updater koennte direkt liegen.
-        if (a > 0x10000 && Il2Cpp::IsClass(a, name)) return a;
-        const std::uintptr_t b = RobRunMemory::ReadPtr(a + rr::UpdaterChain::a_step);
-        const std::uintptr_t c = RobRunMemory::ReadPtr(b + rr::UpdaterChain::b_step);
-        const std::uintptr_t u = RobRunMemory::ReadPtr(c + rr::UpdaterChain::c_step);
-        if (u > 0x10000 && Il2Cpp::IsClass(u, name)) return u;
+
+    // Dieselbe Kette wie im Reader, und mit demselben Problem: sequentiell
+    // gelesen sind das bei 40 Updatern ueber 160 DMA-Anfragen zu je etwa 2 ms.
+    // Diese Funktion laeuft waehrend des Lootens, also genau dann, wenn das
+    // Bild nicht ruckeln soll.  Ueber die Eintraege hinweg ist die Kette
+    // unabhaengig, darum ebenenweise als Scatter: vier Durchgaenge statt 160
+    // Einzelanfragen.
+    const std::size_t n = static_cast<std::size_t>(count);
+    std::vector<std::uintptr_t> lvl(n, 0), next(n, 0), elems(n, 0);
+    {
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) return 0;
+        for (std::size_t i = 0; i < n; ++i)
+            TargetProcess.AddScatterReadRequest(scatter,
+                array + rr::Array::vector + i * rr::Array::stride,
+                &lvl[i], sizeof(std::uintptr_t));
+        TargetProcess.ExecuteReadScatter(scatter);
     }
+    elems = lvl;   // Ebene 0 wird unten mitgeprueft
+
+    const std::uintptr_t steps[3] = {
+        rr::UpdaterChain::a_step, rr::UpdaterChain::b_step, rr::UpdaterChain::c_step };
+    for (const std::uintptr_t step : steps) {
+        std::fill(next.begin(), next.end(), 0);
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) break;
+        bool any = false;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (lvl[i] <= 0x10000) continue;
+            TargetProcess.AddScatterReadRequest(scatter,
+                lvl[i] + step, &next[i], sizeof(std::uintptr_t));
+            any = true;
+        }
+        if (any) TargetProcess.ExecuteReadScatter(scatter);
+        lvl.swap(next);
+    }
+
+    // Erst das Listenelement selbst pruefen, dann das Kettenende -- der
+    // Reveal-Updater koennte direkt in der Liste stehen.
+    for (std::size_t i = 0; i < n; ++i)
+        if (elems[i] > 0x10000 && Il2Cpp::IsClass(elems[i], name)) return elems[i];
+    for (std::size_t i = 0; i < n; ++i)
+        if (lvl[i] > 0x10000 && Il2Cpp::IsClass(lvl[i], name)) return lvl[i];
     return 0;
 }
 

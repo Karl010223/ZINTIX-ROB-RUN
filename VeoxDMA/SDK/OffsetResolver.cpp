@@ -56,6 +56,13 @@ const Entry kTable[] = {
 int Resolve()
 {
     int resolved = 0, differed = 0, missing = 0;
+    // Der erste Aufruf von FindClassByName fuer einen noch unbekannten Namen
+    // laeuft die Klassentabelle durch und liest dabei jeden Klassennamen nach.
+    // Danach sind Name und Klasse gecacht, die uebrigen Nachschlaege sind also
+    // billig -- aber der erste kann spuerbar dauern, und das soll messbar sein
+    // statt vermutet.  Laeuft auf dem Attach-Thread, blockiert also nicht die
+    // Darstellung.
+    const std::uint64_t startMs = GetTickCount64();
 
     for (const Entry& e : kTable) {
         const std::uintptr_t klass = Il2Cpp::FindClassByName(e.klass);
@@ -94,8 +101,9 @@ int Resolve()
     }
 
     DLOG("Offsets: %d von %d per Name aufgeloest, %d davon wichen von der "
-         "Konstante ab, %d nicht aufloesbar",
-         resolved, (int)(sizeof(kTable) / sizeof(kTable[0])), differed, missing);
+         "Konstante ab, %d nicht aufloesbar (%llu ms)",
+         resolved, (int)(sizeof(kTable) / sizeof(kTable[0])), differed, missing,
+         (unsigned long long)(GetTickCount64() - startMs));
     return differed;
 }
 
