@@ -635,10 +635,26 @@ static void TickInstantLoot()
         if (!cachedRevealDescs) {
             const std::uintptr_t klass =
                 Il2Cpp::FindClassByName("InventoryRevealViewDescriptions");
+            std::uintptr_t statics = 0;
             if (klass) {
-                const std::uintptr_t statics = Il2Cpp::StaticFields(klass);
+                statics = Il2Cpp::StaticFields(klass);
                 if (statics)
                     cachedRevealDescs = RobRunMemory::ReadPtr(statics);
+            }
+            // Bisher scheiterte das stillschweigend.  Ohne diese Zeile sieht
+            // man im Log nicht, dass der Timing-Patch nie geschrieben wird --
+            // und genau das war der Fall: "Schreibprobe" hat nie geloggt, weil
+            // die Funktion hier davor ausstieg.
+            if (cachedRevealDescs <= 0x10000) {
+                static int s_miss = 0;
+                if (s_miss < 3) {
+                    ++s_miss;
+                    DLOG("Fast Reveal: InventoryRevealViewDescriptions nicht "
+                         "aufloesbar (klass=0x%llx statics=0x%llx) -- "
+                         "Timing-Patch entfaellt, RevealingCount-Weg im Reader "
+                         "bleibt aktiv",
+                         (unsigned long long)klass, (unsigned long long)statics);
+                }
             }
         }
         if (cachedRevealDescs <= 0x10000) { cachedRevealDescs = 0; return; }
@@ -652,23 +668,12 @@ static void TickInstantLoot()
         const float zero = 0.0f;
         TargetProcess.Write(cachedRevealDescs + 0x58, nearZero);
 
-        // Rueckleseprobe: Write() meldet nur, dass der Auftrag abgesetzt wurde,
-        // nicht dass er angekommen ist.  Nur ein Rueckkesen beweist, ob die
-        // DMA-Karte ueberhaupt schreiben kann -- davon haengen auch Memory Aim
-        // und Instant Loot ab, und bisher gab es dafuer keine klare Antwort.
-        {
-            float readBack = -1.f;
-            const bool ok = RobRunMemory::ReadBytes(cachedRevealDescs + 0x58,
-                                                    &readBack, sizeof(readBack))
-                            && readBack > 0.f && readBack < 0.01f;
-            RobRunReader::SetWriteCapable(ok);
-            static int s_logged = 0;
-            if (s_logged < 3) {
-                ++s_logged;
-                DLOG("Schreibprobe: zurueckgelesen %.6f -> Karte %s",
-                     readBack, ok ? "kann schreiben" : "kann NICHT schreiben");
-            }
-        }
+        // Der Schreibtest sitzt jetzt im Reader an RevealingCount, wo wir
+        // ohnehin schreiben und wo die Stelle garantiert erreicht wird.  Die
+        // frueher hier stehende Probe an +0x58 war doppelt schaedlich: sie lag
+        // hinter der Klassenauflsoung und lief daher nie, und ein falsches
+        // Negativ von ihr haette ueber g_writeCapable den Reveal-Schreibweg im
+        // Reader mit abgeschaltet.
 
         const std::uintptr_t list = RobRunMemory::ReadPtr(
             cachedRevealDescs + rv::Items);

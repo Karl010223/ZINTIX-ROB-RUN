@@ -911,11 +911,31 @@ static void ReadLootReveals(std::vector<RevealContainer>& out)
                 const std::int32_t none = 0;
                 TargetProcess.Write(
                     model + rr::RevealContainerModel::RevealingCount, none);
+
+                // Hier steht der Schreibtest, und nur hier.  Die alte Probe lag
+                // in TickInstantLoot hinter der Klassenauflsoung von
+                // InventoryRevealViewDescriptions -- scheitert die, wird nie
+                // getestet, und genau deshalb hat "Schreibprobe" bisher kein
+                // einziges Mal geloggt.  Diese Stelle wird erreicht, sobald ein
+                // Container aufgeht, und wir schreiben dort ohnehin schon: das
+                // Rueckleseergebnis kostet einen Read und beantwortet endgueltig,
+                // ob die Karte schreiben kann.  Davon haengen Memory Aim,
+                // Instant Loot und Fast Reveal gemeinsam ab.
+                std::int32_t readBack = -1;
+                const bool landed =
+                    RobRunMemory::ReadBytes(
+                        model + rr::RevealContainerModel::RevealingCount,
+                        &readBack, sizeof(readBack))
+                    && readBack == 0;
+                SetWriteCapable(landed);
                 static int s_logged = 0;
                 if (s_logged < 5) {
                     ++s_logged;
-                    DLOG("Fast Reveal: RevealingCount %d -> 0 (Container %lld)",
-                         rc.revealed, (long long)entry.key);
+                    DLOG("Schreibtest an RevealingCount: %d -> 0, zurueckgelesen %d "
+                         "=> Karte %s (Container %lld)",
+                         rc.revealed, readBack,
+                         landed ? "KANN schreiben" : "kann NICHT schreiben",
+                         (long long)entry.key);
                 }
             }
 
@@ -3052,18 +3072,41 @@ static void UpdateInternal()
                 (viewIt != views.end()) ? viewIt->second : 0;
 
             auto& rig = rigCache[w.entityId];
+            // Zwei voellig verschiedene Faelle, die bis hier gleich behandelt
+            // wurden.  Wechselt die View auf einen anderen gueltigen Zeiger,
+            // gehoert das Rig zu einem anderen Charakter und die alten Knochen
+            // sind falsch -- alles weg.  Fehlt die View dagegen nur
+            // vorruebergehend (viewPtr == 0, weil MatchViewsToEntities die
+            // Entity in diesem Durchgang nicht zuordnen konnte und
+            // cachedViewOwner alle 400 ms komplett ersetzt wird), dann waren
+            // die alten Knochen eben noch richtig.  Sie zu loeschen laesst das
+            // Skelett wegblinken, und ein Neubau ist in diesem Zustand
+            // unmoeglich, weil er viewPtr > 0x10000 verlangt.  Also stehen
+            // lassen und auf die naechste Zuordnung warten.
             if (rig.view != viewPtr) {
+                const bool viewLostOnly = (viewPtr <= 0x10000);
                 rig.view = viewPtr;
-                rig.layoutValid = false;
-                rig.layoutStamp = 0;
-                rig.bones.clear();
-                rig.points = Skeleton::BonePoints{};
-                rig.prevLocalValid = false;
-                rig.smoothedValid = false;
-                rig.smoothedWorldMatrices.clear();
-                rig.lastSampledPos = Vector3{};
-                rig.lastMotionTick = 0;
-                rig.animatorActive = true;
+                if (!viewLostOnly) {
+                    rig.layoutValid = false;
+                    rig.layoutStamp = 0;
+                    rig.bones.clear();
+                    rig.points = Skeleton::BonePoints{};
+                    rig.prevLocalValid = false;
+                    rig.smoothedValid = false;
+                    rig.smoothedWorldMatrices.clear();
+                    rig.lastSampledPos = Vector3{};
+                    rig.lastMotionTick = 0;
+                    rig.animatorActive = true;
+                }
+                static std::uint64_t s_wipeLog = 0;
+                static int s_wipeCount = 0, s_lostCount = 0;
+                ++(viewLostOnly ? s_lostCount : s_wipeCount);
+                if (now - s_wipeLog > 5000) {
+                    s_wipeLog = now;
+                    DLOG("Rig-Reset in 5s: %d x View-Wechsel (geloescht), "
+                         "%d x View fehlt (behalten)", s_wipeCount, s_lostCount);
+                    s_wipeCount = s_lostCount = 0;
+                }
             }
 
             // Skeleton layout rebuild is wrapped in try/catch because the

@@ -510,6 +510,10 @@ namespace zx {
           << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
         f << "aimdev " << i_aimdev << ' ' << i_aimdev_baud << '\n';
         f << "port " << s_aimdev_port << '\n';
+        // Formatstempel.  Dateien ohne diese Zeile stammen aus einem Build, in
+        // dem LoadConfig neu angehaengte Felder beim Lesen auf 0 gesetzt und
+        // beim naechsten Speichern als 0 festgeschrieben hat.  Siehe LoadConfig.
+        f << "version 2\n";
     }
 
     // std::istringstream::operator>> schreibt bei Fehler oder EOF eine 0 in die
@@ -535,6 +539,7 @@ namespace zx {
     };
 
     void LoadConfig() {
+        int cfgVersion = 0;
         char path[MAX_PATH];
         snprintf(path, sizeof(path), "zintix_configs\\%s.cfg", s_cfgname[0] ? s_cfgname : "config");
         std::ifstream f(path);
@@ -604,9 +609,34 @@ namespace zx {
                   >> b_overlay_streamproof >> i_game_res >> i_game_fov;
             } else if (key == "aimdev") {
                 Opt(s) >> i_aimdev >> i_aimdev_baud;
+            } else if (key == "version") {
+                Opt(s) >> cfgVersion;
             } else if (key == "port") {
                 Opt(s) >> s_aimdev_port;
             }
+        }
+
+        // Einmalige Reparatur fuer Dateien ohne Formatstempel.  Diese stammen
+        // aus einem Build, in dem operator>> jedes neu angehaengte Feld beim
+        // Lesen auf 0 setzte; beim naechsten Speichern wurden diese Nullen als
+        // echte Benutzerwahl festgeschrieben.  Fuer die Rollenfilter ist das
+        // besonders boese: aus b_aim_* = false macht die Bruecke
+        // ExpIgnore* = true, also wird JEDE Rolle ignoriert, und der Aimbot
+        // meldet voellig korrekt "no target in fov", obwohl Gegner da sind.
+        // Eine gespeicherte 0 ist nicht von einer bewussten Wahl zu
+        // unterscheiden, also bleibt nur, die betroffenen Felder einmal auf
+        // ihren Default zu setzen.  Nur Felder, deren Default NICHT 0 ist --
+        // b_status_ring und b_instant_reveal stehen ohnehin auf false, und
+        // b_instant_reveal zurueckzusetzen wuerde Fast Reveal abschalten.
+        // Ab Version 2 entfaellt das, weil Opt() fehlende Spalten nicht nullt.
+        if (cfgVersion < 2) {
+            b_aim_robber = true;
+            b_aim_civil = true;
+            b_aim_police = true;
+            b_aim_prisoner = true;
+            i_aim_mode = 1;
+            b_head_circle = true;
+            b_battle_mode = true;
         }
     }
 
