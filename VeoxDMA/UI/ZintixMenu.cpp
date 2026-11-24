@@ -104,6 +104,17 @@ namespace zx {
     inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
     inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
     inline bool  b_low_spec = false;   // Sparmodus fuer schwache Rechner
+
+    // FreeCam.  Siehe SDK/FreeCam.h: die Kamera wird von Cinemachine gefahren,
+    // BattleCameraModel ist nur ein Spiegel.  Die vier Werte hier landen in
+    // Cinemachine3rdPersonFollow und werden vom Spiel selbst jeden Frame
+    // angewandt.
+    inline bool  b_freecam = false;
+    inline bool  b_freecam_nocoll = true;
+    inline float f_freecam_side = 0.0f;
+    inline float f_freecam_up = 0.0f;
+    inline float f_freecam_fwd = 0.0f;
+    inline float f_freecam_dist = 3.0f;
     inline bool  b_head_circle = true;
     inline bool  b_battle_mode = true;
     inline bool  b_instant_reveal = false;
@@ -521,6 +532,11 @@ namespace zx {
           << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
         f << "aimdev " << i_aimdev << ' ' << i_aimdev_baud << '\n';
         f << "port " << s_aimdev_port << '\n';
+        // Eigene Zeile statt Anhaengen an eine bestehende: so kann die
+        // Spaltenfolge keiner anderen Zeile verrutschen.
+        f << "freecam " << b_freecam << ' ' << b_freecam_nocoll << ' '
+          << f_freecam_dist << ' ' << f_freecam_side << ' '
+          << f_freecam_up << ' ' << f_freecam_fwd << '\n';
         // Formatstempel.  Dateien ohne diese Zeile stammen aus einem Build, in
         // dem LoadConfig neu angehaengte Felder beim Lesen auf 0 gesetzt und
         // beim naechsten Speichern als 0 festgeschrieben hat.  Siehe LoadConfig.
@@ -620,6 +636,9 @@ namespace zx {
                   >> b_overlay_streamproof >> i_game_res >> i_game_fov;
             } else if (key == "aimdev") {
                 Opt(s) >> i_aimdev >> i_aimdev_baud;
+            } else if (key == "freecam") {
+                Opt(s) >> b_freecam >> b_freecam_nocoll >> f_freecam_dist
+                       >> f_freecam_side >> f_freecam_up >> f_freecam_fwd;
             } else if (key == "version") {
                 Opt(s) >> cfgVersion;
             } else if (key == "port") {
@@ -680,6 +699,12 @@ namespace zx {
         s.statusRing = b_status_ring;
         s.headCircle = b_head_circle;
         s.lowSpec = b_low_spec;
+        s.freeCam = b_freecam;
+        s.freeCamNoCollision = b_freecam_nocoll;
+        s.freeCamSide = f_freecam_side;
+        s.freeCamUp = f_freecam_up;
+        s.freeCamForward = f_freecam_fwd;
+        s.freeCamDistance = f_freecam_dist;
         s.aim.aimMode = i_aim_mode;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
@@ -1095,6 +1120,14 @@ namespace zx {
             Input(T("COM-Port / IP", "COM port / IP"), s_aimdev_port, sizeof(s_aimdev_port));
             Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
             if (Button(T("Device verbinden", "Connect device"))) { settings.mouseReconnect = true; }
+            EndCard();
+            BeginCard("##c4_1_2", "FreeCam");
+            Check(T("FreeCam aktiv", "FreeCam enabled"), &b_freecam);
+            Check(T("Durch Wände (keine Kollision)", "Through walls (no collision)"), &b_freecam_nocoll);
+            Slider<float>(T("Abstand", "Distance"), &f_freecam_dist, 0.0f, 60.0f, "%.1f m");
+            Slider<float>(T("Seitlich", "Sideways"), &f_freecam_side, -40.0f, 40.0f, "%.1f m");
+            Slider<float>(T("Höhe", "Height"), &f_freecam_up, -20.0f, 60.0f, "%.1f m");
+            Slider<float>(T("Vor/Zurück", "Forward/back"), &f_freecam_fwd, -40.0f, 40.0f, "%.1f m");
             EndCard();
             BeginCard("##c4_1_1", T("Spiel-Auflösung", "Game resolution"));
             Combo(T("Auflösung", "Resolution"), &i_game_res, i_game_res_items, IM_ARRAYSIZE(i_game_res_items));

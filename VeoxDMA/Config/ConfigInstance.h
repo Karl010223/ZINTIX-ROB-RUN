@@ -7,6 +7,7 @@
 #include "RadarConfig.h"
 #include "LootFilterConfig.h"
 #include "SkinConfig.h"
+#include "CameraConfig.h"
 #include <cassert>
 
 class ConfigInstances
@@ -19,6 +20,7 @@ public:
 	RadarConfig Radar = RadarConfig(LIT("Radar"));
 	LootFilterConfig LootFilter = LootFilterConfig(LIT("LootFilter"));
 	SkinConfig Skin = SkinConfig(LIT("Skin"));
+	CameraConfig Camera = CameraConfig(LIT("Camera"));
 
 	static_assert(
 		std::string_view("Player") != std::string_view("Overlay") &&
@@ -51,6 +53,7 @@ public:
 		jsoned.merge_patch(Radar.ToJson());
 		jsoned.merge_patch(LootFilter.ToJson());
 		jsoned.merge_patch(Skin.ToJson());
+		jsoned.merge_patch(Camera.ToJson());
 		return jsoned;
 	}
 
@@ -63,6 +66,7 @@ public:
 		Radar.FromJson(jsoned);
 		LootFilter.FromJson(jsoned);
 		Skin.FromJson(jsoned);
+		Camera.FromJson(jsoned);
 	}
 };
 inline ConfigInstances ConfigInstance;

@@ -7,6 +7,7 @@
 #include "RobRunMemory.h"
 #include "DebugLog.h"
 #include "Il2Cpp.h"
+#include "FreeCam.h"
 #include "Memory.h"
 #include "DeviceSession.h"
 #include "InputManager.h"
@@ -809,6 +810,14 @@ void StartAimWorker()
                     lastLoot = now;
                     TickInstantLoot();
                     TickInstantUnlock();
+                    {
+                        // FreeCam laeuft im selben Takt.  Tick() kehrt sofort
+                        // zurueck, solange der Schalter aus ist und nie etwas
+                        // geschrieben wurde -- es kostet also nichts, wenn die
+                        // Funktion nicht benutzt wird.
+                        const auto fcSnap = RobRunReader::GetSnapshot();
+                        if (fcSnap) FreeCam::Tick(fcSnap->battleEntitiesUpdater);
+                    }
                     TickCustomCamera();
                     FovChanger::Tick();
                 }

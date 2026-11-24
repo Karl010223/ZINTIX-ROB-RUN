@@ -197,6 +197,7 @@
     </ClCompile>
     <ClCompile Include="SDK\Il2Cpp.cpp" />
     <ClCompile Include="SDK\OffsetResolver.cpp" />
+    <ClCompile Include="SDK\FreeCam.cpp" />
     <ClCompile Include="SDK\RobRunMemory.cpp" />
     <ClCompile Include="SDK\RobRunCamera.cpp" />
     <ClCompile Include="SDK\Inventory.cpp" />
@@ -283,6 +284,8 @@
     <ClInclude Include="SDK\RobRunReader.h" />
     <ClInclude Include="SDK\Il2Cpp.h" />
     <ClInclude Include="SDK\OffsetResolver.h" />
+    <ClInclude Include="SDK\FreeCam.h" />
+    <ClInclude Include="Config\CameraConfig.h" />
     <ClInclude Include="SDK\RobRunMemory.h" />
     <ClInclude Include="SDK\RobRunCamera.h" />
     <ClInclude Include="SDK\Inventory.h" />

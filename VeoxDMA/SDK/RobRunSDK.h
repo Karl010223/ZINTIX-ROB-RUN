@@ -455,6 +455,36 @@ namespace BattleScreenContent {
 inline std::uintptr_t RevealViewDescriptions = 0x540; // InventoryRevealViewDescriptions
 }
 
+// ------------------------------------------------------------------
+// FreeCam.  Wichtig: BattleCameraModel ist nur ein SPIEGEL -- der
+// BattleCameraModelUpdater liest den Unity-Transform und schreibt ins Modell,
+// nicht umgekehrt.  Hineinschreiben bewirkt darum nichts, das Spiel
+// ueberschreibt es im naechsten Frame.  Gefahren wird die Kamera von
+// Cinemachine, also liegt der Hebel dort.
+//
+// Weg: BattleEntitiesUpdater +0x100 -> MixingCameraBlendUpdater
+//      MixingCameraBlendUpdater +0x30 -> Dictionary<VirtualCamera, int>
+//      CinemachineVirtualCamera +0x1F0 -> m_ComponentPipeline (Array)
+//        darin die Komponente der Klasse Cinemachine3rdPersonFollow
+namespace MixingCameraBlendUpdater {
+inline std::uintptr_t IndexesByCamera = 0x30; // Dictionary<VirtualCamera, int>
+}
+
+namespace CinemachineVirtualCamera {
+inline std::uintptr_t Follow            = 0xB0;  // Transform
+inline std::uintptr_t ComponentPipeline = 0x1F0; // CinemachineComponentBase[]
+}
+
+// Diese vier Felder wendet Cinemachine selbst jeden Frame an -- deshalb ist
+// das der zuverlaessige Hebel und kein Wettrennen gegen das Spiel.
+namespace Cinemachine3rdPersonFollow {
+inline std::uintptr_t ShoulderOffset   = 0x34; // Vector3
+inline std::uintptr_t VerticalArmLength = 0x40;
+inline std::uintptr_t CameraDistance   = 0x48;
+inline std::uintptr_t CollisionFilter  = 0x4C; // LayerMask, 0 = keine Kollision
+inline std::uintptr_t CameraRadius     = 0x58;
+}
+
 // Updater list chain:
 //   list  = Q(game + 0x20)
 //   array = Q(list + 0x10); count = I32(list + 0x18)

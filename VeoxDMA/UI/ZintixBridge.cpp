@@ -157,6 +157,15 @@ void PushToVeox(const crown::EspSettings& s) {
     p.StatusRing = s.statusRing;
     p.HeadCircle = s.headCircle;
     p.LowSpec = s.lowSpec;
+
+    // FreeCam.  Eigener Config-Abschnitt, siehe Config/CameraConfig.h.
+    auto& fc = ConfigInstance.Camera;
+    fc.FreeCam = s.freeCam;
+    fc.NoCollision = s.freeCamNoCollision;
+    fc.OffsetSide = s.freeCamSide;
+    fc.OffsetUp = s.freeCamUp;
+    fc.OffsetForward = s.freeCamForward;
+    fc.Distance = s.freeCamDistance;
     p.ExpMoneyHud = false;
     p.LookingAtYou = false;
     p.LookingAlert = false;
