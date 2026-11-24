@@ -644,52 +644,112 @@ static std::uintptr_t FindUpdaterInScreenTree(std::uintptr_t game, const char* n
     const std::uintptr_t current = RobRunMemory::ReadPtr(sm + 0x50); // _currentUpdater
     if (current <= 0x10000) return 0;
 
+    // Breitensuche ueber den Updater-Baum, ebenenweise als Scatter.
+    //
+    // Die Vorgaengerfassung ging nur zwei Ebenen tief und las dabei jeden
+    // Kindzeiger einzeln.  Der Inventar-Screen haengt aber womoeglich tiefer
+    // (Screen -> Panel -> Inventar -> Reveal), und sequentiell waere jede
+    // weitere Ebene unbezahlbar gewesen.  Mit Scatter kostet eine Ebene nur
+    // wenige Rundreisen, unabhaengig davon, wie viele Knoten sie hat.
+    //
+    // Zwei Bauweisen kommen vor und werden beide probiert: eine List<IUpdater>
+    // auf 0x20 (so halten es die UpdaterPoolItem-Komposite, darunter
+    // InventoryCellsRevealUpdater selbst) und ein direktes Array auf 0x18 (so
+    // haengt _currentUpdater seine Kinder).
+    constexpr int kMaxDepth = 4;
+    constexpr std::size_t kMaxNodes = 256;
+    constexpr std::int32_t kMaxChildren = 64;
+
     static bool dumped = false;
     const bool wantDump = !dumped;
 
-    // Ebene 1: das Kind-Array hinter _currentUpdater.
-    const std::uintptr_t arr = RobRunMemory::ReadPtr(current + 0x18);
-    if (arr <= 0x10000) return 0;
-    const std::int32_t n = RobRunMemory::ReadInt32(arr + 0x18);
-    if (n <= 0 || n > 64) {
-        if (wantDump) {
-            dumped = true;
-            DLOG("Reveal-Suche: _currentUpdater=%s, Kind-Array unplausibel (n=%d)",
-                 Il2Cpp::ClassNameOf(current).c_str(), (int)n);
-        }
-        return 0;
-    }
-    if (wantDump)
-        DLOG("Reveal-Suche: _currentUpdater=%s mit %d Kindern",
-             Il2Cpp::ClassNameOf(current).c_str(), (int)n);
-
+    std::vector<std::uintptr_t> level{ current };
+    std::vector<std::uintptr_t> seen{ current };
     std::uintptr_t hit = 0;
-    for (std::int32_t i = 0; i < n; ++i) {
-        const std::uintptr_t child = RobRunMemory::ReadPtr(
-            arr + 0x20 + static_cast<std::uintptr_t>(i) * 8);
-        if (child <= 0x10000) continue;
-        const std::string cn = Il2Cpp::ClassNameOf(child);
-        if (wantDump) DLOG("  Kind[%d] = %s", (int)i, cn.c_str());
-        if (!hit && cn == name) hit = child;
 
-        // Ebene 2: UpdaterPoolItem-Komposite halten ihre Kinder in einer
-        // List<IUpdater> auf 0x20 -- so auch InventoryCellsRevealUpdater.
-        const std::uintptr_t sub = RobRunMemory::ReadPtr(child + 0x20);
-        if (sub <= 0x10000) continue;
-        const std::uintptr_t subArr = RobRunMemory::ReadPtr(sub + rr::List::items);
-        const std::int32_t sn = RobRunMemory::ReadInt32(sub + rr::List::count);
-        if (subArr <= 0x10000 || sn <= 0 || sn > 64) continue;
-        for (std::int32_t k = 0; k < sn; ++k) {
-            const std::uintptr_t g = RobRunMemory::ReadPtr(
-                subArr + rr::Array::vector + static_cast<std::uintptr_t>(k) * rr::Array::stride);
-            if (g <= 0x10000) continue;
-            const std::string gn = Il2Cpp::ClassNameOf(g);
-            if (wantDump && gn.find("Reveal") != std::string::npos)
-                DLOG("    Enkel[%d/%d] = %s", (int)i, (int)k, gn.c_str());
-            if (!hit && gn == name) hit = g;
+    for (int depth = 0; depth < kMaxDepth && !level.empty(); ++depth) {
+        const std::size_t n = level.size();
+
+        // Beide Kandidaten-Zeiger je Knoten in einem Durchgang.
+        std::vector<std::uintptr_t> listPtr(n, 0), arrPtr(n, 0);
+        {
+            Memory::ScopedScatter sc(TargetProcess);
+            if (!sc.handle) break;
+            for (std::size_t i = 0; i < n; ++i) {
+                TargetProcess.AddScatterReadRequest(sc, level[i] + 0x20, &listPtr[i], sizeof(std::uintptr_t));
+                TargetProcess.AddScatterReadRequest(sc, level[i] + 0x18, &arrPtr[i], sizeof(std::uintptr_t));
+            }
+            TargetProcess.ExecuteReadScatter(sc);
         }
+
+        // Fuer die List-Variante noch items und count.
+        std::vector<std::uintptr_t> listItems(n, 0);
+        std::vector<std::int32_t> listCount(n, 0), arrCount(n, 0);
+        {
+            Memory::ScopedScatter sc(TargetProcess);
+            if (!sc.handle) break;
+            for (std::size_t i = 0; i < n; ++i) {
+                if (listPtr[i] > 0x10000) {
+                    TargetProcess.AddScatterReadRequest(sc, listPtr[i] + rr::List::items,
+                        &listItems[i], sizeof(std::uintptr_t));
+                    TargetProcess.AddScatterReadRequest(sc, listPtr[i] + rr::List::count,
+                        &listCount[i], sizeof(std::int32_t));
+                }
+                if (arrPtr[i] > 0x10000)
+                    TargetProcess.AddScatterReadRequest(sc, arrPtr[i] + 0x18,
+                        &arrCount[i], sizeof(std::int32_t));
+            }
+            TargetProcess.ExecuteReadScatter(sc);
+        }
+
+        // Alle Kindzeiger beider Bauweisen in einem Durchgang.
+        struct Slot { std::size_t parent; std::uintptr_t addr; };
+        std::vector<Slot> slots;
+        for (std::size_t i = 0; i < n; ++i) {
+            if (listItems[i] > 0x10000 && listCount[i] > 0 && listCount[i] <= kMaxChildren)
+                for (std::int32_t k = 0; k < listCount[i]; ++k)
+                    slots.push_back({ i, listItems[i] + rr::Array::vector +
+                        static_cast<std::uintptr_t>(k) * rr::Array::stride });
+            if (arrPtr[i] > 0x10000 && arrCount[i] > 0 && arrCount[i] <= kMaxChildren)
+                for (std::int32_t k = 0; k < arrCount[i]; ++k)
+                    slots.push_back({ i, arrPtr[i] + 0x20 +
+                        static_cast<std::uintptr_t>(k) * 8 });
+            if (slots.size() > kMaxNodes * 2) break;
+        }
+        if (slots.empty()) break;
+
+        std::vector<std::uintptr_t> kids(slots.size(), 0);
+        {
+            Memory::ScopedScatter sc(TargetProcess);
+            if (!sc.handle) break;
+            for (std::size_t i = 0; i < slots.size(); ++i)
+                TargetProcess.AddScatterReadRequest(sc, slots[i].addr, &kids[i], sizeof(std::uintptr_t));
+            TargetProcess.ExecuteReadScatter(sc);
+        }
+
+        std::vector<std::uintptr_t> nextLevel;
+        for (std::size_t i = 0; i < kids.size(); ++i) {
+            const std::uintptr_t k = kids[i];
+            if (k <= 0x10000) continue;
+            if (std::find(seen.begin(), seen.end(), k) != seen.end()) continue;
+            seen.push_back(k);
+            const std::string cn = Il2Cpp::ClassNameOf(k);
+            if (wantDump && !cn.empty())
+                DLOG("Reveal-Baum[%d] %s", depth, cn.c_str());
+            if (!hit && cn == name) hit = k;
+            if (nextLevel.size() < kMaxNodes) nextLevel.push_back(k);
+            if (seen.size() > kMaxNodes * 2) break;
+        }
+        if (hit) break;
+        level.swap(nextLevel);
     }
-    if (wantDump) dumped = true;
+
+    if (wantDump) {
+        dumped = true;
+        DLOG("Reveal-Suche: Start=%s, %zu Knoten besucht, %s",
+             Il2Cpp::ClassNameOf(current).c_str(), seen.size(),
+             hit ? "gefunden" : "NICHT gefunden");
+    }
     return hit;
 }
 
