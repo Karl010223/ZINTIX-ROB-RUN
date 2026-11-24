@@ -837,6 +837,9 @@ static void TickInstantLoot()
             // also rund eine Sekunde DMA-Zeit im Aim-Worker -- genau das war
             // das neue Ruckeln.  Der Reveal-Updater existiert ohnehin nur,
             // WAEHREND ein Container offen ist, und das weiss der Reader schon.
+            // Eigener Zeitstempel: das "now" des Reveal-Blocks wird erst
+            // weiter unten deklariert, hinter dieser Suche.
+            const std::uint64_t searchNow = GetTickCount64();
             static std::uintptr_t cachedRevealUpdater = 0;
             static std::uint64_t searchStamp = 0;
             static int searchTries = 0;
@@ -850,8 +853,8 @@ static void TickInstantLoot()
             }
 
             if (containerOpen && cachedRevealUpdater <= 0x10000 &&
-                searchTries < 6 && now - searchStamp > 3000) {
-                searchStamp = now;
+                searchTries < 6 && searchNow - searchStamp > 3000) {
+                searchStamp = searchNow;
                 ++searchTries;
                 // Der Abzug hat bewiesen, dass in den 40 Top-Level-Updatern
                 // nur Infrastruktur steht -- der Vorab-Scan dort kostete nur
