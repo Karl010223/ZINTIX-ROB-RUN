@@ -913,7 +913,7 @@ namespace zx {
             if (b_silent) {
                 Check(T("Backtrack", "Backtrack"), &b_silent_bt);
                 if (b_silent_bt) {
-                    Slider<int>(T("Backtrack", "Backtrack"), &i_silent_bt, 0, 400, "%d ms");
+                    Slider<int>(T("Backtrack-Zeit", "Backtrack time"), &i_silent_bt, 0, 400, "%d ms");
                     // Geschrieben wird nur innerhalb des Bereichs, den das
                     // Spiel selbst benutzt; der steht erst nach ein paar
                     // eigenen Schuessen fest.
@@ -1135,7 +1135,6 @@ namespace zx {
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c3_1_0", T("Sprache & Theme", "Language & theme"));
             Combo(T("Sprache", "Language"), &i_lang, i_lang_items, IM_ARRAYSIZE(i_lang_items));
-            Color(T("Akzentfarbe", "Accent color"), col_accent);
             EndCard();
             ImGui::EndTable();
         }
@@ -1171,7 +1170,7 @@ namespace zx {
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c4_1_0", T("Aim-Device", "Aim device"));
             { const char* tx[] = { T("Nicht gefunden", "Not found"), T("Verbindet…", "Connecting…"), T("Verbunden", "Connected") }; Status("Device Status", i_aimdev_state, tx[i_aimdev_state < 0 ? 0 : (i_aimdev_state > 2 ? 2 : i_aimdev_state)]); }
-            { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", "Arduino (Serial)", T("Keins", "None") }; Combo("Aim Device", &i_aimdev, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", T("Keins", "None") }; Combo("Aim Device", &i_aimdev, it, IM_ARRAYSIZE(it)); }
             Input(T("COM-Port / IP", "COM port / IP"), s_aimdev_port, sizeof(s_aimdev_port));
             Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
             if (Button(T("Device verbinden", "Connect device"))) { settings.mouseReconnect = true; }

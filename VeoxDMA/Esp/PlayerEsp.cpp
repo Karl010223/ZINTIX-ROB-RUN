@@ -813,10 +813,8 @@ void DrawPlayers()
 		bool boxValid = false;
 		float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
 
-		// Jenseits der Detail-Entfernung bleibt nur die Beschriftung stehen.
-		// Box und Skelett sind dort ohnehin ein Pixelknaeuel, und ihr Weglassen
-		// ist der Unterschied zwischen aufgeraeumt und zugemuellt -- siehe die
-		// Vorlage, in der auf 192 m und 233 m nur noch Namen stehen.
+		// Jenseits der Detail-Entfernung faellt nur die Box weg.  Das Skelett
+		// (und der Kopfkreis) bleibt in jeder Entfernung sichtbar.
 		const bool farAway = haveLocalPosition &&
 			pcfg.DetailDistance > 0 && distF > (float)pcfg.DetailDistance;
 
@@ -824,7 +822,7 @@ void DrawPlayers()
 		// vollen Rigs.  Das Rig zeichnet jeden Wirbel und jeden Finger mit und
 		// wirkt unruhig; hier sind es 13 klare Linien, und die Box wird aus
 		// denselben Punkten gebildet, damit sie eng anliegt.
-		if (!farAway && pcfg.SkeletonStyle == 1 && pcfg.Skeleton)
+		if (pcfg.SkeletonStyle == 1 && pcfg.Skeleton)
 		{
 			const auto& bp = ent.bonePoints;
 			ImU32 segCol = pcfg.SkeletonUseColour
@@ -866,10 +864,10 @@ void DrawPlayers()
 
 		for (const auto& seg : ent.bones)
 		{
-			// Volles Rig nur im Stil 0, und nie jenseits der Detail-Entfernung.
+			// Volles Rig nur im Stil 0; das Skelett gilt in jeder Entfernung.
 			// Die Schleife laeuft trotzdem weiter, wenn die Box noch Grenzen
 			// braucht -- sonst stuende die Beschriftung im Nichts.
-			const bool drawFullRig = !farAway && pcfg.SkeletonStyle == 0 && pcfg.Skeleton;
+			const bool drawFullRig = pcfg.SkeletonStyle == 0 && pcfg.Skeleton;
 			if (!drawFullRig && boxValid) break;
 
 			if (!IsValidBoneSegment(seg.a, seg.b, entPos))
@@ -900,7 +898,7 @@ void DrawPlayers()
 			boxValid = true;
 		}
 
-		if (!farAway && pcfg.HeadCircle && pcfg.Skeleton &&
+		if (pcfg.HeadCircle && pcfg.Skeleton &&
 			ent.bonePoints.hasHead && ent.bonePoints.hasNeck &&
 			IsValidBone(ent.bonePoints.head, entPos) &&
 			IsValidBone(ent.bonePoints.neck, entPos))
