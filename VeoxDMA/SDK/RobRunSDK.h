@@ -921,6 +921,37 @@ inline constexpr std::uintptr_t Slot           = 0x18;
 inline constexpr std::uintptr_t RevealingCount = 0x1C;
 }
 
+// Game.Battle.Inventory.Reveal -- der echte Aufdeck-Mechanismus.
+// InventoryCellsRevealUpdater haelt die Slot-Updater und das
+// ScriptableObject mit der Zellen-Verzoegerung.  Das ScriptableObject ist
+// ueber Il2Cpp-Statics NICHT erreichbar (ein Unity-Asset hat keine statische
+// Singleton-Instanz), wohl aber ueber dieses Feld -- deshalb scheiterte die
+// bisherige Auflsoung immer.
+namespace InventoryCellsRevealUpdater {
+inline constexpr std::uintptr_t Updaters        = 0x20; // List<IUpdater>
+inline constexpr std::uintptr_t RevealModel     = 0x28; // IRevealContainerModel
+inline constexpr std::uintptr_t ViewDescriptions = 0x30; // InventoryRevealViewDescriptions
+}
+
+// Zustandsmaschine pro Slot: Close(0) -> Scan(1) -> Preview(2) -> Open(3).
+// OnUpdate vergleicht die Endzeiten mit der Spielzeit und schaltet weiter.
+// Dauern UND Endzeiten auf 0 lassen jede Phase im naechsten Update fertig
+// werden, ohne einen Uebergang zu ueberspringen.  Shine und IconReveal sind
+// Nullable<float>, also Wert dann hasValue -- geschrieben wird nur der Wert.
+namespace InventoryCellsRevealSlotUpdater {
+inline constexpr std::uintptr_t State              = 0x80;
+inline constexpr std::uintptr_t ScanDuration       = 0x84;
+inline constexpr std::uintptr_t ShineDuration      = 0x88; // Nullable<float>.value
+inline constexpr std::uintptr_t IconRevealDuration = 0x90; // Nullable<float>.value
+inline constexpr std::uintptr_t ScanEndTime        = 0x98;
+inline constexpr std::uintptr_t ShineEndTime       = 0x9C;
+inline constexpr std::uintptr_t IconRevealEndTime  = 0xA0;
+}
+
+namespace InventoryRevealViewDescriptions_ {
+inline constexpr std::uintptr_t TimeToOneCellBorder = 0x58;
+}
+
 namespace LootObjectItemDescriptionModel {
 inline constexpr std::uintptr_t ItemDescriptionFunc = 0x20;
 }

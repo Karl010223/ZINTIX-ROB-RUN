@@ -573,6 +573,111 @@ DebugInfo GetDebug()
     return g_debug;
 }
 
+// Dieselbe Dreierkette, die der Reader benutzt; dessen Funktion ist static
+// und von hier nicht sichtbar.
+static std::uintptr_t FindActiveUpdaterByNameLocal(std::uintptr_t game, const char* name)
+{
+    if (game <= 0x10000 || !name || !*name) return 0;
+    const std::uintptr_t list = RobRunMemory::ReadPtr(game + rr::Game::ActiveUpdaters);
+    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
+    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
+    if (array <= 0x10000 || count <= 0 || count > 512) return 0;
+    for (std::int32_t i = 0; i < count; ++i) {
+        const std::uintptr_t a = RobRunMemory::ReadPtr(
+            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
+        // Erst das Listenelement selbst pruefen, dann die Kette.  Der Reader
+        // schaut nur ans Kettenende; der Reveal-Updater koennte direkt liegen.
+        if (a > 0x10000 && Il2Cpp::IsClass(a, name)) return a;
+        const std::uintptr_t b = RobRunMemory::ReadPtr(a + rr::UpdaterChain::a_step);
+        const std::uintptr_t c = RobRunMemory::ReadPtr(b + rr::UpdaterChain::b_step);
+        const std::uintptr_t u = RobRunMemory::ReadPtr(c + rr::UpdaterChain::c_step);
+        if (u > 0x10000 && Il2Cpp::IsClass(u, name)) return u;
+    }
+    return 0;
+}
+
+// Fast Reveal, echter Weg.  Die bisherige Auflsoung ueber Il2Cpp-Statics
+// konnte nie funktionieren: InventoryRevealViewDescriptions ist ein
+// ScriptableObject, also ein Unity-Asset ohne statische Singleton-Instanz.
+// Erreichbar ist es nur ueber InventoryCellsRevealUpdater._viewDescriptions.
+// Und der eigentliche Hebel sind die Slot-Updater: ihre Zustandsmaschine
+// (Close -> Scan -> Preview -> Open) wartet auf _scanEndTime, _shineEndTime
+// und _iconRevealEndTime.  Dauern und Endzeiten auf 0 lassen jede Phase im
+// naechsten Update fertig werden -- im echten Spiel-UI, nicht im Overlay.
+static bool PatchRevealUpdater(std::uintptr_t updater)
+{
+    namespace cu = rr::InventoryCellsRevealUpdater;
+    namespace su = rr::InventoryCellsRevealSlotUpdater;
+    const float zeroF = 0.0f;
+    bool touched = false;
+
+    // Zellen-Verzoegerung auf dem ScriptableObject.  Offset 0x58 ist aus dem
+    // Dump bestaetigt; falsch war nur, woher die Instanz kam.
+    const std::uintptr_t descs = RobRunMemory::ReadPtr(updater + cu::ViewDescriptions);
+    if (descs > 0x10000) {
+        TargetProcess.Write(
+            descs + rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder, zeroF);
+        touched = true;
+    }
+
+    const std::uintptr_t list = RobRunMemory::ReadPtr(updater + cu::Updaters);
+    if (list <= 0x10000) return touched;
+    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
+    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
+    if (array <= 0x10000 || count <= 0 || count > 256) return touched;
+
+    int patched = 0;
+    for (std::int32_t i = 0; i < count; ++i) {
+        const std::uintptr_t slot = RobRunMemory::ReadPtr(
+            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
+        if (slot <= 0x10000) continue;
+        if (!Il2Cpp::IsClass(slot, "InventoryCellsRevealSlotUpdater")) continue;
+        TargetProcess.Write(slot + su::ScanDuration, zeroF);
+        TargetProcess.Write(slot + su::ShineDuration, zeroF);
+        TargetProcess.Write(slot + su::IconRevealDuration, zeroF);
+        TargetProcess.Write(slot + su::ScanEndTime, zeroF);
+        TargetProcess.Write(slot + su::ShineEndTime, zeroF);
+        TargetProcess.Write(slot + su::IconRevealEndTime, zeroF);
+        ++patched;
+    }
+    static int s_logged = 0;
+    if (patched && s_logged < 5) {
+        ++s_logged;
+        DLOG("Fast Reveal: %d Slot-Updater auf 0 gesetzt (descs=0x%llx)",
+             patched, (unsigned long long)descs);
+    }
+    return touched || patched > 0;
+}
+
+// Einmaliger Abzug der Top-Level-Updater.  FindActiveUpdaterByName laeuft nur
+// eine feste Dreierkette ab; findet es den Reveal-Updater nicht, zeigt diese
+// Liste, was ueberhaupt erreichbar ist, statt dass ich den Pfad rate.
+static void DumpActiveUpdatersOnce(std::uintptr_t game)
+{
+    static bool done = false;
+    if (done || game <= 0x10000) return;
+    done = true;
+    const std::uintptr_t list = RobRunMemory::ReadPtr(game + rr::Game::ActiveUpdaters);
+    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
+    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
+    if (array <= 0x10000 || count <= 0 || count > 512) {
+        DLOG("ActiveUpdaters: nicht lesbar (list=0x%llx array=0x%llx count=%d)",
+             (unsigned long long)list, (unsigned long long)array, (int)count);
+        return;
+    }
+    DLOG("ActiveUpdaters: %d Eintraege", (int)count);
+    for (std::int32_t i = 0; i < count && i < 64; ++i) {
+        const std::uintptr_t a = RobRunMemory::ReadPtr(
+            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
+        const std::uintptr_t b = RobRunMemory::ReadPtr(a + rr::UpdaterChain::a_step);
+        const std::uintptr_t c = RobRunMemory::ReadPtr(b + rr::UpdaterChain::b_step);
+        const std::uintptr_t u = RobRunMemory::ReadPtr(c + rr::UpdaterChain::c_step);
+        DLOG("  [%d] a=%s  kette=%s", (int)i,
+             Il2Cpp::ClassNameOf(a).c_str(),
+             u > 0x10000 ? Il2Cpp::ClassNameOf(u).c_str() : "-");
+    }
+}
+
 static void TickInstantLoot()
 {
     // Zwei getrennte Funktionen, zwei getrennte Schalter.  Bis hierher hing der
@@ -626,6 +731,19 @@ static void TickInstantLoot()
     // Patch InventoryRevealViewDescriptions so loot slots appear instantly
     // after a container is opened (skip scan/shine/icon animation phases).
     if (wantReveal) {
+        DumpActiveUpdatersOnce(snap->game);
+        {
+            const std::uintptr_t ru = FindActiveUpdaterByNameLocal(
+                snap->game, "InventoryCellsRevealUpdater");
+            static int s_rep = 0;
+            if (ru > 0x10000) {
+                PatchRevealUpdater(ru);
+            } else if (s_rep < 3) {
+                ++s_rep;
+                DLOG("Fast Reveal: InventoryCellsRevealUpdater nicht in der "
+                     "Updater-Kette gefunden -- siehe ActiveUpdaters-Abzug");
+            }
+        }
         static std::uintptr_t cachedRevealDescs = 0;
         static std::uint64_t revealStamp = 0;
         const std::uint64_t now = GetTickCount64();
