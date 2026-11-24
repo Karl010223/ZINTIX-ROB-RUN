@@ -111,6 +111,8 @@ struct EspSettings {
     // Players
     bool boxes = true;
     int boxStyle = 0;  // 0 = 2D, 1 = corner, 2 = 3D
+    int skelStyle = 1;
+    int detailDist = 120;
     bool names = true;
     bool distance = true;
     bool health = true;

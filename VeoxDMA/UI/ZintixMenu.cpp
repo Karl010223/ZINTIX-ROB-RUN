@@ -85,6 +85,11 @@ namespace zx {
     inline float b_esp_role_col[4] = { 0.918f, 0.953f, 1.0f, 1.0f };
     inline int   i_role_font = 15;
     inline int   i_box_style = 1;
+    // 0 = volles Rig, 1 = vereinfachtes Strichmaennchen aus den Gelenken.
+    inline int   i_skel_style = 1;
+    inline const char* const i_skel_style_items[] = { "Voll", "Einfach" };
+    // Ab hier nur noch Beschriftung, ohne Box und Skelett.
+    inline int   i_detail_dist = 120;
     // "3D" entfernt: das Backend zeichnet nur volle und Eck-Boxen.
     inline const char* const i_box_style_items[] = { "2D", "Corner" };
     inline float col_visible[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
@@ -534,6 +539,7 @@ namespace zx {
         f << "port " << s_aimdev_port << '\n';
         // Eigene Zeile statt Anhaengen an eine bestehende: so kann die
         // Spaltenfolge keiner anderen Zeile verrutschen.
+        f << "espstyle " << i_skel_style << ' ' << i_detail_dist << '\n';
         f << "freecam " << b_freecam << ' ' << b_freecam_nocoll << ' '
           << f_freecam_dist << ' ' << f_freecam_side << ' '
           << f_freecam_up << ' ' << f_freecam_fwd << '\n';
@@ -636,6 +642,8 @@ namespace zx {
                   >> b_overlay_streamproof >> i_game_res >> i_game_fov;
             } else if (key == "aimdev") {
                 Opt(s) >> i_aimdev >> i_aimdev_baud;
+            } else if (key == "espstyle") {
+                Opt(s) >> i_skel_style >> i_detail_dist;
             } else if (key == "freecam") {
                 Opt(s) >> b_freecam >> b_freecam_nocoll >> f_freecam_dist
                        >> f_freecam_side >> f_freecam_up >> f_freecam_fwd;
@@ -753,6 +761,8 @@ namespace zx {
         s.roleLabel = b_esp_role;
         s.roleFontSize = i_role_font;
         s.boxStyle = i_box_style;
+        s.skelStyle = i_skel_style;
+        s.detailDist = i_detail_dist;
         s.colorVisible = V4(col_visible);
         s.colorHidden = V4(col_hidden);
         s.colorTeam = V4(col_team);
@@ -977,6 +987,8 @@ namespace zx {
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c1_1_0", T("Stil", "Style"));
             Label(T("Box-Stil", "Box style")); Segment("##i_box_style", &i_box_style, i_box_style_items, IM_ARRAYSIZE(i_box_style_items));
+            Label(T("Skelett-Stil", "Skeleton style")); Segment("##i_skel_style", &i_skel_style, i_skel_style_items, IM_ARRAYSIZE(i_skel_style_items));
+            Slider<int>(T("Nur Text ab", "Text only beyond"), &i_detail_dist, 0, 400, "%d m");
             Color(T("Sichtbar", "Visible"), col_visible);
             Color(T("Nicht sichtbar", "Not visible"), col_hidden);
             Color("Team", col_team);
@@ -1176,6 +1188,8 @@ namespace zx {
         if (i_aimkey < 0 || i_aimkey >= IM_ARRAYSIZE(i_aimkey_items)) i_aimkey = 0;
         if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
         if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;
+        if (i_skel_style < 0 || i_skel_style > 1) i_skel_style = 1;
+        if (i_detail_dist < 0 || i_detail_dist > 400) i_detail_dist = 120;
         if (i_aim_fov < 5) i_aim_fov = 5;
         ApplyTo(settings, crown::Snapshot{}, false);
         settings.mouseReconnect = true;

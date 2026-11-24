@@ -139,6 +139,8 @@ void PushToVeox(const crown::EspSettings& s) {
     // The menu offers 2D / corner / 3D; Veox draws no 3D box, so that choice
     // falls back to corner brackets rather than drawing nothing.
     p.BoxStyle = (s.boxStyle == 0) ? 0 : 1;   // Menue bietet nur noch diese beiden
+    p.SkeletonStyle = (s.skelStyle == 0) ? 0 : 1;
+    p.DetailDistance = s.detailDist;
     p.SkeletonUseColour = true;
     p.SkeletonColour = ToD2D(s.skeletonColor);
     // Hing bisher am JSON-Wert fest, weil das Menue es nicht gesetzt hat.  Der

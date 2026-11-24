@@ -118,6 +118,18 @@ public:
 	// Sparmodus senkt beides, ohne eine Funktion abzuschalten.
 	bool LowSpec = false;
 
+	// 0 = volles Rig (alle rund 50 Segmente), 1 = vereinfachtes Strichmaennchen
+	// aus den benannten Gelenken.  Das volle Rig zeichnet jeden Wirbel und
+	// jeden Finger mit und wirkt dadurch unruhig; die Vorlage zeigt 13 klare
+	// Linien.  Nebeneffekt: ein Viertel der Zeichenlast.
+	int SkeletonStyle = 1;
+
+	// Ab dieser Entfernung nur noch die Beschriftung, ohne Box und Skelett.
+	// Auf Distanz sind beide ohnehin nur noch ein Pixelknaeuel; das Weglassen
+	// ist der Unterschied zwischen "aufgeraeumt" und "zugemuellt" -- und spart
+	// genau dort Leistung, wo die meisten Gegner stehen.
+	int DetailDistance = 120;
+
 	bool Skeleton = true;
 	float SkeletonThickness = 2.0f;
 	bool HeadCircle = true;
@@ -215,7 +227,9 @@ public:
         j[ConfigName][LIT("ChamsOutline")] = ChamsOutline;
         ToJsonColour(&j, LIT("ChamsOutlineColour"), &ChamsOutlineColour);
         j[ConfigName][LIT("ChamsScale")] = ChamsScale;
-        j[ConfigName][LIT("LowSpec")] = LowSpec;
+        j[ConfigName][LIT("SkeletonStyle")] = SkeletonStyle;
+		j[ConfigName][LIT("DetailDistance")] = DetailDistance;
+		j[ConfigName][LIT("LowSpec")] = LowSpec;
 		j[ConfigName][LIT("Skeleton")] = Skeleton;
         j[ConfigName][LIT("SkeletonThickness")] = SkeletonThickness;
         j[ConfigName][LIT("HeadCircle")] = HeadCircle;
@@ -302,7 +316,9 @@ public:
         ChamsOutline = j[ConfigName].value(LIT("ChamsOutline"), ChamsOutline);
         FromJsonColour(j, LIT("ChamsOutlineColour"), &ChamsOutlineColour);
         ChamsScale = j[ConfigName].value(LIT("ChamsScale"), ChamsScale);
-        LowSpec = j[ConfigName].value(LIT("LowSpec"), LowSpec);
+        SkeletonStyle = j[ConfigName].value(LIT("SkeletonStyle"), SkeletonStyle);
+		DetailDistance = j[ConfigName].value(LIT("DetailDistance"), DetailDistance);
+		LowSpec = j[ConfigName].value(LIT("LowSpec"), LowSpec);
 		Skeleton = j[ConfigName].value(LIT("Skeleton"), Skeleton);
         SkeletonThickness = j[ConfigName].value(LIT("SkeletonThickness"), SkeletonThickness);
         HeadCircle = j[ConfigName].value(LIT("HeadCircle"), HeadCircle);

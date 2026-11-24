@@ -800,15 +800,78 @@ void DrawPlayers()
 		// --- chams ---
 		if (pcfg.Chams)
 		{
-			DrawPlayerChams(dl, ent, viewProjection, screenW, screenH, pcfg);
+			// Chams auf Distanz sind ein Farbfleck; dort reicht die
+			// Beschriftung.  farAway ist weiter unten definiert, darum hier
+			// dieselbe Bedingung direkt.
+			const bool chamsFar = haveLocalPosition &&
+				pcfg.DetailDistance > 0 && distF > (float)pcfg.DetailDistance;
+			if (!chamsFar)
+				DrawPlayerChams(dl, ent, viewProjection, screenW, screenH, pcfg);
 		}
 
 		// --- skeleton bones + box ---
 		bool boxValid = false;
 		float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
 
+		// Jenseits der Detail-Entfernung bleibt nur die Beschriftung stehen.
+		// Box und Skelett sind dort ohnehin ein Pixelknaeuel, und ihr Weglassen
+		// ist der Unterschied zwischen aufgeraeumt und zugemuellt -- siehe die
+		// Vorlage, in der auf 192 m und 233 m nur noch Namen stehen.
+		const bool farAway = haveLocalPosition &&
+			pcfg.DetailDistance > 0 && distF > (float)pcfg.DetailDistance;
+
+		// Vereinfachtes Strichmaennchen aus den benannten Gelenken statt des
+		// vollen Rigs.  Das Rig zeichnet jeden Wirbel und jeden Finger mit und
+		// wirkt unruhig; hier sind es 13 klare Linien, und die Box wird aus
+		// denselben Punkten gebildet, damit sie eng anliegt.
+		if (!farAway && pcfg.SkeletonStyle == 1 && pcfg.Skeleton)
+		{
+			const auto& bp = ent.bonePoints;
+			ImU32 segCol = pcfg.SkeletonUseColour
+				? Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.SkeletonColour), alphaMult)
+				: espCol;
+			if (pcfg.VisCheck || pcfg.WallCheck) {
+				segCol = ent.visible
+					? Esp::D2DColorToImU32(pcfg.VisibleColour)
+					: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
+			}
+			auto bone = [&](const Vector3& A, const Vector3& B) {
+				if (!IsValidBone(A, entPos) || !IsValidBone(B, entPos)) return;
+				ImVec2 a{}, b{};
+				if (!Project(viewProjection, A, screenW, screenH, a)) return;
+				if (!Project(viewProjection, B, screenW, screenH, b)) return;
+				dl->AddLine(a, b, segCol, pcfg.SkeletonThickness);
+				minX = std::min(minX, std::min(a.x, b.x));
+				maxX = std::max(maxX, std::max(a.x, b.x));
+				minY = std::min(minY, std::min(a.y, b.y));
+				maxY = std::max(maxY, std::max(a.y, b.y));
+				boxValid = true;
+			};
+			bone(bp.head, bp.neck);
+			bone(bp.neck, bp.chest);
+			bone(bp.chest, bp.pelvis);
+			bone(bp.neck, bp.leftShoulder);
+			bone(bp.leftShoulder, bp.leftElbow);
+			bone(bp.leftElbow, bp.leftHand);
+			bone(bp.neck, bp.rightShoulder);
+			bone(bp.rightShoulder, bp.rightElbow);
+			bone(bp.rightElbow, bp.rightHand);
+			bone(bp.pelvis, bp.leftHip);
+			bone(bp.leftHip, bp.leftKnee);
+			bone(bp.leftKnee, bp.leftFoot);
+			bone(bp.pelvis, bp.rightHip);
+			bone(bp.rightHip, bp.rightKnee);
+			bone(bp.rightKnee, bp.rightFoot);
+		}
+
 		for (const auto& seg : ent.bones)
 		{
+			// Volles Rig nur im Stil 0, und nie jenseits der Detail-Entfernung.
+			// Die Schleife laeuft trotzdem weiter, wenn die Box noch Grenzen
+			// braucht -- sonst stuende die Beschriftung im Nichts.
+			const bool drawFullRig = !farAway && pcfg.SkeletonStyle == 0 && pcfg.Skeleton;
+			if (!drawFullRig && boxValid) break;
+
 			if (!IsValidBoneSegment(seg.a, seg.b, entPos))
 				continue;
 
@@ -816,7 +879,7 @@ void DrawPlayers()
 			if (!Project(viewProjection, seg.a, screenW, screenH, a)) continue;
 			if (!Project(viewProjection, seg.b, screenW, screenH, b)) continue;
 
-			if (pcfg.Skeleton)
+			if (drawFullRig)
 			{
 				// Own skeleton colour first, so an active visibility check still
 				// wins and keeps the visible/hidden distinction meaningful.
@@ -837,7 +900,7 @@ void DrawPlayers()
 			boxValid = true;
 		}
 
-		if (pcfg.HeadCircle && pcfg.Skeleton &&
+		if (!farAway && pcfg.HeadCircle && pcfg.Skeleton &&
 			ent.bonePoints.hasHead && ent.bonePoints.hasNeck &&
 			IsValidBone(ent.bonePoints.head, entPos) &&
 			IsValidBone(ent.bonePoints.neck, entPos))
@@ -904,7 +967,7 @@ void DrawPlayers()
 			}
 		}
 
-		if (boxValid && pcfg.BoxEsp)
+		if (boxValid && pcfg.BoxEsp && !farAway)
 		{
 			ImU32 currentBoxCol = boxCol;
 			if (pcfg.VisCheck || pcfg.WallCheck) {
