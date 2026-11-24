@@ -3072,40 +3072,39 @@ static void UpdateInternal()
                 (viewIt != views.end()) ? viewIt->second : 0;
 
             auto& rig = rigCache[w.entityId];
-            // Zwei voellig verschiedene Faelle, die bis hier gleich behandelt
-            // wurden.  Wechselt die View auf einen anderen gueltigen Zeiger,
-            // gehoert das Rig zu einem anderen Charakter und die alten Knochen
-            // sind falsch -- alles weg.  Fehlt die View dagegen nur
-            // vorruebergehend (viewPtr == 0, weil MatchViewsToEntities die
-            // Entity in diesem Durchgang nicht zuordnen konnte und
-            // cachedViewOwner alle 400 ms komplett ersetzt wird), dann waren
-            // die alten Knochen eben noch richtig.  Sie zu loeschen laesst das
-            // Skelett wegblinken, und ein Neubau ist in diesem Zustand
-            // unmoeglich, weil er viewPtr > 0x10000 verlangt.  Also stehen
-            // lassen und auf die naechste Zuordnung warten.
+            // Gemessen: "View-Wechsel" 1 bis 17 pro 5 s, "View fehlt" 0 bis 1.
+            // Der Wechsel ist also der haeufige Fall, und bis hier hat jeder
+            // Wechsel rig.bones geleert -- das Skelett blinkt weg und kommt
+            // erst ueber den Rigshop zurueck, der nur 50 bis 54 Knochen
+            // liefert statt der 181 bis 434 des Rigs.  Das ist das Flackern
+            // und das "nur ab Oberkoerper".
+            //
+            // Darum eine einzige Regel: das LAYOUT wird bei jedem Unterschied
+            // verworfen, damit nie aus einem fremden oder veralteten
+            // Hierarchie-Zeiger gesampelt wird.  Die DARSTELLUNG bleibt
+            // stehen, denn die letzte Pose war einen Zyklus vorher noch
+            // richtig und ueberbrueckt die Luecke, bis das neue Layout da
+            // ist.  Bleibt es laenger aus, raeumt der bestehende
+            // 2500-ms-Pfad im Rigshop-Zweig die Knochen ohnehin weg.
             if (rig.view != viewPtr) {
-                const bool viewLostOnly = (viewPtr <= 0x10000);
                 rig.view = viewPtr;
-                if (!viewLostOnly) {
-                    rig.layoutValid = false;
-                    rig.layoutStamp = 0;
-                    rig.bones.clear();
-                    rig.points = Skeleton::BonePoints{};
-                    rig.prevLocalValid = false;
-                    rig.smoothedValid = false;
-                    rig.smoothedWorldMatrices.clear();
-                    rig.lastSampledPos = Vector3{};
-                    rig.lastMotionTick = 0;
-                    rig.animatorActive = true;
-                }
-                static std::uint64_t s_wipeLog = 0;
-                static int s_wipeCount = 0, s_lostCount = 0;
-                ++(viewLostOnly ? s_lostCount : s_wipeCount);
-                if (now - s_wipeLog > 5000) {
-                    s_wipeLog = now;
-                    DLOG("Rig-Reset in 5s: %d x View-Wechsel (geloescht), "
-                         "%d x View fehlt (behalten)", s_wipeCount, s_lostCount);
-                    s_wipeCount = s_lostCount = 0;
+                rig.layoutValid = false;
+                rig.layoutStamp = 0;
+                rig.prevLocalValid = false;
+                rig.lastSampledPos = Vector3{};
+                rig.lastMotionTick = 0;
+                rig.animatorActive = true;
+                if (rig.poseFailureSince == 0)
+                    rig.poseFailureSince = now;
+                static std::uint64_t s_resetLog = 0;
+                static int s_changed = 0, s_lost = 0;
+                ++(viewPtr <= 0x10000 ? s_lost : s_changed);
+                if (now - s_resetLog > 5000) {
+                    s_resetLog = now;
+                    DLOG("Rig-Reset in 5s: %d x View-Wechsel, %d x View fehlt "
+                         "(Knochen bleiben in beiden Faellen stehen)",
+                         s_changed, s_lost);
+                    s_changed = s_lost = 0;
                 }
             }
 

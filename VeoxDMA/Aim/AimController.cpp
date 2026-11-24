@@ -596,6 +596,71 @@ static std::uintptr_t FindActiveUpdaterByNameLocal(std::uintptr_t game, const ch
     return 0;
 }
 
+// Der Abzug der 40 Top-Level-Updater zeigte: dort steht nur Infrastruktur,
+// und ScreenManager ist der einzige Einstieg ins UI.  Die bestehende
+// "UpdaterChain" ist dabei kein Feldpfad, sondern ein hartverdrahteter Index:
+// ScreenManager+0x50 ist _currentUpdater (im Dump bestaetigt), dahinter liegt
+// ein Array von Kind-Updatern, und +0x90 greift dessen Element 14.  Statt
+// blind auf eine Position zu greifen, wird das Array hier nach Klassennamen
+// durchsucht -- und bei Misserfolg einmal vollstaendig protokolliert, damit
+// der Baum bekannt ist und nicht geraten werden muss.
+static std::uintptr_t FindUpdaterInScreenTree(std::uintptr_t game, const char* name)
+{
+    if (game <= 0x10000 || !name) return 0;
+    const std::uintptr_t sm = FindActiveUpdaterByNameLocal(game, "ScreenManager");
+    if (sm <= 0x10000) return 0;
+    const std::uintptr_t current = RobRunMemory::ReadPtr(sm + 0x50); // _currentUpdater
+    if (current <= 0x10000) return 0;
+
+    static bool dumped = false;
+    const bool wantDump = !dumped;
+
+    // Ebene 1: das Kind-Array hinter _currentUpdater.
+    const std::uintptr_t arr = RobRunMemory::ReadPtr(current + 0x18);
+    if (arr <= 0x10000) return 0;
+    const std::int32_t n = RobRunMemory::ReadInt32(arr + 0x18);
+    if (n <= 0 || n > 256) {
+        if (wantDump) {
+            dumped = true;
+            DLOG("Reveal-Suche: _currentUpdater=%s, Kind-Array unplausibel (n=%d)",
+                 Il2Cpp::ClassNameOf(current).c_str(), (int)n);
+        }
+        return 0;
+    }
+    if (wantDump)
+        DLOG("Reveal-Suche: _currentUpdater=%s mit %d Kindern",
+             Il2Cpp::ClassNameOf(current).c_str(), (int)n);
+
+    std::uintptr_t hit = 0;
+    for (std::int32_t i = 0; i < n; ++i) {
+        const std::uintptr_t child = RobRunMemory::ReadPtr(
+            arr + 0x20 + static_cast<std::uintptr_t>(i) * 8);
+        if (child <= 0x10000) continue;
+        const std::string cn = Il2Cpp::ClassNameOf(child);
+        if (wantDump) DLOG("  Kind[%d] = %s", (int)i, cn.c_str());
+        if (!hit && cn == name) hit = child;
+
+        // Ebene 2: UpdaterPoolItem-Komposite halten ihre Kinder in einer
+        // List<IUpdater> auf 0x20 -- so auch InventoryCellsRevealUpdater.
+        const std::uintptr_t sub = RobRunMemory::ReadPtr(child + 0x20);
+        if (sub <= 0x10000) continue;
+        const std::uintptr_t subArr = RobRunMemory::ReadPtr(sub + rr::List::items);
+        const std::int32_t sn = RobRunMemory::ReadInt32(sub + rr::List::count);
+        if (subArr <= 0x10000 || sn <= 0 || sn > 128) continue;
+        for (std::int32_t k = 0; k < sn; ++k) {
+            const std::uintptr_t g = RobRunMemory::ReadPtr(
+                subArr + rr::Array::vector + static_cast<std::uintptr_t>(k) * rr::Array::stride);
+            if (g <= 0x10000) continue;
+            const std::string gn = Il2Cpp::ClassNameOf(g);
+            if (wantDump && gn.find("Reveal") != std::string::npos)
+                DLOG("    Enkel[%d/%d] = %s", (int)i, (int)k, gn.c_str());
+            if (!hit && gn == name) hit = g;
+        }
+    }
+    if (wantDump) dumped = true;
+    return hit;
+}
+
 // Fast Reveal, echter Weg.  Die bisherige Auflsoung ueber Il2Cpp-Statics
 // konnte nie funktionieren: InventoryRevealViewDescriptions ist ein
 // ScriptableObject, also ein Unity-Asset ohne statische Singleton-Instanz.
@@ -733,15 +798,25 @@ static void TickInstantLoot()
     if (wantReveal) {
         DumpActiveUpdatersOnce(snap->game);
         {
-            const std::uintptr_t ru = FindActiveUpdaterByNameLocal(
-                snap->game, "InventoryCellsRevealUpdater");
+            static std::uintptr_t cachedRevealUpdater = 0;
+            if (cachedRevealUpdater > 0x10000 &&
+                !Il2Cpp::IsClass(cachedRevealUpdater, "InventoryCellsRevealUpdater"))
+                cachedRevealUpdater = 0;   // recycelt, neu suchen
+            if (cachedRevealUpdater <= 0x10000) {
+                cachedRevealUpdater = FindActiveUpdaterByNameLocal(
+                    snap->game, "InventoryCellsRevealUpdater");
+                if (cachedRevealUpdater <= 0x10000)
+                    cachedRevealUpdater = FindUpdaterInScreenTree(
+                        snap->game, "InventoryCellsRevealUpdater");
+            }
+            const std::uintptr_t ru = cachedRevealUpdater;
             static int s_rep = 0;
             if (ru > 0x10000) {
                 PatchRevealUpdater(ru);
             } else if (s_rep < 3) {
                 ++s_rep;
-                DLOG("Fast Reveal: InventoryCellsRevealUpdater nicht in der "
-                     "Updater-Kette gefunden -- siehe ActiveUpdaters-Abzug");
+                DLOG("Fast Reveal: InventoryCellsRevealUpdater weder in der "
+                     "Updater-Kette noch im Screen-Baum -- siehe Reveal-Suche");
             }
         }
         static std::uintptr_t cachedRevealDescs = 0;
