@@ -846,7 +846,13 @@ static void TickInstantLoot()
             const bool containerOpen = !snap->reveals.empty();
 
             if (!containerOpen) {
-                searchTries = 0;            // naechster Container darf neu suchen
+                // Beides zuruecksetzen.  Nur searchTries zu leeren und den
+                // Zeiger zu behalten hiess: PatchRevealUpdater schreibt
+                // weiter auf ein Objekt, das das Spiel beim Schliessen des
+                // Containers zerstoert und dessen Speicher es recycelt haben
+                // kann -- also Floats in ein fremdes Objekt.
+                searchTries = 0;
+                cachedRevealUpdater = 0;
             } else if (cachedRevealUpdater > 0x10000 &&
                        !Il2Cpp::IsClass(cachedRevealUpdater, "InventoryCellsRevealUpdater")) {
                 cachedRevealUpdater = 0;    // recycelt
@@ -868,7 +874,7 @@ static void TickInstantLoot()
                     DLOG("Fast Reveal: nach 6 Versuchen nicht gefunden, Suche "
                          "ruht bis zum naechsten Container");
             }
-            const std::uintptr_t ru = cachedRevealUpdater;
+            const std::uintptr_t ru = containerOpen ? cachedRevealUpdater : 0;
             static int s_rep = 0;
             if (ru > 0x10000) {
                 PatchRevealUpdater(ru);
