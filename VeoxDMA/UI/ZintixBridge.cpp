@@ -46,7 +46,7 @@ void SetMonitor(int index);
 // <Windows.h> in diese TU und bricht mit C2011 sockaddr (wie bei Backdrop.h).
 namespace Keyboard { bool IsReady(); }
 // Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
-#include "SilentAim.h"
+#include "Aim/SilentAim.h"
 namespace RobRunReader { int WriteCapableState(); }
 
 void RequestReattach();
