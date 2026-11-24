@@ -4,6 +4,8 @@
 #include <vector>
 #include "../Misc/Vector.h"
 
+#include <atomic>
+
 namespace RobRunMemory {
 
 struct DictEntry {
@@ -22,6 +24,13 @@ struct RefDictEntry {
     std::uint64_t value = 0;
 };
 static_assert(sizeof(RefDictEntry) == 0x18, "Dictionary<reference,reference> entry stride");
+
+// Zaehlt die einzelnen DMA-Rundreisen.  Der Reader ist latenzgebunden, nicht
+// bandbreitengebunden: entscheidend ist nicht, wie viele Bytes gelesen werden,
+// sondern wie oft nacheinander auf die Karte gewartet wird.  Ohne diesen
+// Zaehler laesst sich nicht sagen, ob ein Zyklus von 11 ms aus sechs oder aus
+// sechzig Rundreisen besteht -- und damit auch nicht, wo sich Optimieren lohnt.
+extern std::atomic<std::uint32_t> g_readRoundTrips;
 
 bool ReadBytes(std::uintptr_t address, void* buffer, std::size_t size);
 // Bypasses VMM's data cache. Only for small, fast-changing values such as

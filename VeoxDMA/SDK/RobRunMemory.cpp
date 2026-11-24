@@ -8,15 +8,19 @@
 
 namespace RobRunMemory {
 
+std::atomic<std::uint32_t> g_readRoundTrips{ 0 };
+
 bool ReadBytes(std::uintptr_t address, void* buffer, std::size_t size)
 {
     if (!address || !buffer || !size) return false;
+    g_readRoundTrips.fetch_add(1, std::memory_order_relaxed);
     return TargetProcess.Read(address, buffer, size);
 }
 
 bool ReadBytesFresh(std::uintptr_t address, void* buffer, std::size_t size)
 {
     if (!address || !buffer || !size) return false;
+    g_readRoundTrips.fetch_add(1, std::memory_order_relaxed);
     return TargetProcess.ReadFresh(address, buffer, size);
 }
 

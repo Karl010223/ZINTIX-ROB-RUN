@@ -2534,6 +2534,13 @@ static void UpdateInternal()
             std::chrono::steady_clock::now() - phaseClock).count();
     };
     int msRoots = 0, msEntities = 0;
+    // Rundreisen je Phase.  Der Reader wartet auf Latenz, nicht auf Bandbreite:
+    // ein Zyklus von 11 ms kann aus sechs Rundreisen bestehen (dann ist er nah
+    // am Minimum) oder aus sechzig (dann lohnt Buendeln).  Ohne diese Zahl ist
+    // jede weitere Optimierung geraten.
+    const std::uint32_t rtStart =
+        RobRunMemory::g_readRoundTrips.load(std::memory_order_relaxed);
+    std::uint32_t rtRoots = 0;
 
     if (!cachedBattleModel)
         cachedBattleModel = ResolveBattleModel(cachedGame);
@@ -2898,6 +2905,7 @@ static void UpdateInternal()
     }
 
     msRoots = sinceStart();
+    rtRoots = RobRunMemory::g_readRoundTrips.load(std::memory_order_relaxed) - rtStart;
     if (uiCount <= 3) DLOG("UpdateInternal #%d: pre-entity, battleModel=0x%llx, battleEntities=0x%llx",
         uiCount, (unsigned long long)cachedBattleModel, (unsigned long long)cachedBattleEntities);
 
@@ -2941,6 +2949,12 @@ static void UpdateInternal()
             std::uintptr_t serverModel = 0;
             std::uintptr_t simulatedModel = 0;
             std::uintptr_t slotsModel = 0;
+            // Klassenzeiger der vier Kandidaten.  Siehe Phase 1a-2 unten:
+            // IsClass() liest diesen Zeiger selbst, also eine eigene
+            // DMA-Rundreise je Aufruf -- bei bis zu fuenf Aufrufen mal 17
+            // Entities waren das ueber 80 sequentielle Rundreisen, und zwar
+            // alle zwei Sekunden beim vollen Resolve.
+            std::uintptr_t kServer = 0, kSimulated = 0, kClient = 0, kEntity = 0;
         };
         std::vector<PreResolve> pre;
         pre.reserve(entityEntries.size());
@@ -2986,21 +3000,57 @@ static void UpdateInternal()
             }
         }
 
+        // ---------------------------------------------------------------
+        // Phase 1a-2: Klassenzeiger der gerade aufgeloesten Modelle.
+        // Muss ein eigener Durchgang sein, weil die Adressen erst aus dem
+        // vorigen Scatter stammen -- aber EIN Durchgang statt der ueber 80
+        // einzelnen Rundreisen, die IsClass() in der Schleife darunter
+        // ausgeloest hat.  ClassNameOfClass ist je Klassenzeiger gecacht,
+        // die Namensvergleiche darunter kosten danach gar nichts mehr.
+        // ---------------------------------------------------------------
+        if (!needResolve.empty()) {
+            Memory::ScopedScatter sc(TargetProcess, /*cached=*/true);
+            if (sc.handle) {
+                for (auto idx : needResolve) {
+                    auto& p = pre[idx];
+                    if (p.serverModel > 0x10000)
+                        TargetProcess.AddScatterReadRequest(sc,
+                            p.serverModel + rr::Object::klass, &p.kServer, sizeof(std::uintptr_t));
+                    if (p.simulatedModel > 0x10000)
+                        TargetProcess.AddScatterReadRequest(sc,
+                            p.simulatedModel + rr::Object::klass, &p.kSimulated, sizeof(std::uintptr_t));
+                    if (p.clientModel > 0x10000)
+                        TargetProcess.AddScatterReadRequest(sc,
+                            p.clientModel + rr::Object::klass, &p.kClient, sizeof(std::uintptr_t));
+                    if (p.entityModel > 0x10000)
+                        TargetProcess.AddScatterReadRequest(sc,
+                            p.entityModel + rr::Object::klass, &p.kEntity, sizeof(std::uintptr_t));
+                }
+                TargetProcess.ExecuteScatterReadCached(sc);
+            }
+        }
+
+        // Namensvergleich ohne jede weitere Lesung.
+        auto classIs = [](std::uintptr_t klass, const char* name) {
+            return klass > 0x10000 && Il2Cpp::ClassNameOfClass(klass) == name;
+        };
+
         for (auto idx : needResolve) {
             auto& p = pre[idx];
             std::uintptr_t characterModel = 0;
 
             // Priority 1: ServerModel (+0x28) is the true BattleCharacterModel with RobberInventoryCost, PrivateModel, Data
-            if (p.serverModel > 0x10000 && IsClass(p.serverModel, "BattleCharacterModel"))
+            if (classIs(p.kServer, "BattleCharacterModel"))
                 characterModel = p.serverModel;
             // Priority 2: SimulatedModel (+0x30)
-            else if (p.simulatedModel > 0x10000 && IsClass(p.simulatedModel, "BattleCharacterModel"))
+            else if (classIs(p.kSimulated, "BattleCharacterModel"))
                 characterModel = p.simulatedModel;
             // Priority 3: ClientModel (+0x20)
-            else if (p.clientModel > 0x10000 && (IsClass(p.clientModel, "BattleCharacterModel") || IsClass(p.clientModel, "BattleCharacterClientModel")))
+            else if (classIs(p.kClient, "BattleCharacterModel") ||
+                     classIs(p.kClient, "BattleCharacterClientModel"))
                 characterModel = p.clientModel;
             // Priority 4: Direct entityModel
-            else if (p.entityModel > 0x10000 && IsClass(p.entityModel, "BattleCharacterModel"))
+            else if (classIs(p.kEntity, "BattleCharacterModel"))
                 characterModel = p.entityModel;
 
             p.clientModel = characterModel;
@@ -4207,8 +4257,12 @@ static void UpdateInternal()
             const std::uint64_t nowMs = GetTickCount64();
             if (nowMs - s_lastPhaseLog >= 1000) {
                 s_lastPhaseLog = nowMs;
-                DLOG("Zyklus: gesamt=%dms davon Wurzeln=%dms Entities=%dms (%zu Stueck)",
-                     msEntities, msRoots, msEntities - msRoots, entities.size());
+                const std::uint32_t rtTotal =
+                    RobRunMemory::g_readRoundTrips.load(std::memory_order_relaxed) - rtStart;
+                DLOG("Zyklus: gesamt=%dms davon Wurzeln=%dms Entities=%dms (%zu Stueck) "
+                     "| Einzellesungen: %u gesamt, %u in den Wurzeln",
+                     msEntities, msRoots, msEntities - msRoots, entities.size(),
+                     rtTotal, rtRoots);
             }
         }
 
