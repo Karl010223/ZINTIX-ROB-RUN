@@ -15,9 +15,32 @@ inline FILE* Open() {
     CreateDirectoryA("C:\\Zintix", nullptr);
     CreateDirectoryA("C:\\Zintix\\RobRun", nullptr);
     CreateDirectoryA("C:\\Zintix\\RobRun\\debug", nullptr);
+    // Rotation bei 2 MB.  Ohne sie waechst die Datei ueber Tage: die zuletzt
+    // geschickte hatte 19000 Zeilen aus mehreren Tagen, und eine Zeile von
+    // gestern Abend wurde fuer die aktuelle Session gehalten.  Eine Generation
+    // bleibt als debug.prev.log erhalten, damit ein Absturz samt Vorgeschichte
+    // nachvollziehbar bleibt.
+    {
+        WIN32_FILE_ATTRIBUTE_DATA fad{};
+        if (GetFileAttributesExA("C:\\Zintix\\RobRun\\debug\\debug.log",
+                                 GetFileExInfoStandard, &fad)) {
+            const unsigned long long size =
+                (static_cast<unsigned long long>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+            if (size > 2ull * 1024 * 1024) {
+                DeleteFileA("C:\\Zintix\\RobRun\\debug\\debug.prev.log");
+                MoveFileA("C:\\Zintix\\RobRun\\debug\\debug.log",
+                          "C:\\Zintix\\RobRun\\debug\\debug.prev.log");
+            }
+        }
+    }
     f = fopen("C:\\Zintix\\RobRun\\debug\\debug.log", "a");
     if (f) {
-        fprintf(f, "\n=== SESSION START (pid %lu) ===\n", GetCurrentProcessId());
+        // Build-Stempel vom Compiler.  Die Datei wird im Modus "a" geoeffnet
+        // und nie geleert, also haengen alle Sessions seit Tagen hintereinander
+        // -- ohne diese Zeile ist nicht zu erkennen, welche EXE eine Session
+        // geschrieben hat, und eine alte Zeile wird fuer eine neue gehalten.
+        fprintf(f, "\n=== SESSION START (pid %lu) === Build %s %s ===\n",
+                GetCurrentProcessId(), __DATE__, __TIME__);
         fflush(f);
     }
     return f;
