@@ -143,13 +143,13 @@ inline constexpr std::int32_t entry_allocated_min = -1;
 // Game and entity roots (live verified)
 // ------------------------------------------------------------------
 namespace Game {
-inline constexpr std::uintptr_t ActiveUpdaters = 0x20; // List<reference>
-inline constexpr std::uintptr_t GameModel      = 0xD8;
+inline std::uintptr_t ActiveUpdaters = 0x20; // List<reference>
+inline std::uintptr_t GameModel      = 0xD8;
 }
 
 namespace GameModel {
-inline constexpr std::uintptr_t BattleModel = 0x10;
-inline constexpr std::uintptr_t GlobalModel = 0x30;
+inline std::uintptr_t BattleModel = 0x10;
+inline std::uintptr_t GlobalModel = 0x30;
 }
 
 namespace BattleModel {
@@ -900,25 +900,25 @@ inline constexpr std::uintptr_t Description = 0x20; // V3 position at +0x24
 //        -> Dictionary<long, RevealContainerModel> -> _snapshot
 // ------------------------------------------------------------------
 namespace GlobalModelFields {
-inline constexpr std::uintptr_t InventoryRevealModels = 0x3D8;
+inline std::uintptr_t InventoryRevealModels = 0x3D8;
 }
 
 namespace InventoryRevealModels {
-inline constexpr std::uintptr_t Permanent = 0x10;  // InventoryRevealModel
-inline constexpr std::uintptr_t Temporary = 0x18;  // InventoryRevealModel
+inline std::uintptr_t Permanent = 0x10;  // InventoryRevealModel
+inline std::uintptr_t Temporary = 0x18;  // InventoryRevealModel
 inline constexpr std::uintptr_t IsLoaded  = 0x20;
 }
 
 namespace InventoryRevealModel {
 inline constexpr std::uintptr_t Capacity   = 0x10;
 inline constexpr std::uintptr_t Queue      = 0x18;  // Queue<long>
-inline constexpr std::uintptr_t Dictionary = 0x20;  // Dictionary<long, IRevealContainerModel>
+inline std::uintptr_t Dictionary = 0x20;  // Dictionary<long, IRevealContainerModel>
 }
 
 namespace RevealContainerModel {
-inline constexpr std::uintptr_t Snapshot       = 0x10;  // Dictionary<int, string>
-inline constexpr std::uintptr_t Slot           = 0x18;
-inline constexpr std::uintptr_t RevealingCount = 0x1C;
+inline std::uintptr_t Snapshot       = 0x10;  // Dictionary<int, string>
+inline std::uintptr_t Slot           = 0x18;
+inline std::uintptr_t RevealingCount = 0x1C;
 }
 
 // Game.Battle.Inventory.Reveal -- der echte Aufdeck-Mechanismus.
@@ -928,9 +928,9 @@ inline constexpr std::uintptr_t RevealingCount = 0x1C;
 // Singleton-Instanz), wohl aber ueber dieses Feld -- deshalb scheiterte die
 // bisherige Auflsoung immer.
 namespace InventoryCellsRevealUpdater {
-inline constexpr std::uintptr_t Updaters        = 0x20; // List<IUpdater>
-inline constexpr std::uintptr_t RevealModel     = 0x28; // IRevealContainerModel
-inline constexpr std::uintptr_t ViewDescriptions = 0x30; // InventoryRevealViewDescriptions
+inline std::uintptr_t Updaters        = 0x20; // List<IUpdater>
+inline std::uintptr_t RevealModel     = 0x28; // IRevealContainerModel
+inline std::uintptr_t ViewDescriptions = 0x30; // InventoryRevealViewDescriptions
 }
 
 // Zustandsmaschine pro Slot: Close(0) -> Scan(1) -> Preview(2) -> Open(3).
@@ -939,17 +939,17 @@ inline constexpr std::uintptr_t ViewDescriptions = 0x30; // InventoryRevealViewD
 // werden, ohne einen Uebergang zu ueberspringen.  Shine und IconReveal sind
 // Nullable<float>, also Wert dann hasValue -- geschrieben wird nur der Wert.
 namespace InventoryCellsRevealSlotUpdater {
-inline constexpr std::uintptr_t State              = 0x80;
-inline constexpr std::uintptr_t ScanDuration       = 0x84;
-inline constexpr std::uintptr_t ShineDuration      = 0x88; // Nullable<float>.value
-inline constexpr std::uintptr_t IconRevealDuration = 0x90; // Nullable<float>.value
-inline constexpr std::uintptr_t ScanEndTime        = 0x98;
-inline constexpr std::uintptr_t ShineEndTime       = 0x9C;
-inline constexpr std::uintptr_t IconRevealEndTime  = 0xA0;
+inline std::uintptr_t State              = 0x80;
+inline std::uintptr_t ScanDuration       = 0x84;
+inline std::uintptr_t ShineDuration      = 0x88; // Nullable<float>.value
+inline std::uintptr_t IconRevealDuration = 0x90; // Nullable<float>.value
+inline std::uintptr_t ScanEndTime        = 0x98;
+inline std::uintptr_t ShineEndTime       = 0x9C;
+inline std::uintptr_t IconRevealEndTime  = 0xA0;
 }
 
 namespace InventoryRevealViewDescriptions_ {
-inline constexpr std::uintptr_t TimeToOneCellBorder = 0x58;
+inline std::uintptr_t TimeToOneCellBorder = 0x58;
 }
 
 namespace LootObjectItemDescriptionModel {

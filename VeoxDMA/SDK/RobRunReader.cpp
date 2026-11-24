@@ -2,6 +2,7 @@
 #include "RobRunReader.h"
 #include "RobRunMemory.h"
 #include "Il2Cpp.h"
+#include "OffsetResolver.h"
 #include "Memory.h"
 #include "CameraFinder.h"
 #include "CollisionBVH.h"
@@ -1101,6 +1102,11 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
     RobRunCamera::Init(gameAssemblyBase);
     RobRunInventory::Init(gameAssemblyBase);
     RobRunWorld::Init(gameAssemblyBase);
+    // Nach Il2Cpp::Init und vor dem Start der Worker: die kritischen Offsets
+    // gegen die Metadaten des laufenden Spiels pruefen.  Was sich nicht
+    // aufloesen laesst, behaelt seine Konstante aus dem Dump, die Aufloesung
+    // kann also nur verbessern.  Siehe OffsetResolver.h.
+    OffsetResolver::Resolve();
     DLOG("RobRunReader::Init: sub-inits done");
     cachedGame = 0;
     cachedBattleModel = 0;

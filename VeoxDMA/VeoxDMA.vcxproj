@@ -196,6 +196,7 @@
       <ExceptionHandling>Async</ExceptionHandling>
     </ClCompile>
     <ClCompile Include="SDK\Il2Cpp.cpp" />
+    <ClCompile Include="SDK\OffsetResolver.cpp" />
     <ClCompile Include="SDK\RobRunMemory.cpp" />
     <ClCompile Include="SDK\RobRunCamera.cpp" />
     <ClCompile Include="SDK\Inventory.cpp" />
@@ -281,6 +282,7 @@
     <ClInclude Include="SDK\SkeletonExtractor.h" />
     <ClInclude Include="SDK\RobRunReader.h" />
     <ClInclude Include="SDK\Il2Cpp.h" />
+    <ClInclude Include="SDK\OffsetResolver.h" />
     <ClInclude Include="SDK\RobRunMemory.h" />
     <ClInclude Include="SDK\RobRunCamera.h" />
     <ClInclude Include="SDK\Inventory.h" />
