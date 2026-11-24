@@ -936,23 +936,57 @@ static bool BuildPoseOutput(const RigLayout& layout, std::vector<TRS>& local,
 
     std::vector<BoneSegment> result;
     result.reserve(layout.segments.size());
+    // Knochenlaengen sind unter Skelett-Animation invariant: Unity animiert
+    // lokale Rotationen, nicht Abstaende.  Die Weltlaenge eines korrekten
+    // Segments ist also immer dieselbe Bindepose-Laenge mal der Rig-Skalierung,
+    // und die Skalierung gilt einheitlich fuer das ganze Rig.  Bei einem
+    // korrekten Skelett haben darum ALLE Segmente dasselbe Verhaeltnis
+    // Weltlaenge/Bindepose-Laenge.  Ein Indexpaar, das nicht zur gelesenen Pose
+    // gehoert, faellt als Ausreisser gegen den Median auf -- und genau so
+    // entstand die Linie quer durch den Koerper, von der Hand zum Fuss.
+    // Der Median statt eines festen Faktors macht die Pruefung unabhaengig von
+    // der Modellgroesse und damit deutlich scharfer.
     const bool haveSegLen = layout.segLen.size() == layout.segments.size();
-    for (std::size_t i = 0; i < layout.segments.size(); ++i) {
-        const auto& seg = layout.segments[i];
-        if (!worldValid[seg.first] || !worldValid[seg.second]) continue;
-        if (haveSegLen) {
-            // Knochenlaengen sind unter Animation invariant.  Ist die Linie im
-            // Weltraum deutlich laenger als in der Bindepose, gehoert das
-            // Indexpaar nicht zu dieser Pose -- das ist der Strich quer durch
-            // den Koerper.  Der additive Anteil schuetzt sehr kurze Knochen
-            // (Finger) vor Leserauschen, der Faktor deckt Modellskalierung ab.
-            // Die Pruefung ist einseitig: zu kurze Linien bleiben erlaubt,
-            // damit ein klein skaliertes Modell nicht sein Skelett verliert.
+    float ratioLo = 0.0f, ratioHi = 0.0f;   // 0/0 = Pruefung aus
+    if (haveSegLen) {
+        // thread_local statt lokaler Allokation: SampleLayout laeuft im
+        // Reader- und im Rigshop-Worker, beide auf dem heissen Pfad.
+        static thread_local std::vector<float> ratios;
+        ratios.clear();
+        ratios.reserve(layout.segments.size());
+        for (std::size_t i = 0; i < layout.segments.size(); ++i) {
+            const auto& seg = layout.segments[i];
+            if (!worldValid[seg.first] || !worldValid[seg.second]) continue;
+            const float expect = layout.segLen[i];
+            if (expect < 1e-4f) continue;          // Nullknochen, kein Mass
             const float ex = world[seg.second].x - world[seg.first].x;
             const float ey = world[seg.second].y - world[seg.first].y;
             const float ez = world[seg.second].z - world[seg.first].z;
-            const float limit = layout.segLen[i] * 2.5f + 0.05f;
-            if (ex*ex + ey*ey + ez*ez > limit * limit) continue;
+            ratios.push_back(std::sqrt(ex*ex + ey*ey + ez*ez) / expect);
+        }
+        // Unter ~8 Messwerten ist der Median nicht belastbar; dann lieber
+        // ungeprueft durchlassen als ein halbes Skelett zu verwerfen.
+        if (ratios.size() >= 8) {
+            const std::size_t mid = ratios.size() / 2;
+            std::nth_element(ratios.begin(), ratios.begin() + mid, ratios.end());
+            const float median = ratios[mid];
+            if (median > 1e-4f) { ratioLo = median * 0.45f; ratioHi = median * 1.6f; }
+        }
+    }
+
+    for (std::size_t i = 0; i < layout.segments.size(); ++i) {
+        const auto& seg = layout.segments[i];
+        if (!worldValid[seg.first] || !worldValid[seg.second]) continue;
+        if (ratioHi > 0.0f) {
+            const float expect = layout.segLen[i];
+            if (expect >= 1e-4f) {
+                const float ex = world[seg.second].x - world[seg.first].x;
+                const float ey = world[seg.second].y - world[seg.first].y;
+                const float ez = world[seg.second].z - world[seg.first].z;
+                const float len2 = ex*ex + ey*ey + ez*ez;
+                const float lo = ratioLo * expect, hi = ratioHi * expect;
+                if (len2 > hi * hi || len2 < lo * lo) continue;
+            }
         }
         result.push_back({world[seg.first], world[seg.second]});
     }
