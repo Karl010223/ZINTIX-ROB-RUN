@@ -46,6 +46,7 @@ void SetMonitor(int index);
 // <Windows.h> in diese TU und bricht mit C2011 sockaddr (wie bei Backdrop.h).
 namespace Keyboard { bool IsReady(); }
 // Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
+#include "SilentAim.h"
 namespace RobRunReader { int WriteCapableState(); }
 
 void RequestReattach();
@@ -243,6 +244,9 @@ void PushToVeox(const crown::EspSettings& s) {
     if (aimMode == 0 && RobRunReader::WriteCapableState() == 0)
         aimMode = 1;
     a.AimType = aimMode;
+    a.SilentAim = s.aim.silent;
+    a.SilentBacktrack = s.aim.silentBacktrack;
+    a.SilentBacktrackMs = s.aim.silentBacktrackMs;
     a.MemoryWrite = (aimMode == 0);
     // Der Cursor-Rueckfall kann auf diesem Aufbau nie helfen; ohne ihn meldet
     // der Debug-Text ehrlich "memory write unavailable" statt eine Bewegung
@@ -511,6 +515,12 @@ void Draw(bool attached, const std::string& statusText) {
     g_snapshot.status = statusText;
     g_snapshot.dmaKeyboard = Keyboard::IsReady();
     g_snapshot.writeCapable = RobRunReader::WriteCapableState();
+    {
+        const auto& sa = SilentAim::State();
+        g_snapshot.silentRangeOk = sa.haveRange;
+        g_snapshot.silentRangeMin = sa.minSimOffset;
+        g_snapshot.silentRangeMax = sa.maxSimOffset;
+    }
 
     // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
     // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.

@@ -49,6 +49,11 @@ struct AimSettings {
     // einzige Variante, die beim Spiel ankommt.
     int aimMode = 1;
 
+    // Silent Aim: schreibt die Schussrichtung statt der Kamera.
+    bool silent = false;
+    bool silentBacktrack = false;
+    int  silentBacktrackMs = 0;
+
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;
 
@@ -87,6 +92,9 @@ struct Snapshot {
     bool dmaKeyboard = false;
     // -1 noch nicht geprueft, 0 nein, 1 ja
     int writeCapable = -1;
+    bool silentRangeOk = false;
+    int  silentRangeMin = 0;
+    int  silentRangeMax = 0;
 };
 
 struct EspSettings {

@@ -159,6 +159,10 @@ inline constexpr std::uintptr_t EntityModelDict          = 0x50;
 inline constexpr std::uintptr_t BattleEntitiesModel      = 0x90;
 inline constexpr std::uintptr_t PlayerEntityModel        = 0xD0;
 inline constexpr std::uintptr_t BattleCameraModel        = 0x358;
+// Die Eingabe-Stufe des Clients.  Hier sammelt das Spiel einen Tick lang,
+// was es als BattleInputData zum Server schickt.  Aus dem Dump:
+// BattleModel.BattleInputModel liegt auf 0x50.
+inline constexpr std::uintptr_t BattleInputModel         = 0x50;
 
 inline constexpr std::uintptr_t WorldEntitiesModel       = 0x518;
 inline constexpr std::uintptr_t WorldEntitiesModelAlt    = 0x60;
@@ -240,6 +244,8 @@ inline constexpr std::uintptr_t LastPosition            = 0x68;
 inline constexpr std::uintptr_t LookDirection           = 0x70;
 inline constexpr std::uintptr_t ReplicatedLookDirection = 0x78;
 inline constexpr std::uintptr_t LookDirectionInput      = 0xB0;
+inline constexpr std::uintptr_t LastLookDirection       = 0x88;  // LastLookDirectionModel
+inline constexpr std::uintptr_t ShotInterpolation       = 0x108; // ShotInterpolationModel
 inline constexpr std::uintptr_t Velocity                = 0xB8;
 inline constexpr std::uintptr_t IsDeadWrapper           = 0xF0;
 inline constexpr std::uintptr_t HitBoxAccess            = 0x120;
@@ -1443,6 +1449,40 @@ inline constexpr std::uintptr_t WorldEntitiesModel         = 0x82295C8;
 inline constexpr std::uintptr_t BattleCharacterModel       = 0x823FFD0;
 inline constexpr std::uintptr_t GameModels                 = 0x81B8870;
 inline constexpr std::uintptr_t BlindedEffect              = 0x8261180; // new offset set
+}
+
+
+// Die Eingabe-Stufe fuer einen Tick.  Entscheidend sind die drei Zeitversaetze:
+// der Client sagt dem Server, gegen welchen Moment der Vergangenheit er den
+// Schuss pruefen soll.  Sie stehen so auch im gesendeten BattleInputData
+// (dort ShotPlayerTimeOffset 0x30, ShotSimulatedTimeOffset 0x34,
+// ShotLookOffset 0x38), sind also keine rein lokalen Werte.
+namespace BattleInputModel {
+inline constexpr std::uintptr_t LookDirection            = 0x18;  // Vector2, Mausdelta
+inline constexpr std::uintptr_t IsLookDirectionChanged   = 0x32;
+inline constexpr std::uintptr_t IsShot                   = 0x34;
+inline constexpr std::uintptr_t ShotLookOffset           = 0x38;  // int
+inline constexpr std::uintptr_t ShotPlayerTimeOffset     = 0x3C;  // int
+inline constexpr std::uintptr_t ShotSimulatedTimeOffset  = 0x40;  // int
+}
+
+// BattleCharacterModel + 0x88.  Hat anders als LookDirectionModel echte
+// Setter, wird von ClearLookDirectionInputSystem und ShotInterpolationSystem
+// gepflegt und ist die Quelle, aus der die Schussrichtung entsteht.
+namespace LastLookDirectionModel {
+inline constexpr std::uintptr_t Yaw       = 0x10;
+inline constexpr std::uintptr_t Pitch     = 0x14;
+inline constexpr std::uintptr_t Direction = 0x18;  // Vector3
+}
+
+// BattleCharacterModel + 0x108.  ShotArgsSystem liest hierher, nicht auf die
+// Kamera: _lookDirection ist die Richtung, mit der der Schuss gerechnet wird.
+namespace ShotInterpolationModel {
+inline constexpr std::uintptr_t Position         = 0x10;  // Vector3
+inline constexpr std::uintptr_t LookDirection    = 0x1C;  // Vector3
+inline constexpr std::uintptr_t OldPosition      = 0x28;  // Vector3
+inline constexpr std::uintptr_t ShotLookOffset   = 0x38;  // long
+inline constexpr std::uintptr_t ShotPositionOffset = 0x40; // long
 }
 
 } // namespace rr

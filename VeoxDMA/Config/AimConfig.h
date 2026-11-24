@@ -25,6 +25,12 @@ public:
 
 	bool Enabled = false;
 	int AimType = 0;        // 0 = Memory Aim, 1 = Hardware Aim
+
+	// Silent Aim: schreibt die Schussrichtung, nicht die Kamera.  Der Blick
+	// bleibt stehen, der Server rechnet den Treffer mit unserer Richtung.
+	bool SilentAim = false;
+	bool SilentBacktrack = false;
+	int  SilentBacktrackMs = 0;
 	int TargetBone = 0;     // 0 = Head, 1 = Neck, 2 = Chest, 3 = Pelvis
 	int TargetPriority = 0; // 0 = Crosshair FOV, 1 = 3D Distance, 2 = Lowest Health
 	bool DynamicBoneFallback = false; // drop to chest if head is occluded or low health
@@ -134,6 +140,9 @@ public:
 		json j;
 		j[ConfigName][LIT("Enabled")] = Enabled;
 		j[ConfigName][LIT("AimType")] = AimType;
+		j[ConfigName][LIT("SilentBacktrackMs")] = SilentBacktrackMs;
+		j[ConfigName][LIT("SilentBacktrack")] = SilentBacktrack;
+		j[ConfigName][LIT("SilentAim")] = SilentAim;
 		j[ConfigName][LIT("TargetBone")] = TargetBone;
 		j[ConfigName][LIT("TargetPriority")] = TargetPriority;
 		j[ConfigName][LIT("DynamicBoneFallback")] = DynamicBoneFallback;
@@ -189,6 +198,9 @@ public:
 			return;
 		Enabled = j[ConfigName].value(LIT("Enabled"), Enabled);
 		AimType = j[ConfigName].value(LIT("AimType"), AimType);
+		SilentBacktrackMs = j[ConfigName].value(LIT("SilentBacktrackMs"), SilentBacktrackMs);
+		SilentBacktrack = j[ConfigName].value(LIT("SilentBacktrack"), SilentBacktrack);
+		SilentAim = j[ConfigName].value(LIT("SilentAim"), SilentAim);
 		TargetBone = j[ConfigName].value(LIT("TargetBone"), TargetBone);
 		TargetPriority = j[ConfigName].value(LIT("TargetPriority"), TargetPriority);
 		DynamicBoneFallback = j[ConfigName].value(LIT("DynamicBoneFallback"), DynamicBoneFallback);

@@ -107,6 +107,15 @@ namespace zx {
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
     inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
+
+    // Silent Aim.  Schreibt nicht die Kamera, sondern die Richtung, mit der
+    // der Server den Schuss rechnet.  Standardmaessig aus: es ist der erste
+    // Schreibzugriff in den Eingabepfad, nicht nur ins Anzeigemodell.
+    inline bool  i_silent_range_ok = false;
+    inline const char* i_silent_range_text = "-";
+    inline bool  b_silent = false;
+    inline bool  b_silent_bt = false;
+    inline int   i_silent_bt = 0;
     inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
     inline bool  b_low_spec = false;   // Sparmodus fuer schwache Rechner
 
@@ -539,6 +548,7 @@ namespace zx {
         f << "port " << s_aimdev_port << '\n';
         // Eigene Zeile statt Anhaengen an eine bestehende: so kann die
         // Spaltenfolge keiner anderen Zeile verrutschen.
+        f << "silent " << b_silent << ' ' << b_silent_bt << ' ' << i_silent_bt << '\n';
         f << "espstyle " << i_skel_style << ' ' << i_detail_dist << '\n';
         f << "freecam " << b_freecam << ' ' << b_freecam_nocoll << ' '
           << f_freecam_dist << ' ' << f_freecam_side << ' '
@@ -642,6 +652,8 @@ namespace zx {
                   >> b_overlay_streamproof >> i_game_res >> i_game_fov;
             } else if (key == "aimdev") {
                 Opt(s) >> i_aimdev >> i_aimdev_baud;
+            } else if (key == "silent") {
+                Opt(s) >> b_silent >> b_silent_bt >> i_silent_bt;
             } else if (key == "espstyle") {
                 Opt(s) >> i_skel_style >> i_detail_dist;
             } else if (key == "freecam") {
@@ -714,6 +726,9 @@ namespace zx {
         s.freeCamForward = f_freecam_fwd;
         s.freeCamDistance = f_freecam_dist;
         s.aim.aimMode = i_aim_mode;
+        s.aim.silent = b_silent;
+        s.aim.silentBacktrack = b_silent_bt;
+        s.aim.silentBacktrackMs = i_silent_bt;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
         // Holding the key is the classic behaviour; toggle is offered by the config profile.
@@ -864,6 +879,19 @@ namespace zx {
 
         // Statusanzeige im Menü
         i_write_state = snap.writeCapable;
+
+        // Den gemessenen Backtrack-Bereich in die Karte spiegeln.  Vor der
+        // ersten Messung bleibt der Regler ohne Wirkung, und das soll man
+        // sehen statt es zu raten.
+        {
+            static char buf[64];
+            i_silent_range_ok = snap.silentRangeOk;
+            if (snap.silentRangeOk) {
+                std::snprintf(buf, sizeof(buf), "%d..%d ms",
+                    snap.silentRangeMin, snap.silentRangeMax);
+                i_silent_range_text = buf;
+            }
+        }
         i_kbd_state = snap.dmaKeyboard ? 1 : 0;
         if (!snap.attached) i_dma_state = dmaError ? 0 : 1;
         else if (snap.status.find("searching") != std::string::npos) i_dma_state = 1;
@@ -881,6 +909,21 @@ namespace zx {
             { const char* it[] = { T("Memory (DMA-Schreibzugriff)", "Memory (DMA write)"),
                                    T("Hardware (KMBox / Makcu)", "Hardware (KMBox / Makcu)") };
               Combo(T("Aim-Modus", "Aim mode"), &i_aim_mode, it, IM_ARRAYSIZE(it)); }
+            Check(T("Silent Aim (Blick bleibt stehen)", "Silent aim (view stays put)"), &b_silent);
+            if (b_silent) {
+                Check(T("Backtrack", "Backtrack"), &b_silent_bt);
+                if (b_silent_bt) {
+                    Slider<int>(T("Backtrack", "Backtrack"), &i_silent_bt, 0, 400, "%d ms");
+                    // Geschrieben wird nur innerhalb des Bereichs, den das
+                    // Spiel selbst benutzt; der steht erst nach ein paar
+                    // eigenen Schuessen fest.
+                    Status(T("Messbereich", "Measured range"),
+                        i_silent_range_ok ? 2 : 1,
+                        i_silent_range_ok ? i_silent_range_text
+                            : T("noch nicht gemessen - erst selbst schiessen",
+                                "not measured yet - fire a few shots first"));
+                }
+            }
             { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift", T("Immer (ohne Taste)", "Always (no key)") }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
             if (i_aimkey != 5) {
                 // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
@@ -1185,6 +1228,7 @@ namespace zx {
         // Aus einer aelteren Datei kann hier noch die entfallene 9600 stehen.
         if (i_aimdev_baud < 0 || i_aimdev_baud > 1) i_aimdev_baud = 0;
         if (i_aim_mode < 0 || i_aim_mode > 1) i_aim_mode = 1;
+        if (i_silent_bt < 0 || i_silent_bt > 400) i_silent_bt = 0;
         if (i_aimkey < 0 || i_aimkey >= IM_ARRAYSIZE(i_aimkey_items)) i_aimkey = 0;
         if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
         if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;

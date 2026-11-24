@@ -8,6 +8,7 @@
 #include "DebugLog.h"
 #include "Il2Cpp.h"
 #include "FreeCam.h"
+#include "SilentAim.h"
 #include "Memory.h"
 #include "DeviceSession.h"
 #include "InputManager.h"
@@ -817,6 +818,15 @@ void StartAimWorker()
                         // Funktion nicht benutzt wird.
                         const auto fcSnap = RobRunReader::GetSnapshot();
                         if (fcSnap) FreeCam::Tick(fcSnap->battleEntitiesUpdater);
+                        // Liest die Zeitversaetze mit, auch bei
+                        // abgeschaltetem Silent Aim: nur so steht im Log,
+                        // welchen Bereich das Spiel selbst benutzt.
+                        if (fcSnap) SilentAim::Observe(fcSnap.get());
+                        // Nimmt den Backtrack zurueck, sobald eine Viertel-
+                        // sekunde nicht mehr gezielt wurde.  Prueft sich
+                        // selbst, darum genuegt der Aufruf hier.
+                        if (fcSnap)
+                            SilentAim::Release(fcSnap.get(), ConfigInstance.Aim);
                     }
                     TickCustomCamera();
                     FovChanger::Tick();
@@ -1294,6 +1304,19 @@ void Tick()
     const float horizontal = std::hypot(dir.x, dir.z);
     const float targetYaw = std::atan2(dir.x, dir.z);
     const float targetPitch = std::atan2(-dir.y, horizontal);
+
+    // -------- Silent Aim: Schussrichtung schreiben, Blick stehen lassen ---
+    // Muss vor den beiden Blickpfaden stehen.  Bewegt nichts, was der Spieler
+    // sieht: ShotArgsSystem rechnet den Schuss aus ShotInterpolationModel,
+    // die Kamera haengt an einem anderen Objekt.
+    if (cfg.SilentAim) {
+        stopAiming();
+        const Vector3 unit(dir.x / length, dir.y / length, dir.z / length);
+        const bool ok = SilentAim::Apply(snapshot.get(), unit, targetYaw,
+            targetPitch, cfg);
+        dbg.reason = ok ? "silent aim" : SilentAim::State().state;
+        return;
+    }
 
     // -------- Memory Aim: write camera angles over DMA -------------------
     if (cfg.AimType == 0 && cfg.MemoryWrite) {
