@@ -619,7 +619,7 @@ static std::uintptr_t FindUpdaterInScreenTree(std::uintptr_t game, const char* n
     const std::uintptr_t arr = RobRunMemory::ReadPtr(current + 0x18);
     if (arr <= 0x10000) return 0;
     const std::int32_t n = RobRunMemory::ReadInt32(arr + 0x18);
-    if (n <= 0 || n > 256) {
+    if (n <= 0 || n > 64) {
         if (wantDump) {
             dumped = true;
             DLOG("Reveal-Suche: _currentUpdater=%s, Kind-Array unplausibel (n=%d)",
@@ -646,7 +646,7 @@ static std::uintptr_t FindUpdaterInScreenTree(std::uintptr_t game, const char* n
         if (sub <= 0x10000) continue;
         const std::uintptr_t subArr = RobRunMemory::ReadPtr(sub + rr::List::items);
         const std::int32_t sn = RobRunMemory::ReadInt32(sub + rr::List::count);
-        if (subArr <= 0x10000 || sn <= 0 || sn > 128) continue;
+        if (subArr <= 0x10000 || sn <= 0 || sn > 64) continue;
         for (std::int32_t k = 0; k < sn; ++k) {
             const std::uintptr_t g = RobRunMemory::ReadPtr(
                 subArr + rr::Array::vector + static_cast<std::uintptr_t>(k) * rr::Array::stride);
@@ -829,18 +829,41 @@ static void TickInstantLoot()
     // Patch InventoryRevealViewDescriptions so loot slots appear instantly
     // after a container is opened (skip scan/shine/icon animation phases).
     if (wantReveal) {
-        DumpActiveUpdatersOnce(snap->game);
+        if (!snap->reveals.empty()) DumpActiveUpdatersOnce(snap->game);
         {
+            // Die Suche braucht einen Ausloeser, keinen Takt.  Vorher lief sie
+            // alle 2 s und scannte dabei 40 Top-Level-Updater plus den ganzen
+            // Screen-Baum: ueber 300 sequentielle DMA-Lesungen zu je 2 bis 3 ms,
+            // also rund eine Sekunde DMA-Zeit im Aim-Worker -- genau das war
+            // das neue Ruckeln.  Der Reveal-Updater existiert ohnehin nur,
+            // WAEHREND ein Container offen ist, und das weiss der Reader schon.
             static std::uintptr_t cachedRevealUpdater = 0;
-            if (cachedRevealUpdater > 0x10000 &&
-                !Il2Cpp::IsClass(cachedRevealUpdater, "InventoryCellsRevealUpdater"))
-                cachedRevealUpdater = 0;   // recycelt, neu suchen
-            if (cachedRevealUpdater <= 0x10000) {
-                cachedRevealUpdater = FindActiveUpdaterByNameLocal(
+            static std::uint64_t searchStamp = 0;
+            static int searchTries = 0;
+            const bool containerOpen = !snap->reveals.empty();
+
+            if (!containerOpen) {
+                searchTries = 0;            // naechster Container darf neu suchen
+            } else if (cachedRevealUpdater > 0x10000 &&
+                       !Il2Cpp::IsClass(cachedRevealUpdater, "InventoryCellsRevealUpdater")) {
+                cachedRevealUpdater = 0;    // recycelt
+            }
+
+            if (containerOpen && cachedRevealUpdater <= 0x10000 &&
+                searchTries < 6 && now - searchStamp > 3000) {
+                searchStamp = now;
+                ++searchTries;
+                // Der Abzug hat bewiesen, dass in den 40 Top-Level-Updatern
+                // nur Infrastruktur steht -- der Vorab-Scan dort kostete nur
+                // 160 Lesungen und konnte nie etwas finden.  Direkt in den
+                // Screen-Baum, und zwar jetzt zum richtigen Zeitpunkt:
+                // _currentUpdater zeigt auf den gerade aktiven Screen, und
+                // das ist nur bei offenem Container der Inventar-Screen.
+                cachedRevealUpdater = FindUpdaterInScreenTree(
                     snap->game, "InventoryCellsRevealUpdater");
-                if (cachedRevealUpdater <= 0x10000)
-                    cachedRevealUpdater = FindUpdaterInScreenTree(
-                        snap->game, "InventoryCellsRevealUpdater");
+                if (cachedRevealUpdater <= 0x10000 && searchTries == 6)
+                    DLOG("Fast Reveal: nach 6 Versuchen nicht gefunden, Suche "
+                         "ruht bis zum naechsten Container");
             }
             const std::uintptr_t ru = cachedRevealUpdater;
             static int s_rep = 0;
