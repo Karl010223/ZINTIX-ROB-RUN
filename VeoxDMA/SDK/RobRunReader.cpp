@@ -885,7 +885,6 @@ int WriteCapableState()
     return g_writeCapable.load(std::memory_order_acquire);
 }
 
-static std::vector<RevealContainer> g_revealState;
 
 static std::atomic<std::size_t> g_publishedEntityCount{ 0 };
 
@@ -895,93 +894,6 @@ static std::uintptr_t ReadPtr(std::uintptr_t address);
 
 // Liest die Inhalte gerade geoeffneter Container.
 //
-// InventoryRevealModel.CreateRevealModel bekommt den vollstaendigen Inhalt als
-// Dictionary<int,string> uebergeben, sobald der Container aufgeht; die
-// Oberflaeche deckt daraus nur nach und nach auf und zaehlt das in
-// RevealingCount mit.  Der Inhalt ist also von der ersten Sekunde an da und
-// laesst sich ohne Schreibzugriff lesen -- Veox' Variante patcht stattdessen
-// die Reveal-Dauer auf null und braucht dafuer eine schreibfaehige Karte.
-static void ReadLootReveals(std::vector<RevealContainer>& out)
-{
-    out.clear();
-    if (!ConfigInstance.World.InstantReveal) return;
-    if (cachedGame <= 0x10000) return;
-
-    const std::uintptr_t gameModel = ReadPtr(cachedGame + rr::Game::GameModel);
-    if (gameModel <= 0x10000) return;
-    const std::uintptr_t globalModel = ReadPtr(gameModel + rr::GameModel::GlobalModel);
-    if (globalModel <= 0x10000) return;
-    const std::uintptr_t models =
-        ReadPtr(globalModel + rr::GlobalModelFields::InventoryRevealModels);
-    if (models <= 0x10000) return;
-
-    // Temporary haelt die gerade geoeffneten Container, Permanent das eigene
-    // Lager.  Beide durchgehen, Temporary zuerst.
-    const std::uintptr_t sources[2] = {
-        ReadPtr(models + rr::InventoryRevealModels::Temporary),
-        ReadPtr(models + rr::InventoryRevealModels::Permanent),
-    };
-
-    for (const std::uintptr_t src : sources) {
-        if (src <= 0x10000) continue;
-        const std::uintptr_t dict = ReadPtr(src + rr::InventoryRevealModel::Dictionary);
-        if (dict <= 0x10000) continue;
-
-        // Dictionary<long, IRevealContainerModel>: 8-Byte-Schluessel, also
-        // dieselbe 0x18-Schrittweite wie Dictionary<reference, reference>.
-        std::vector<RobRunMemory::RefDictEntry> entries;
-        if (!RobRunMemory::ReadDictRef(dict, entries)) continue;
-
-        for (const auto& entry : entries) {
-            const std::uintptr_t model = static_cast<std::uintptr_t>(entry.value);
-            if (model <= 0x10000) continue;
-
-            RevealContainer rc;
-            rc.id = entry.key;
-            std::int32_t revealed = 0;
-            RobRunMemory::ReadBytes(model + rr::RevealContainerModel::RevealingCount,
-                                    &revealed, sizeof(revealed));
-            rc.revealed = (revealed >= 0 && revealed < 4096) ? revealed : 0;
-
-            // HIER WURDE FRUEHER RevealingCount AUF 0 GESCHRIEBEN -- das war
-            // falsch und schaedlich.  Das Feld zaehlt die noch laufenden
-            // Aufdeck-Vorgaenge; auf 0 gesetzt haelt die Oberflaeche den
-            // Container fuer fertig und deckt gar nichts mehr auf.  Der
-            // Screenshot zeigte genau das: die Zellen bleiben dunkel stehen,
-            // statt wie vorher langsam aufzudecken.  Aus "langsam" wurde also
-            // "tot".  Gelesen wird das Feld weiter fuer die Anzeige, aber
-            // nicht mehr geschrieben -- das Aufdecken gehoert allein den
-            // Dauern im Slot-Updater, die nichts abwuergen, sondern nur
-            // beschleunigen.
-
-            const std::uintptr_t snapshotDict =
-                ReadPtr(model + rr::RevealContainerModel::Snapshot);
-            if (snapshotDict <= 0x10000) continue;
-
-            std::vector<RobRunMemory::DictEntry> slots;
-            if (!RobRunMemory::ReadDictInt(snapshotDict, slots)) continue;
-
-            for (const auto& slot : slots) {
-                std::wstring wide;
-                if (!RobRunMemory::ReadString(static_cast<std::uintptr_t>(slot.value), wide))
-                    continue;
-                if (wide.empty()) continue;
-                RevealItem item;
-                item.slot = slot.key;
-                item.itemId = RobRunMemory::WideToUtf8(wide);
-                if (!item.itemId.empty()) rc.items.push_back(std::move(item));
-                if (rc.items.size() >= 64) break;
-            }
-
-            if (!rc.items.empty()) {
-                std::sort(rc.items.begin(), rc.items.end(),
-                    [](const RevealItem& a, const RevealItem& b) { return a.slot < b.slot; });
-                out.push_back(std::move(rc));
-            }
-            if (out.size() >= 6) return;
-        }
-    }
-}
 
 static void PublishSnapshot()
 {
@@ -991,7 +903,6 @@ static void PublishSnapshot()
     // Kopie zog jedes Mal alle Knochenvektoren aller Gegner mit, bei zwoelf
     // Gegnern also rund 150 KB samt frischer Speicheranforderung pro Vektor.
     snapshot->entities = std::move(entities);
-    snapshot->reveals = g_revealState;
     g_publishedEntityCount.store(snapshot->entities.size(), std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(g_worldMutex);
@@ -4331,17 +4242,10 @@ void Update()
         }
 
         UpdateInternal();
-        // Containerinhalte aendern sich nur beim Oeffnen, und jeder Durchlauf
-        // kostet zwei Woerterbuecher per DMA.  Darum hoechstens fuenfmal pro
-        // Sekunde statt in jedem Zyklus.
-        {
-            static std::uint64_t s_revealStamp = 0;
-            const std::uint64_t revealNow = GetTickCount64();
-            if (revealNow - s_revealStamp >= 200) {
-                s_revealStamp = revealNow;
-                ReadLootReveals(g_revealState);
-            }
-        }
+        // Das Lesen der Containerinhalte ist entfallen.  Es diente allein dem
+        // Overlay-Panel, und das ist raus -- Fast Reveal deckt jetzt im Spiel
+        // selbst auf (siehe PatchRevealDescriptions).  Damit fallen zwei
+        // Woerterbuecher plus ein String je Slot weg, fuenfmal pro Sekunde.
 
         PublishSnapshot();
     } catch (const std::exception& e) {

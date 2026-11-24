@@ -26,9 +26,6 @@ const Entry kTable[] = {
     { "GameModel",             { "_battleModel" },   &rr::GameModel::BattleModel },
     { "GameModel",             { "<GlobalModel>k__BackingField" },   &rr::GameModel::GlobalModel },
 
-    { "RevealContainerModel",  { "_snapshot", "<Snapshot>k__BackingField" },                        &rr::RevealContainerModel::Snapshot },
-    { "RevealContainerModel",  { "<Slot>k__BackingField", "_slot" },                                &rr::RevealContainerModel::Slot },
-    { "RevealContainerModel",  { "<RevealingCount>k__BackingField", "_revealingCount" },            &rr::RevealContainerModel::RevealingCount },
 
     { "InventoryRevealModel",  { "_dictionary" },                                        &rr::InventoryRevealModel::Dictionary },
 

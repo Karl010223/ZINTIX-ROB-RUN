@@ -99,16 +99,6 @@ struct EntityData {
 void SetWriteCapable(bool capable);
 int WriteCapableState();
 
-struct RevealItem {
-    int slot = 0;
-    std::string itemId;
-};
-
-struct RevealContainer {
-    std::uint64_t id = 0;
-    int revealed = 0;        // wie viele die Oberflaeche schon zeigt
-    std::vector<RevealItem> items;
-};
 
 struct Snapshot {
     std::vector<EntityData> entities;
@@ -169,9 +159,7 @@ struct Snapshot {
     std::uint64_t sessionGeneration = 0;
     // Time the generation last changed (GetTickCount64).
     std::uint64_t sessionChangedMs = 0;
-    // Aufgedeckte Container-Inhalte, nur gefuellt wenn World.InstantReveal an
     // ist.  Rein lesend, braucht also keine schreibfaehige DMA-Karte.
-    std::vector<RevealContainer> reveals;
 };
 
 using SnapshotPtr = std::shared_ptr<const Snapshot>;

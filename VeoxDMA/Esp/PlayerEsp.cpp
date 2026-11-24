@@ -1314,57 +1314,9 @@ void DrawPlayers()
 		ImGui::PopStyleColor(2);
 	}
 
-	// --- Container-Inhalte sofort anzeigen -------------------------------
-	// Der Leser hat sie bereits aus dem Reveal-Modell geholt, wo sie
-	// vollstaendig stehen, sobald der Container aufgeht.  Hier nur noch
-	// darstellen.
-	if (!snapshot->reveals.empty())
-	{
-		const float px = 18.f;
-		float py = screenH * 0.30f;
-		const float lineH = fontSize + 3.f;
-
-		for (const auto& box : snapshot->reveals)
-		{
-			char head[96];
-			std::snprintf(head, sizeof(head), "Container  %d / %d",
-				box.revealed, (int)box.items.size());
-
-			// Breite aus dem laengsten Eintrag, damit der Kasten sitzt.
-			float wMax = font ? font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, head).x
-			                  : ImGui::CalcTextSize(head).x;
-			for (const auto& it : box.items) {
-				const float w = font
-					? font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, it.itemId.c_str()).x
-					: ImGui::CalcTextSize(it.itemId.c_str()).x;
-				if (w > wMax) wMax = w;
-			}
-			const float boxW = wMax + 34.f;
-			const float boxH = lineH * (box.items.size() + 1) + 10.f;
-
-			dl->AddRectFilled(ImVec2(px - 7.f, py - 5.f),
-				ImVec2(px + boxW, py + boxH), IM_COL32(12, 14, 18, 225), 4.f);
-			dl->AddRect(ImVec2(px - 7.f, py - 5.f),
-				ImVec2(px + boxW, py + boxH), IM_COL32(90, 150, 230, 200), 4.f, 0, 1.4f);
-
-			Esp::DrawOutlinedText(dl, ImVec2(px, py), IM_COL32(150, 195, 255, 255),
-				font, fontSize, head);
-			float ly = py + lineH + 4.f;
-			for (const auto& it : box.items) {
-				// Noch nicht aufgedeckte Eintraege hervorheben: genau die sind
-				// der Gewinn gegenueber dem, was das Spiel gerade zeigt.
-				const bool stillHidden = it.slot >= box.revealed;
-				const ImU32 col = stillHidden ? IM_COL32(255, 215, 110, 255)
-				                              : IM_COL32(205, 212, 222, 235);
-				char line[128];
-				std::snprintf(line, sizeof(line), "%2d  %s", it.slot, it.itemId.c_str());
-				Esp::DrawOutlinedText(dl, ImVec2(px + 4.f, ly), col, font, fontSize, line);
-				ly += lineH;
-			}
-			py += boxH + 10.f;
-			if (py > screenH - 60.f) break;
-		}
-	}
+	// Hier stand ein Overlay-Panel mit den Container-Inhalten.  Entfernt: Fast
+	// Reveal soll im Spiel selbst aufdecken, nicht in einer zweiten Anzeige
+	// daneben.  Der Patch dafuer sitzt in PatchRevealDescriptions.
 
 	} catch (const std::exception& e) {
 		DLOG("DrawPlayers EXCEPTION #%d: %s", drawCount, e.what());
