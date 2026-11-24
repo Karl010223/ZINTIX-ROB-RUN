@@ -483,5 +483,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	SkinChanger::Stop();
 	FovChanger::Reset();
 	RobRunReader::Shutdown();
+	// Log() schreibt nur noch alle 500 ms auf die Platte; hier das Ende
+	// erzwingen, damit die letzten Zeilen nicht im Puffer verloren gehen.
+	DebugLog::Flush();
 	return result;
 }

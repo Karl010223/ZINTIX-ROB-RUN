@@ -1,6 +1,7 @@
 #pragma once
 #include "pch.h"
 #include <set>
+#include <mutex>
 
 // Aim settings for the Device Connections tab.
 //
@@ -82,7 +83,41 @@ public:
 
 	// Manually trusted players (by publicId / account id). Aimbot skips these
 	// the same way it skips party members when ExpIgnoreTeammates is on.
+	//
+	// ACHTUNG: Diese Menge wird aus zwei Threads benutzt.  Das Menue aendert
+	// sie im Render-Thread (Klick auf den Vertrauens-Schalter), der Aimbot
+	// liest sie im Aim-Worker bei jedem Ziel.  Ein insert rotiert den
+	// Rot-Schwarz-Baum; ein gleichzeitiges count() folgt dann Zeigern mitten
+	// in der Umstrukturierung und stuerzt ab.  Jeder Zugriff laeuft darum
+	// ueber die Helfer unten, nie direkt auf das Feld.
 	std::set<std::uint64_t> TrustedPlayers;
+
+	static std::mutex& TrustedMutex()
+	{
+		static std::mutex m;
+		return m;
+	}
+
+	bool IsTrusted(std::uint64_t publicId) const
+	{
+		if (!publicId) return false;
+		std::lock_guard<std::mutex> lock(TrustedMutex());
+		return TrustedPlayers.count(publicId) != 0;
+	}
+
+	void SetTrusted(std::uint64_t publicId, bool trusted)
+	{
+		if (!publicId) return;
+		std::lock_guard<std::mutex> lock(TrustedMutex());
+		if (trusted) TrustedPlayers.insert(publicId);
+		else         TrustedPlayers.erase(publicId);
+	}
+
+	std::size_t TrustedCount() const
+	{
+		std::lock_guard<std::mutex> lock(TrustedMutex());
+		return TrustedPlayers.size();
+	}
 
 	// Hardware Device connection settings
 	int DeviceIndex = 0;
@@ -131,7 +166,10 @@ public:
 		j[ConfigName][LIT("HideCrosshair")] = HideCrosshair;
 		{
 			json arr = json::array();
-			for (auto id : TrustedPlayers) arr.push_back(std::to_string(id));
+			{
+				std::lock_guard<std::mutex> lock(TrustedMutex());
+				for (auto id : TrustedPlayers) arr.push_back(std::to_string(id));
+			}
 			j[ConfigName][LIT("TrustedPlayers")] = arr;
 		}
 		j[ConfigName][LIT("DeviceIndex")] = DeviceIndex;
@@ -182,6 +220,7 @@ public:
 		IgnoreKnock = j[ConfigName].value(LIT("IgnoreKnock"), IgnoreKnock);
 		HideCrosshair = j[ConfigName].value(LIT("HideCrosshair"), HideCrosshair);
 		if (j[ConfigName].contains(LIT("TrustedPlayers"))) {
+			std::lock_guard<std::mutex> lock(TrustedMutex());
 			TrustedPlayers.clear();
 			for (const auto& v : j[ConfigName][LIT("TrustedPlayers")])
 				TrustedPlayers.insert(std::stoull(v.get<std::string>()));

@@ -172,7 +172,7 @@ bool ShouldSkipByRole(const RobRunReader::EntityData& ent, const AimConfig& cfg)
     if (cfg.ExpIgnoreCivilian && role == "Civilian") return true;
     if (cfg.ExpIgnoreHubber && role == "Hubber") return true;
     if (cfg.ExpIgnoreTeammates && (ent.isPartyMember || ent.isClanMate)) return true;
-    if (ent.publicId && cfg.TrustedPlayers.count(ent.publicId)) return true;
+    if (cfg.IsTrusted(ent.publicId)) return true;
     return false;
 }
 

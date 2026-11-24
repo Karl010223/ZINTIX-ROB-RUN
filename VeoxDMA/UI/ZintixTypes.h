@@ -71,7 +71,6 @@ struct AimSettings {
     bool aimRobber = true;
     bool aimCivil = false;
     bool aimPolice = false;
-    bool aimPrisoner = false;
     bool aimUnknown = false;
 };
 

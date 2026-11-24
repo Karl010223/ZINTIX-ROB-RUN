@@ -332,13 +332,42 @@ struct RigCacheEntry {
 };
 static std::unordered_map<std::int32_t, RigCacheEntry> rigCache;
 
+// Wann eine Entity zuletzt in einem Pass vorkam.  Ohne das blieb nur ein
+// grober Deckel ("ueber 1024 Eintraege -> alles loeschen"), und weil die
+// Entity-IDs bei jedem Respawn wechseln, lief der Zaehler in langen Sitzungen
+// voll: dann wurden ALLE Rigs gleichzeitig weggeworfen und jedes Skelett
+// blinkte auf einen Schlag weg.
+static std::unordered_map<std::int32_t, std::uint64_t> g_entityLastSeen;
+
 static void PruneCaches()
 {
-    // Entity IDs are stable within a match but the caches should not grow
-    // without bound across map changes. Clearing is cheap: layouts rebuild on
-    // the next pass.
-    if (rigCache.size() > 1024) rigCache.clear();
-    if (detailCache.size() > 1024) detailCache.clear();
+    // Nur wirklich tote Eintraege entfernen: eine Entity, die 30 s lang in
+    // keinem Pass mehr vorkam, ist weg.  Ein kurzes Aussetzen des
+    // Dictionaries kostet damit kein einziges Rig mehr.
+    const std::uint64_t now = GetTickCount64();
+    constexpr std::uint64_t kDeadAfterMs = 30000;
+
+    if (g_entityLastSeen.size() > 64) {
+        for (auto it = g_entityLastSeen.begin(); it != g_entityLastSeen.end(); ) {
+            if (now - it->second > kDeadAfterMs) {
+                rigCache.erase(it->first);
+                detailCache.erase(it->first);
+                it = g_entityLastSeen.erase(it);
+            } else {
+                ++it;
+            }
+        }
+    }
+
+    // Notbremse, falls die Zeitstempel nie gepflegt werden (etwa weil ein
+    // Pass fruehzeitig abbricht).  Deutlich hoeher angesetzt als die alte
+    // Schwelle, damit sie im Normalbetrieb nie greift.
+    if (rigCache.size() > 4096) { rigCache.clear(); g_entityLastSeen.clear(); }
+    if (detailCache.size() > 4096) detailCache.clear();
+
+    // Diese drei sind nach Objektzeiger geschluesselt, nicht nach Entity --
+    // dort gibt es keine Lebendigkeitsinformation, also bleibt der Deckel.
+    // Sie halten nur kleine PODs, ein Neuaufbau kostet nichts Sichtbares.
     if (g_slotIdentityCache.size() > 512) g_slotIdentityCache.clear();
     if (g_roleCache.size() > 512) g_roleCache.clear();
     if (g_weaponDescCache.size() > 512) g_weaponDescCache.clear();
@@ -526,6 +555,7 @@ struct Result {
     Kind kind = Kind::Layout;
     std::uintptr_t view = 0;
     bool ok = false;
+    std::uint64_t stamp = 0;   // fuer die Verdraengung des aeltesten Ergebnisses
     Skeleton::RigLayout layout;
     std::vector<Skeleton::BoneSegment> bones;
 };
@@ -600,7 +630,17 @@ static void Worker() {
 
         std::lock_guard<std::mutex> lock(g_shopMutex);
         g_shopInFlight.erase(key);
-        if (g_shopDone.size() > 128) g_shopDone.clear();
+        // Frueher: bei ueber 128 Eintraegen ALLES loeschen -- das warf auch
+        // fertige Ergebnisse weg, die im naechsten Zyklus abgeholt worden
+        // waeren, und erzwang dafuer einen Fallback.  Jetzt faellt nur das
+        // aelteste Ergebnis heraus, und das neue kommt immer an.
+        if (g_shopDone.size() > 128) {
+            auto oldest = g_shopDone.begin();
+            for (auto it = g_shopDone.begin(); it != g_shopDone.end(); ++it)
+                if (it->second.stamp < oldest->second.stamp) oldest = it;
+            g_shopDone.erase(oldest);
+        }
+        res.stamp = GetTickCount64();
         g_shopDone[key] = std::move(res);
     }
 }
@@ -1088,6 +1128,7 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
     entities.clear();
     detailCache.clear();
     rigCache.clear();
+    g_entityLastSeen.clear();
     cachedSlots.clear();
     cachedViews.clear();
     cachedViewOwner.clear();
@@ -3043,6 +3084,7 @@ static void UpdateInternal()
             const std::uintptr_t viewPtr =
                 (viewIt != views.end()) ? viewIt->second : 0;
 
+            g_entityLastSeen[w.entityId] = now;
             auto& rig = rigCache[w.entityId];
             // Gemessen: "View-Wechsel" 1 bis 17 pro 5 s, "View fehlt" 0 bis 1.
             // Der Wechsel ist also der haeufige Fall, und bis hier hat jeder

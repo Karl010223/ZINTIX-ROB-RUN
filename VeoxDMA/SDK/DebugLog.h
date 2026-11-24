@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdio>
+#include <cstdint>
 #include <cstdarg>
 #include <ctime>
 #include <mutex>
@@ -58,7 +59,24 @@ inline void Log(const char* fmt, ...) {
     vfprintf(f, fmt, args);
     va_end(args);
     fprintf(f, "\n");
-    fflush(f);
+    // Frueher stand hier ein fflush pro Zeile.  Log() haelt dabei einen
+    // globalen Mutex, also blockierte jeder loggende Thread alle anderen fuer
+    // einen Platten-Syscall -- bei Log-Schueben serialisierte das Reader,
+    // Aim-Worker und Render-Thread gegeneinander.  Jetzt hoechstens alle
+    // 500 ms.  Main.cpp meldet den Prozessabbruch ueber Flush(), damit nach
+    // einem Absturz trotzdem das Ende in der Datei steht.
+    static std::uint64_t s_lastFlush = 0;
+    const std::uint64_t nowMs = GetTickCount64();
+    if (nowMs - s_lastFlush >= 500) {
+        s_lastFlush = nowMs;
+        fflush(f);
+    }
+}
+
+// Erzwungenes Schreiben, fuer Programmende und Fehlerpfade.
+inline void Flush() {
+    std::lock_guard<std::mutex> lock(Mutex());
+    if (FILE* f = Open()) fflush(f);
 }
 
 } // namespace DebugLog

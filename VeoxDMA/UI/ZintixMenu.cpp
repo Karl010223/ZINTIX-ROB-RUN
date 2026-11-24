@@ -52,7 +52,13 @@ namespace zx {
     inline bool  b_aim_robber = true;
     inline bool  b_aim_civil = true;
     inline bool  b_aim_police = true;
-    inline bool  b_aim_prisoner = true;
+    // Reservierte Config-Spalte, kein Schalter.  RobRun kennt nur vier Rollen
+    // (Police Officer, Criminal, Civilian, Hubber) -- eine "Prisoner"-Rolle
+    // gibt es nicht, der Wert hatte also nie ein Ziel.  Die Spalte bleibt
+    // erhalten, damit sich die Spaltenfolge in config.cfg nicht verschiebt;
+    // genau so wurden heute Morgen die Rollenfilter auf 0 gezwungen und der
+    // Aimbot stillgelegt.
+    inline bool  b_aim_prisoner = true;   // reserviert, unbenutzt
     inline bool  b_aim_unknown = false;
     inline bool  b_esp = true;
     inline bool  b_esp_box = true;
@@ -682,7 +688,6 @@ namespace zx {
         s.aim.aimRobber = b_aim_robber;
         s.aim.aimCivil = b_aim_civil;
         s.aim.aimPolice = b_aim_police;
-        s.aim.aimPrisoner = b_aim_prisoner;
         s.aim.aimUnknown = b_aim_unknown;
         s.aim.speed = i_aimspeed;
         s.aim.smoothness = i_smooth;
