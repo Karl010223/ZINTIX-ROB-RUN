@@ -36,19 +36,13 @@ const Entry kTable[] = {
     { "InventoryRevealModels", { "<Permanent>k__BackingField" },                           &rr::InventoryRevealModels::Permanent },
     { "InventoryRevealModels", { "<Temporary>k__BackingField" },                           &rr::InventoryRevealModels::Temporary },
 
-    { "InventoryCellsRevealUpdater", { "_updaters" },                                               &rr::InventoryCellsRevealUpdater::Updaters },
-    { "InventoryCellsRevealUpdater", { "_revealContainerModel" },                                   &rr::InventoryCellsRevealUpdater::RevealModel },
-    { "InventoryCellsRevealUpdater", { "_viewDescriptions" },                                       &rr::InventoryCellsRevealUpdater::ViewDescriptions },
 
-    { "InventoryCellsRevealSlotUpdater", { "_state" },                                              &rr::InventoryCellsRevealSlotUpdater::State },
-    { "InventoryCellsRevealSlotUpdater", { "_scanDuration" },                                       &rr::InventoryCellsRevealSlotUpdater::ScanDuration },
-    { "InventoryCellsRevealSlotUpdater", { "_shineDuration" },                                      &rr::InventoryCellsRevealSlotUpdater::ShineDuration },
-    { "InventoryCellsRevealSlotUpdater", { "_iconRevealDuration" },                                 &rr::InventoryCellsRevealSlotUpdater::IconRevealDuration },
-    { "InventoryCellsRevealSlotUpdater", { "_scanEndTime" },                                        &rr::InventoryCellsRevealSlotUpdater::ScanEndTime },
-    { "InventoryCellsRevealSlotUpdater", { "_shineEndTime" },                                       &rr::InventoryCellsRevealSlotUpdater::ShineEndTime },
-    { "InventoryCellsRevealSlotUpdater", { "_iconRevealEndTime" },                                  &rr::InventoryCellsRevealSlotUpdater::IconRevealEndTime },
 
     { "InventoryRevealViewDescriptions", { "<TimeToOneCellBorder>k__BackingField" },                &rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder },
+
+    // Der tatsaechlich benutzte Weg zum Reveal-Asset.
+    { "BattleEntitiesUpdater", { "_battleScreenContent" },                                      &rr::BattleEntitiesUpdater::BattleScreenContent },
+    { "BattleScreenContent",   { "<RevealViewDescriptions>k__BackingField" },                   &rr::BattleScreenContent::RevealViewDescriptions },
 };
 
 } // namespace

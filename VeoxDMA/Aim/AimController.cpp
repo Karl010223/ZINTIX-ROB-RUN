@@ -573,299 +573,68 @@ DebugInfo GetDebug()
     return g_debug;
 }
 
-// Dieselbe Dreierkette, die der Reader benutzt; dessen Funktion ist static
-// und von hier nicht sichtbar.
-static std::uintptr_t FindActiveUpdaterByNameLocal(std::uintptr_t game, const char* name)
+// Fast Reveal.
+//
+// Der Weg zum ScriptableObject fuehrt nicht ueber den Screen-Baum, sondern
+// direkt am BattleEntitiesUpdater entlang, den der Reader ohnehin gecacht hat:
+//
+//   BattleEntitiesUpdater + 0x68  -> BattleScreenContent
+//   BattleScreenContent  + 0x540  -> InventoryRevealViewDescriptions
+//
+// Beide Offsets sind am Dump geprueft (_battleScreenContent und
+// <RevealViewDescriptions>k__BackingField).  Die frueheren Versuche ueber
+// Il2Cpp-Statics konnten nie funktionieren, weil ein Unity-Asset keine
+// statische Singleton-Instanz hat; die Suche durch den Updater-Baum war
+// deshalb der Umweg und ist jetzt entfallen, samt ihrer Rundreisen.
+//
+// Geschrieben werden nur Zeitspannen, nie Zustands- oder Fertig-Signale --
+// RevealingCount auf 0 zu setzen hatte das Aufdecken abgewuergt statt es zu
+// beschleunigen.
+static bool PatchRevealDescriptions(std::uintptr_t battleUpdater)
 {
-    if (game <= 0x10000 || !name || !*name) return 0;
-    const std::uintptr_t list = RobRunMemory::ReadPtr(game + rr::Game::ActiveUpdaters);
-    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
-    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
-    if (array <= 0x10000 || count <= 0 || count > 512) return 0;
+    if (battleUpdater <= 0x10000) return false;
 
-    // Dieselbe Kette wie im Reader, und mit demselben Problem: sequentiell
-    // gelesen sind das bei 40 Updatern ueber 160 DMA-Anfragen zu je etwa 2 ms.
-    // Diese Funktion laeuft waehrend des Lootens, also genau dann, wenn das
-    // Bild nicht ruckeln soll.  Ueber die Eintraege hinweg ist die Kette
-    // unabhaengig, darum ebenenweise als Scatter: vier Durchgaenge statt 160
-    // Einzelanfragen.
-    const std::size_t n = static_cast<std::size_t>(count);
-    std::vector<std::uintptr_t> lvl(n, 0), next(n, 0), elems(n, 0);
-    {
-        Memory::ScopedScatter scatter(TargetProcess);
-        if (!scatter.handle) return 0;
-        for (std::size_t i = 0; i < n; ++i)
-            TargetProcess.AddScatterReadRequest(scatter,
-                array + rr::Array::vector + i * rr::Array::stride,
-                &lvl[i], sizeof(std::uintptr_t));
-        TargetProcess.ExecuteReadScatter(scatter);
-    }
-    elems = lvl;   // Ebene 0 wird unten mitgeprueft
+    const std::uintptr_t content = RobRunMemory::ReadPtr(
+        battleUpdater + rr::BattleEntitiesUpdater::BattleScreenContent);
+    if (content <= 0x10000) return false;
 
-    const std::uintptr_t steps[3] = {
-        rr::UpdaterChain::a_step, rr::UpdaterChain::b_step, rr::UpdaterChain::c_step };
-    for (const std::uintptr_t step : steps) {
-        std::fill(next.begin(), next.end(), 0);
-        Memory::ScopedScatter scatter(TargetProcess);
-        if (!scatter.handle) break;
-        bool any = false;
-        for (std::size_t i = 0; i < n; ++i) {
-            if (lvl[i] <= 0x10000) continue;
-            TargetProcess.AddScatterReadRequest(scatter,
-                lvl[i] + step, &next[i], sizeof(std::uintptr_t));
-            any = true;
-        }
-        if (any) TargetProcess.ExecuteReadScatter(scatter);
-        lvl.swap(next);
-    }
+    const std::uintptr_t inst = RobRunMemory::ReadPtr(
+        content + rr::BattleScreenContent::RevealViewDescriptions);
+    if (inst <= 0x10000) return false;
 
-    // Erst das Listenelement selbst pruefen, dann das Kettenende -- der
-    // Reveal-Updater koennte direkt in der Liste stehen.
-    for (std::size_t i = 0; i < n; ++i)
-        if (elems[i] > 0x10000 && Il2Cpp::IsClass(elems[i], name)) return elems[i];
-    for (std::size_t i = 0; i < n; ++i)
-        if (lvl[i] > 0x10000 && Il2Cpp::IsClass(lvl[i], name)) return lvl[i];
-    return 0;
-}
+    // Verzoegerung zwischen den Zellen auf der Hauptinstanz.
+    const float cellDelay = 0.0001f;
+    TargetProcess.Write(
+        inst + rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder, cellDelay);
 
-// Der Abzug der 40 Top-Level-Updater zeigte: dort steht nur Infrastruktur,
-// und ScreenManager ist der einzige Einstieg ins UI.  Die bestehende
-// "UpdaterChain" ist dabei kein Feldpfad, sondern ein hartverdrahteter Index:
-// ScreenManager+0x50 ist _currentUpdater (im Dump bestaetigt), dahinter liegt
-// ein Array von Kind-Updatern, und +0x90 greift dessen Element 14.  Statt
-// blind auf eine Position zu greifen, wird das Array hier nach Klassennamen
-// durchsucht -- und bei Misserfolg einmal vollstaendig protokolliert, damit
-// der Baum bekannt ist und nicht geraten werden muss.
-static std::uintptr_t FindUpdaterInScreenTree(std::uintptr_t game, const char* name)
-{
-    if (game <= 0x10000 || !name) return 0;
-    const std::uintptr_t sm = FindActiveUpdaterByNameLocal(game, "ScreenManager");
-    if (sm <= 0x10000) return 0;
-    const std::uintptr_t current = RobRunMemory::ReadPtr(sm + 0x50); // _currentUpdater
-    if (current <= 0x10000) return 0;
+    namespace rv = rr::InventoryRevealViewDescriptions;
+    const std::uintptr_t list = RobRunMemory::ReadPtr(inst + rv::Items);
+    if (list <= 0x10000) return true;
+    const std::uintptr_t items = RobRunMemory::ReadPtr(list + rr::List::items);
+    const std::int32_t size = RobRunMemory::ReadInt32(list + rr::List::count);
+    if (items <= 0x10000 || size <= 0 || size > 500) return true;
 
-    // Breitensuche ueber den Updater-Baum, ebenenweise als Scatter.
-    //
-    // Die Vorgaengerfassung ging nur zwei Ebenen tief und las dabei jeden
-    // Kindzeiger einzeln.  Der Inventar-Screen haengt aber womoeglich tiefer
-    // (Screen -> Panel -> Inventar -> Reveal), und sequentiell waere jede
-    // weitere Ebene unbezahlbar gewesen.  Mit Scatter kostet eine Ebene nur
-    // wenige Rundreisen, unabhaengig davon, wie viele Knoten sie hat.
-    //
-    // Zwei Bauweisen kommen vor und werden beide probiert: eine List<IUpdater>
-    // auf 0x20 (so halten es die UpdaterPoolItem-Komposite, darunter
-    // InventoryCellsRevealUpdater selbst) und ein direktes Array auf 0x18 (so
-    // haengt _currentUpdater seine Kinder).
-    constexpr int kMaxDepth = 4;
-    constexpr std::size_t kMaxNodes = 256;
-    constexpr std::int32_t kMaxChildren = 64;
-
-    static bool dumped = false;
-    const bool wantDump = !dumped;
-
-    std::vector<std::uintptr_t> level{ current };
-    std::vector<std::uintptr_t> seen{ current };
-    std::uintptr_t hit = 0;
-
-    for (int depth = 0; depth < kMaxDepth && !level.empty(); ++depth) {
-        const std::size_t n = level.size();
-
-        // Beide Kandidaten-Zeiger je Knoten in einem Durchgang.
-        std::vector<std::uintptr_t> listPtr(n, 0), arrPtr(n, 0);
-        {
-            Memory::ScopedScatter sc(TargetProcess);
-            if (!sc.handle) break;
-            for (std::size_t i = 0; i < n; ++i) {
-                TargetProcess.AddScatterReadRequest(sc, level[i] + 0x20, &listPtr[i], sizeof(std::uintptr_t));
-                TargetProcess.AddScatterReadRequest(sc, level[i] + 0x18, &arrPtr[i], sizeof(std::uintptr_t));
-            }
-            TargetProcess.ExecuteReadScatter(sc);
-        }
-
-        // Fuer die List-Variante noch items und count.
-        std::vector<std::uintptr_t> listItems(n, 0);
-        std::vector<std::int32_t> listCount(n, 0), arrCount(n, 0);
-        {
-            Memory::ScopedScatter sc(TargetProcess);
-            if (!sc.handle) break;
-            for (std::size_t i = 0; i < n; ++i) {
-                if (listPtr[i] > 0x10000) {
-                    TargetProcess.AddScatterReadRequest(sc, listPtr[i] + rr::List::items,
-                        &listItems[i], sizeof(std::uintptr_t));
-                    TargetProcess.AddScatterReadRequest(sc, listPtr[i] + rr::List::count,
-                        &listCount[i], sizeof(std::int32_t));
-                }
-                if (arrPtr[i] > 0x10000)
-                    TargetProcess.AddScatterReadRequest(sc, arrPtr[i] + 0x18,
-                        &arrCount[i], sizeof(std::int32_t));
-            }
-            TargetProcess.ExecuteReadScatter(sc);
-        }
-
-        // Alle Kindzeiger beider Bauweisen in einem Durchgang.
-        struct Slot { std::size_t parent; std::uintptr_t addr; };
-        std::vector<Slot> slots;
-        for (std::size_t i = 0; i < n; ++i) {
-            if (listItems[i] > 0x10000 && listCount[i] > 0 && listCount[i] <= kMaxChildren)
-                for (std::int32_t k = 0; k < listCount[i]; ++k)
-                    slots.push_back({ i, listItems[i] + rr::Array::vector +
-                        static_cast<std::uintptr_t>(k) * rr::Array::stride });
-            if (arrPtr[i] > 0x10000 && arrCount[i] > 0 && arrCount[i] <= kMaxChildren)
-                for (std::int32_t k = 0; k < arrCount[i]; ++k)
-                    slots.push_back({ i, arrPtr[i] + 0x20 +
-                        static_cast<std::uintptr_t>(k) * 8 });
-            if (slots.size() > kMaxNodes * 2) break;
-        }
-        if (slots.empty()) break;
-
-        std::vector<std::uintptr_t> kids(slots.size(), 0);
-        {
-            Memory::ScopedScatter sc(TargetProcess);
-            if (!sc.handle) break;
-            for (std::size_t i = 0; i < slots.size(); ++i)
-                TargetProcess.AddScatterReadRequest(sc, slots[i].addr, &kids[i], sizeof(std::uintptr_t));
-            TargetProcess.ExecuteReadScatter(sc);
-        }
-
-        std::vector<std::uintptr_t> nextLevel;
-        for (std::size_t i = 0; i < kids.size(); ++i) {
-            const std::uintptr_t k = kids[i];
-            if (k <= 0x10000) continue;
-            if (std::find(seen.begin(), seen.end(), k) != seen.end()) continue;
-            seen.push_back(k);
-            const std::string cn = Il2Cpp::ClassNameOf(k);
-            if (wantDump && !cn.empty())
-                DLOG("Reveal-Baum[%d] %s", depth, cn.c_str());
-            if (!hit && cn == name) hit = k;
-            if (nextLevel.size() < kMaxNodes) nextLevel.push_back(k);
-            if (seen.size() > kMaxNodes * 2) break;
-        }
-        if (hit) break;
-        level.swap(nextLevel);
-    }
-
-    if (wantDump) {
-        dumped = true;
-        DLOG("Reveal-Suche: Start=%s, %zu Knoten besucht, %s",
-             Il2Cpp::ClassNameOf(current).c_str(), seen.size(),
-             hit ? "gefunden" : "NICHT gefunden");
-    }
-    return hit;
-}
-
-// Fast Reveal, echter Weg.  Die bisherige Auflsoung ueber Il2Cpp-Statics
-// konnte nie funktionieren: InventoryRevealViewDescriptions ist ein
-// ScriptableObject, also ein Unity-Asset ohne statische Singleton-Instanz.
-// Erreichbar ist es nur ueber InventoryCellsRevealUpdater._viewDescriptions.
-// Und der eigentliche Hebel sind die Slot-Updater: ihre Zustandsmaschine
-// (Close -> Scan -> Preview -> Open) wartet auf _scanEndTime, _shineEndTime
-// und _iconRevealEndTime.  Dauern und Endzeiten auf 0 lassen jede Phase im
-// naechsten Update fertig werden -- im echten Spiel-UI, nicht im Overlay.
-static bool PatchRevealUpdater(std::uintptr_t updater)
-{
-    namespace cu = rr::InventoryCellsRevealUpdater;
-    namespace su = rr::InventoryCellsRevealSlotUpdater;
-    const float zeroF = 0.0f;
-    bool touched = false;
-
-    // Zellen-Verzoegerung auf dem ScriptableObject.  Offset 0x58 ist aus dem
-    // Dump bestaetigt; falsch war nur, woher die Instanz kam.
-    const std::uintptr_t descs = RobRunMemory::ReadPtr(updater + cu::ViewDescriptions);
-    if (descs > 0x10000) {
-        const float tinyT = 0.001f;
-        TargetProcess.Write(
-            descs + rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder, tinyT);
-        touched = true;
-
-        // Dauern je Seltenheitsstufe.  Dieser Code existierte schon, war aber
-        // unerreichbar, weil die Instanz ueber Il2Cpp-Statics gesucht wurde.
-        // Die Offsets sind am Dump geprueft: Pair ist ein Struct der Groesse
-        // 0x18 mit Description auf 0x10, RevealShineFxSettings.Duration liegt
-        // auf 0x28 (also desc+0x18+0x28) und IconRevealFxSettings.Duration auf
-        // 0x18 (also desc+0x50+0x18).
-        namespace rv = rr::InventoryRevealViewDescriptions;
-        const std::uintptr_t dlist = RobRunMemory::ReadPtr(descs + rv::Items);
-        if (dlist > 0x10000) {
-            const std::uintptr_t darr = RobRunMemory::ReadPtr(dlist + rr::List::items);
-            const std::int32_t dn = RobRunMemory::ReadInt32(dlist + rr::List::count);
-            if (darr > 0x10000 && dn > 0 && dn <= 64) {
-                for (std::int32_t d = 0; d < dn; ++d) {
-                    const std::uintptr_t pair =
-                        darr + 0x20 + static_cast<std::uintptr_t>(d) * rv::Stride;
-                    const std::uintptr_t desc = RobRunMemory::ReadPtr(pair + rv::PairDesc);
-                    if (desc <= 0x10000) continue;
-                    TargetProcess.Write(desc + 0x40, tinyT); // Shine.Duration
-                    TargetProcess.Write(desc + 0x68, tinyT); // IconReveal.Duration
-                }
-            }
-        }
-    }
-
-    const std::uintptr_t list = RobRunMemory::ReadPtr(updater + cu::Updaters);
-    if (list <= 0x10000) return touched;
-    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
-    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
-    if (array <= 0x10000 || count <= 0 || count > 256) return touched;
-
+    const float zero = 0.0f;
     int patched = 0;
-    for (std::int32_t i = 0; i < count; ++i) {
-        const std::uintptr_t slot = RobRunMemory::ReadPtr(
-            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
-        if (slot <= 0x10000) continue;
-        if (!Il2Cpp::IsClass(slot, "InventoryCellsRevealSlotUpdater")) continue;
-        // Dauern auf einen winzigen POSITIVEN Wert, nicht auf 0.  Eine 0
-        // koennte als "keine Phase" gelesen werden und die Phase samt
-        // Ansichtserzeugung ueberspringen -- derselbe Fehler wie beim
-        // RevealingCount, wo ein gesetztes Fertig-Signal das Aufdecken
-        // abgewuergt hat, statt es zu beschleunigen.
-        const float tiny = 0.001f;
-        TargetProcess.Write(slot + su::ScanDuration, tiny);
-        TargetProcess.Write(slot + su::ShineDuration, tiny);
-        TargetProcess.Write(slot + su::IconRevealDuration, tiny);
-        // Endzeiten sind Zeitstempel, keine Zustandsflags: ein Wert in der
-        // Vergangenheit laesst die laufende Phase sofort ablaufen und kann
-        // nichts abschalten.
-        TargetProcess.Write(slot + su::ScanEndTime, zeroF);
-        TargetProcess.Write(slot + su::ShineEndTime, zeroF);
-        TargetProcess.Write(slot + su::IconRevealEndTime, zeroF);
+    for (std::int32_t i = 0; i < size; ++i) {
+        const std::uintptr_t pair = items + 0x20 +
+            static_cast<std::uintptr_t>(i) * rv::Stride;
+        const std::uintptr_t desc = RobRunMemory::ReadPtr(pair + rv::PairDesc);
+        if (desc <= 0x10000) continue;
+        // Shine-Dauer: ShineSettings auf 0x18, darin Duration auf 0x28.
+        TargetProcess.Write(desc + 0x40, zero);
+        // Icon-Dauer: IconRevealSettings auf 0x50, darin Duration auf 0x18.
+        TargetProcess.Write(desc + 0x68, zero);
         ++patched;
     }
-    static int s_logged = 0;
-    if (patched && s_logged < 5) {
-        ++s_logged;
-        DLOG("Fast Reveal: %d Slot-Updater auf 0 gesetzt (descs=0x%llx)",
-             patched, (unsigned long long)descs);
-    }
-    return touched || patched > 0;
-}
 
-// Einmaliger Abzug der Top-Level-Updater.  FindActiveUpdaterByName laeuft nur
-// eine feste Dreierkette ab; findet es den Reveal-Updater nicht, zeigt diese
-// Liste, was ueberhaupt erreichbar ist, statt dass ich den Pfad rate.
-static void DumpActiveUpdatersOnce(std::uintptr_t game)
-{
-    static bool done = false;
-    if (done || game <= 0x10000) return;
-    done = true;
-    const std::uintptr_t list = RobRunMemory::ReadPtr(game + rr::Game::ActiveUpdaters);
-    const std::uintptr_t array = RobRunMemory::ReadPtr(list + rr::List::items);
-    const std::int32_t count = RobRunMemory::ReadInt32(list + rr::List::count);
-    if (array <= 0x10000 || count <= 0 || count > 512) {
-        DLOG("ActiveUpdaters: nicht lesbar (list=0x%llx array=0x%llx count=%d)",
-             (unsigned long long)list, (unsigned long long)array, (int)count);
-        return;
+    static int s_logged = 0;
+    if (s_logged < 3) {
+        ++s_logged;
+        DLOG("Fast Reveal: %d Beschreibungen gepatcht (content=0x%llx inst=0x%llx)",
+             patched, (unsigned long long)content, (unsigned long long)inst);
     }
-    DLOG("ActiveUpdaters: %d Eintraege", (int)count);
-    for (std::int32_t i = 0; i < count && i < 64; ++i) {
-        const std::uintptr_t a = RobRunMemory::ReadPtr(
-            array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
-        const std::uintptr_t b = RobRunMemory::ReadPtr(a + rr::UpdaterChain::a_step);
-        const std::uintptr_t c = RobRunMemory::ReadPtr(b + rr::UpdaterChain::b_step);
-        const std::uintptr_t u = RobRunMemory::ReadPtr(c + rr::UpdaterChain::c_step);
-        DLOG("  [%d] a=%s  kette=%s", (int)i,
-             Il2Cpp::ClassNameOf(a).c_str(),
-             u > 0x10000 ? Il2Cpp::ClassNameOf(u).c_str() : "-");
-    }
+    return true;
 }
 
 static void TickInstantLoot()
@@ -918,129 +687,21 @@ static void TickInstantLoot()
 
     } // wantLoot
 
-    // Patch InventoryRevealViewDescriptions so loot slots appear instantly
-    // after a container is opened (skip scan/shine/icon animation phases).
+    // Fast Reveal: die Anzeigedauern auf der ScriptableObject-Instanz
+    // herabsetzen, erreichbar ueber den gecachten BattleEntitiesUpdater.
+    // Siehe PatchRevealDescriptions.
+    //
+    // Alles, was hier frueher stand, ist entfallen: die Aufloesung ueber
+    // Il2Cpp-Statics (konnte nicht funktionieren, Unity-Asset ohne statische
+    // Instanz), die Suche durch den Updater- und Screen-Baum (war der Umweg
+    // dorthin) und der Abzug der Top-Level-Updater (diente nur dieser Suche).
+    // Damit verschwinden auch deren Rundreisen aus dem Aim-Worker.
     if (wantReveal) {
-        if (!snap->reveals.empty()) DumpActiveUpdatersOnce(snap->game);
-        {
-            // Die Suche braucht einen Ausloeser, keinen Takt.  Vorher lief sie
-            // alle 2 s und scannte dabei 40 Top-Level-Updater plus den ganzen
-            // Screen-Baum: ueber 300 sequentielle DMA-Lesungen zu je 2 bis 3 ms,
-            // also rund eine Sekunde DMA-Zeit im Aim-Worker -- genau das war
-            // das neue Ruckeln.  Der Reveal-Updater existiert ohnehin nur,
-            // WAEHREND ein Container offen ist, und das weiss der Reader schon.
-            // Eigener Zeitstempel: das "now" des Reveal-Blocks wird erst
-            // weiter unten deklariert, hinter dieser Suche.
-            const std::uint64_t searchNow = GetTickCount64();
-            static std::uintptr_t cachedRevealUpdater = 0;
-            static std::uint64_t searchStamp = 0;
-            static int searchTries = 0;
-            const bool containerOpen = !snap->reveals.empty();
-
-            if (!containerOpen) {
-                // Beides zuruecksetzen.  Nur searchTries zu leeren und den
-                // Zeiger zu behalten hiess: PatchRevealUpdater schreibt
-                // weiter auf ein Objekt, das das Spiel beim Schliessen des
-                // Containers zerstoert und dessen Speicher es recycelt haben
-                // kann -- also Floats in ein fremdes Objekt.
-                searchTries = 0;
-                cachedRevealUpdater = 0;
-            } else if (cachedRevealUpdater > 0x10000 &&
-                       !Il2Cpp::IsClass(cachedRevealUpdater, "InventoryCellsRevealUpdater")) {
-                cachedRevealUpdater = 0;    // recycelt
-            }
-
-            if (containerOpen && cachedRevealUpdater <= 0x10000 &&
-                searchTries < 6 && searchNow - searchStamp > 3000) {
-                searchStamp = searchNow;
-                ++searchTries;
-                // Der Abzug hat bewiesen, dass in den 40 Top-Level-Updatern
-                // nur Infrastruktur steht -- der Vorab-Scan dort kostete nur
-                // 160 Lesungen und konnte nie etwas finden.  Direkt in den
-                // Screen-Baum, und zwar jetzt zum richtigen Zeitpunkt:
-                // _currentUpdater zeigt auf den gerade aktiven Screen, und
-                // das ist nur bei offenem Container der Inventar-Screen.
-                cachedRevealUpdater = FindUpdaterInScreenTree(
-                    snap->game, "InventoryCellsRevealUpdater");
-                if (cachedRevealUpdater <= 0x10000 && searchTries == 6)
-                    DLOG("Fast Reveal: nach 6 Versuchen nicht gefunden, Suche "
-                         "ruht bis zum naechsten Container");
-            }
-            const std::uintptr_t ru = containerOpen ? cachedRevealUpdater : 0;
-            static int s_rep = 0;
-            if (ru > 0x10000) {
-                PatchRevealUpdater(ru);
-            } else if (s_rep < 3) {
-                ++s_rep;
-                DLOG("Fast Reveal: InventoryCellsRevealUpdater weder in der "
-                     "Updater-Kette noch im Screen-Baum -- siehe Reveal-Suche");
-            }
-        }
-        static std::uintptr_t cachedRevealDescs = 0;
         static std::uint64_t revealStamp = 0;
         const std::uint64_t now = GetTickCount64();
-        if (now - revealStamp < 2000) return;
-        revealStamp = now;
-
-        if (!cachedRevealDescs) {
-            const std::uintptr_t klass =
-                Il2Cpp::FindClassByName("InventoryRevealViewDescriptions");
-            std::uintptr_t statics = 0;
-            if (klass) {
-                statics = Il2Cpp::StaticFields(klass);
-                if (statics)
-                    cachedRevealDescs = RobRunMemory::ReadPtr(statics);
-            }
-            // Bisher scheiterte das stillschweigend.  Ohne diese Zeile sieht
-            // man im Log nicht, dass der Timing-Patch nie geschrieben wird --
-            // und genau das war der Fall: "Schreibprobe" hat nie geloggt, weil
-            // die Funktion hier davor ausstieg.
-            if (cachedRevealDescs <= 0x10000) {
-                static int s_miss = 0;
-                if (s_miss < 3) {
-                    ++s_miss;
-                    DLOG("Fast Reveal: InventoryRevealViewDescriptions nicht "
-                         "aufloesbar (klass=0x%llx statics=0x%llx) -- "
-                         "Timing-Patch entfaellt, RevealingCount-Weg im Reader "
-                         "bleibt aktiv",
-                         (unsigned long long)klass, (unsigned long long)statics);
-                }
-            }
-        }
-        if (cachedRevealDescs <= 0x10000) { cachedRevealDescs = 0; return; }
-
-        namespace rv = rr::InventoryRevealViewDescriptions;
-
-        // Cell delay on the container itself (TimeToOneCellBorder).
-        // Write to the instance, NOT to individual descriptions at +0x58
-        // (that offset on a description is GlowColor and will crash).
-        const float nearZero = 0.0001f;
-        const float zero = 0.0f;
-        TargetProcess.Write(cachedRevealDescs + 0x58, nearZero);
-
-        // Der Schreibtest sitzt jetzt im Reader an RevealingCount, wo wir
-        // ohnehin schreiben und wo die Stelle garantiert erreicht wird.  Die
-        // frueher hier stehende Probe an +0x58 war doppelt schaedlich: sie lag
-        // hinter der Klassenauflsoung und lief daher nie, und ein falsches
-        // Negativ von ihr haette ueber g_writeCapable den Reveal-Schreibweg im
-        // Reader mit abgeschaltet.
-
-        const std::uintptr_t list = RobRunMemory::ReadPtr(
-            cachedRevealDescs + rv::Items);
-        if (list <= 0x10000) { cachedRevealDescs = 0; return; }
-        const std::uintptr_t items = RobRunMemory::ReadPtr(list + 0x10);
-        const int count = RobRunMemory::ReadInt32(list + 0x18);
-        if (items <= 0x10000 || count <= 0 || count > 500) { cachedRevealDescs = 0; return; }
-
-        for (int i = 0; i < count; i++) {
-            const std::uintptr_t pair = items + 0x20 + (std::uintptr_t)i * rv::Stride;
-            const std::uintptr_t desc = RobRunMemory::ReadPtr(pair + rv::PairDesc);
-            if (desc <= 0x10000) continue;
-
-            // Shine duration (inline struct 0x18 + 0x28 = desc + 0x40)
-            TargetProcess.Write(desc + 0x40, zero);
-            // Icon duration (inline struct 0x50 + 0x18 = desc + 0x68)
-            TargetProcess.Write(desc + 0x68, zero);
+        if (now - revealStamp >= 2000) {
+            revealStamp = now;
+            PatchRevealDescriptions(snap->battleEntitiesUpdater);
         }
     }
 }

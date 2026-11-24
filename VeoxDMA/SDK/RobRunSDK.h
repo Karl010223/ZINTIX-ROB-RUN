@@ -441,6 +441,18 @@ inline constexpr std::uintptr_t _entitiesModelsUpdaters     = 0x30;  // Dictiona
 inline constexpr std::uintptr_t _entitiesViewsUpdaters      = 0x38;  // Dictionary<int, IUpdater>
 inline constexpr std::uintptr_t _mixingCameraBlendUpdater   = 0x100; // MixingCameraBlendUpdater
 inline constexpr std::uintptr_t _characterEntityViews       = 0x110; // Dictionary<int, view>
+
+// Der Weg zum Reveal-ScriptableObject.  Am Dump geprueft:
+// BattleEntitiesUpdater._battleScreenContent auf 0x68, und darin
+// BattleScreenContent.<RevealViewDescriptions>k__BackingField auf 0x540.
+// Darueber ist InventoryRevealViewDescriptions erreichbar -- ein Unity-Asset
+// hat keine statische Singleton-Instanz, weshalb der frueher versuchte Weg
+// ueber Il2Cpp-Statics nie funktionieren konnte.
+inline std::uintptr_t BattleScreenContent = 0x68;
+}
+
+namespace BattleScreenContent {
+inline std::uintptr_t RevealViewDescriptions = 0x540; // InventoryRevealViewDescriptions
 }
 
 // Updater list chain:
