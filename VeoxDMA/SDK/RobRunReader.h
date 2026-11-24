@@ -22,6 +22,12 @@ struct EntityData {
     bool isPartyMember = false;
     bool isClanMate = false;
     Vector3 position{};
+    // Geglaettete Weltgeschwindigkeit in m/s.  Der Render-Thread rechnet damit
+    // die Pipeline-Latenz heraus: ein veroeffentlichter Snapshot ist beim
+    // Zeichnen schon 10 bis 30 ms alt, und bei Laufgeschwindigkeit sind das
+    // 5 bis 15 cm Rueckstand -- sichtbar als "das ESP haengt hinter dem
+    // Gegner".  Siehe stampMs und die Extrapolation in PlayerEsp.
+    Vector3 velocity{};
     Vector3 lookDirection{};
     float pitch = 0.f;
     float yaw = 0.f;

@@ -24,11 +24,35 @@ static ImVec2 MeasureText(const char* text, float size)
 	return font->CalcTextSizeA(size, FLT_MAX, 0.f, text);
 }
 
+// Vorhalt gegen die Pipeline-Latenz.
+//
+// Der Reader liest die Pose, veroeffentlicht einen Snapshot, und erst danach
+// zeichnet dieser Thread ihn.  Beim Zeichnen ist der Snapshot typischerweise
+// 10 bis 30 ms alt; bei Laufgeschwindigkeit sind das 5 bis 15 cm, und genau
+// das sieht man als "das ESP haengt hinter dem Gegner".  Die Kameramatrix ist
+// bereits frisch pro Frame, der verbleibende Fehler ist also die Eigenbewegung
+// des Gegners seit der Abtastung.  Diese wird hier herausgerechnet: Position
+// plus Geschwindigkeit mal Alter des Snapshots.
+//
+// Der Wert gilt jeweils fuer EINE Entity und wird von LeadScope gesetzt und
+// beim Verlassen des Schleifendurchlaufs wieder geleert -- auch bei continue.
+// Alles ausserhalb der Entity-Schleife zeichnet damit unveraendert.
+static thread_local Vector3 g_lead{};
+
+struct LeadScope
+{
+	explicit LeadScope(const Vector3& v) { g_lead = v; }
+	~LeadScope() { g_lead = Vector3{}; }
+	LeadScope(const LeadScope&) = delete;
+	LeadScope& operator=(const LeadScope&) = delete;
+};
+
 static bool Project(const Matrix4x4& viewProjection, const Vector3& world,
 	int width, int height, ImVec2& out)
 {
+	const Vector3 lead{ world.x + g_lead.x, world.y + g_lead.y, world.z + g_lead.z };
 	Vector2 screen;
-	if (!RobRunReader::ProjectWorld(viewProjection, world, width, height, screen))
+	if (!RobRunReader::ProjectWorld(viewProjection, lead, width, height, screen))
 		return false;
 	out = ImVec2(screen.x, screen.y);
 	return true;
@@ -202,6 +226,18 @@ static void DrawPlayerChams(ImDrawList* dl, const RobRunReader::EntityData& ent,
 		const int safeBoneCount = static_cast<int>(ent.boneWorldMatrices.size());
 		CharacterMesh::Skin(g_charMesh, ent.boneWorldMatrices.data(),
 			safeBoneCount, activeBoneMap, skinned.data());
+
+		// CharacterMesh::Draw projiziert selbst und geht an Project() vorbei,
+		// bekaeme den Vorhalt also nicht -- die Chams wuerden hinter dem
+		// Skelett zurueckbleiben.  Darum hier direkt auf die geskinnten
+		// Punkte.  Nur wenn ueberhaupt ein Vorhalt anliegt.
+		if (g_lead.x != 0.f || g_lead.y != 0.f || g_lead.z != 0.f) {
+			for (auto& v : skinned) {
+				v.x += g_lead.x;
+				v.y += g_lead.y;
+				v.z += g_lead.z;
+			}
+		}
 
 		if (CharacterMesh::Draw(dl, g_charMesh, skinned.data(), vp,
 			screenW, screenH, chamsCol))
@@ -589,6 +625,35 @@ void DrawPlayers()
 	thread_local std::vector<TextSeg> lookSeg;
 	thread_local std::string segFull;
 
+	// Einmal pro Frame, nicht pro Gegner: alle Gegner teilen denselben
+	// Snapshot und damit dasselbe Alter.
+	const std::uint64_t frameNowMs = GetTickCount64();
+
+	// Wirkung des Vorhalts messbar machen.  Ohne diese Zeile waere "liegt es
+	// jetzt genauer auf dem Gegner" wieder nur Gefuehlssache -- und genau das
+	// hat heute mehrere Builds gekostet.  Einmal pro Sekunde.
+	{
+		static std::uint64_t s_logMs = 0;
+		static std::uint64_t s_ageSum = 0; static int s_ageN = 0;
+		static float s_leadSum = 0.f; static int s_leadN = 0;
+		const std::uint64_t age = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
+			? (frameNowMs - snapshot->stampMs) : 0;
+		s_ageSum += age; ++s_ageN;
+		for (const auto& e : snapshot->entities) {
+			const float sp = std::sqrt(e.velocity.x*e.velocity.x +
+				e.velocity.y*e.velocity.y + e.velocity.z*e.velocity.z);
+			if (sp > 0.1f) { s_leadSum += sp * (std::min(age, (std::uint64_t)60) / 1000.0f); ++s_leadN; }
+		}
+		if (s_logMs == 0) s_logMs = frameNowMs;
+		if (frameNowMs - s_logMs >= 1000) {
+			DLOG("ESP-Vorhalt: Snapshot im Mittel %llu ms alt, %d bewegte Gegner, "
+				 "mittlerer Vorhalt %.1f cm",
+				 (unsigned long long)(s_ageN ? s_ageSum / s_ageN : 0), s_leadN,
+				 s_leadN ? (s_leadSum / s_leadN) * 100.0f : 0.0f);
+			s_logMs = frameNowMs; s_ageSum = 0; s_ageN = 0; s_leadSum = 0.f; s_leadN = 0;
+		}
+	}
+
 	for (const auto& ent : snapshot->entities)
 	{
 		if (ent.entityId == localId)
@@ -607,6 +672,21 @@ void DrawPlayers()
 		if (roleLabel == "Civilian" && !pcfg.ShowCivilians) continue;
 		if (roleLabel == "Hubber" && !pcfg.ShowHubbers) continue;
 
+		// Alter des Snapshots in Sekunden, gedeckelt.  Der Deckel ist die
+		// Sicherung: haengt der Reader einmal, darf das Skelett nicht quer
+		// ueber die Karte geschleudert werden.  60 ms sind grosszuegig ueber
+		// dem Normalfall von 10 bis 30 ms.
+		const std::uint64_t ageMs = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
+			? (frameNowMs - snapshot->stampMs) : 0;
+		const float leadSec = std::min(ageMs, (std::uint64_t)60) / 1000.0f;
+		const LeadScope leadScope(Vector3{
+			ent.velocity.x * leadSec,
+			ent.velocity.y * leadSec,
+			ent.velocity.z * leadSec });
+
+		// Bewusst OHNE Vorhalt: die Entfernung beschreibt, wo der Gegner
+		// gemessen wurde, nicht wo er gleich sein wird.  Ein Vorhalt hier
+		// liesse die Anzeige an der Reichweitengrenze flackern.
 		const Vector3 entPos = ent.position;
 
 		const float distF = Distance(entPos, localPos);
@@ -786,9 +866,12 @@ void DrawPlayers()
 
 		if (!boxValid)
 		{
+			// Ueber Project(), nicht direkt ueber ProjectWorld: sonst bekaeme
+			// die Box den Vorhalt nicht und wuerde hinter dem Skelett
+			// zurueckbleiben.
 			auto projector = [&](const Vector3& world, float& sx, float& sy) {
-				Vector2 screen;
-				if (!RobRunReader::ProjectWorld(viewProjection, world, screenW, screenH, screen))
+				ImVec2 screen;
+				if (!Project(viewProjection, world, screenW, screenH, screen))
 					return false;
 				sx = screen.x;
 				sy = screen.y;

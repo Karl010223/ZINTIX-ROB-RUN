@@ -1107,8 +1107,28 @@ void RunServerLoop(int port)
 			auto q = filename.find('?');
 			if (q != std::string::npos) filename = filename.substr(0, q);
 
-			// Security: prevent path traversal
-			if (filename.find("..") == std::string::npos && !filename.empty()) {
+			// Pfadsicherheit.  Die alte Pruefung suchte nur nach ".." und war
+			// damit wirkungslos: std::filesystem::path::operator/ ersetzt die
+			// linke Seite VOLLSTAENDIG, sobald die rechte absolut ist.  Eine
+			// Anfrage "GET /maps/C:/Windows/win.ini" enthaelt kein "..",
+			// liefert aber fullPath = "C:/Windows/win.ini" -- das
+			// Kartenverzeichnis faellt weg.  Der Server lauscht auf
+			// INADDR_ANY, also konnte jeder im Netz jede Datei der Platte
+			// lesen.
+			//
+			// Statt Zeichenfolgen zu filtern wird jetzt gegen dieselbe
+			// Whitelist geprueft, die auch /api/setmap benutzt: ausgeliefert
+			// wird nur, was Radar::GetMapFiles() als Karte kennt.  Damit ist
+			// jede Form von Traversal strukturell ausgeschlossen, egal wie sie
+			// kodiert ist.
+			bool knownMap = false;
+			{
+				const auto& maps = Radar::GetMapFiles();
+				for (const auto& m : maps) {
+					if (m == filename) { knownMap = true; break; }
+				}
+			}
+			if (knownMap) {
 				std::filesystem::path fullPath = Radar::GetMapsDirectory() / filename;
 				std::ifstream f(fullPath, std::ios::binary);
 				if (f.is_open()) {

@@ -328,6 +328,8 @@ struct RigCacheEntry {
     Skeleton::BonePoints smoothedPoints;
     bool smoothedValid = false;
     Vector3 lastSampledPos{};
+    std::uint64_t lastSampledMs = 0;
+    Vector3 smoothedVelocity{};
     std::vector<Matrix4x4> worldMatrices;
     std::vector<Matrix4x4> smoothedWorldMatrices;
 };
@@ -3112,6 +3114,12 @@ static void UpdateInternal()
                 rig.layoutStamp = 0;
                 rig.prevLocalValid = false;
                 rig.lastSampledPos = Vector3{};
+                // Ohne das waere die naechste Differenz "Position minus
+                // Ursprung" und damit eine gewaltige Scheingeschwindigkeit.
+                // Der 15-m/s-Deckel faengt sie zwar ab, aber sauberer ist es,
+                // die erste Abtastung nach einem Reset gar nicht zu werten.
+                rig.lastSampledMs = 0;
+                rig.smoothedVelocity = Vector3{};
                 rig.lastMotionTick = 0;
                 rig.animatorActive = true;
                 if (rig.poseFailureSince == 0)
@@ -3802,6 +3810,36 @@ static void UpdateInternal()
                     // Velocity-adaptive smoothing: smoothly scale alpha with movement distance
                     // to prevent binary toggle chatter while snapping on high-speed displacement / vehicles.
                     const float moveDist = Distance(rig.lastSampledPos, entity.position);
+
+                    // Geschwindigkeit aus zwei aufeinanderfolgenden Abtastungen.
+                    // Muss VOR dem Ueberschreiben von lastSampledPos stehen.
+                    // Der Rohwert schwankt von Zyklus zu Zyklus stark, darum
+                    // exponentiell geglaettet -- die Extrapolation soll die
+                    // Latenz herausrechnen, nicht Rauschen verstaerken.
+                    if (rig.lastSampledMs != 0 && now > rig.lastSampledMs) {
+                        const float dtSec = (now - rig.lastSampledMs) / 1000.0f;
+                        if (dtSec > 0.002f && dtSec < 0.5f) {
+                            const Vector3 raw{
+                                (entity.position.x - rig.lastSampledPos.x) / dtSec,
+                                (entity.position.y - rig.lastSampledPos.y) / dtSec,
+                                (entity.position.z - rig.lastSampledPos.z) / dtSec };
+                            // Ueber 15 m/s ist kein Laufen mehr, sondern ein
+                            // Teleport, ein Respawn oder eine Fehlzuordnung --
+                            // daraus darf nie extrapoliert werden.
+                            const float sp2 = raw.x*raw.x + raw.y*raw.y + raw.z*raw.z;
+                            if (sp2 < 225.0f) {
+                                constexpr float kA = 0.45f;
+                                rig.smoothedVelocity.x = rig.smoothedVelocity.x * (1.0f - kA) + raw.x * kA;
+                                rig.smoothedVelocity.y = rig.smoothedVelocity.y * (1.0f - kA) + raw.y * kA;
+                                rig.smoothedVelocity.z = rig.smoothedVelocity.z * (1.0f - kA) + raw.z * kA;
+                            } else {
+                                rig.smoothedVelocity = Vector3{};
+                            }
+                        }
+                    }
+                    rig.lastSampledMs = now;
+                    entity.velocity = rig.smoothedVelocity;
+
                     rig.lastSampledPos = entity.position;
                     const bool snapPose = entity.inVehicle || (moveDist > 0.40f);
 
