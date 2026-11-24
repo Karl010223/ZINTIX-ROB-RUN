@@ -1204,15 +1204,27 @@ void Tick()
     // history rather than letting the map grow for the whole session.
     if (g_motion.size() > 512) g_motion.clear();
 
+    // Zaehler fuer jeden Ausschlussgrund.  dbg.reason landet nur im
+    // Wasserzeichen, nie in der Logdatei -- deshalb war der Aim-Pfad das
+    // einzige Subsystem ohne jede Beobachtbarkeit, und "no target in FOV"
+    // liess sich nicht von "alle acht Gegner per Rollenfilter verworfen"
+    // unterscheiden.  Genau das hat mich zu Vermutungen statt Messungen
+    // gezwungen.  Einmal pro Sekunde eine Zeile, nur wenn kein Ziel gefunden
+    // wurde, damit das Log im Normalbetrieb ruhig bleibt.
+    struct { int total, self, dead, knocked, role, invisible, tooFar,
+                 occluded, project, outsideFov; } rej{};
+    float nearestPx = -1.f;
+
     for (const auto& ent : snapshot->entities) {
-        if (ent.entityId == snapshot->localEntityId) continue;
-        if (ent.isDead) continue;
-        if (cfg.SkipKnocked && (ent.isKnockedDown || ent.isKnockedOut)) continue;
-        if (ShouldSkipByRole(ent, cfg)) continue;
+        ++rej.total;
+        if (ent.entityId == snapshot->localEntityId) { ++rej.self; continue; }
+        if (ent.isDead) { ++rej.dead; continue; }
+        if (cfg.SkipKnocked && (ent.isKnockedDown || ent.isKnockedOut)) { ++rej.knocked; continue; }
+        if (ShouldSkipByRole(ent, cfg)) { ++rej.role; continue; }
         // Visibility and wall occlusion gate
-        if (cfg.VisibleBonesOnly && !ent.visible) continue;
+        if (cfg.VisibleBonesOnly && !ent.visible) { ++rej.invisible; continue; }
         if (haveLocalPosition &&
-            Distance(ent.position, snapshot->localPosition) > cfg.MaxDistance) continue;
+            Distance(ent.position, snapshot->localPosition) > cfg.MaxDistance) { ++rej.tooFar; continue; }
 
         int activeBone = cfg.TargetBone;
         if (cfg.DynamicBoneFallback) {
@@ -1238,7 +1250,7 @@ void Tick()
                         break;
                     }
                 }
-                if (!altFound) continue;
+                if (!altFound) { ++rej.occluded; continue; }
             }
         }
         int leadMs = 0;
@@ -1262,8 +1274,10 @@ void Tick()
         sample.valid = true;
 
         Vector2 screen{};
-        if (!RobRunReader::ProjectWorld(viewProjection, point, width, height, screen))
+        if (!RobRunReader::ProjectWorld(viewProjection, point, width, height, screen)) {
+            ++rej.project;
             continue;
+        }
 
         if (ent.entityId == g_lastTarget) {
             lastValid = true;
@@ -1278,8 +1292,9 @@ void Tick()
 
         // Hard lock: the sticky target keeps its pick even when it leaves the
         // FOV ring, mirroring the reference's locked-target behaviour.
+        if (nearestPx < 0.f || distance < nearestPx) nearestPx = distance;
         const bool isLocked = cfg.HardLock && ent.entityId == g_lastTarget;
-        if (!isLocked && distance > radiusPixels) continue;
+        if (!isLocked && distance > radiusPixels) { ++rej.outsideFov; continue; }
         ++dbg.candidates;
 
         if (isLocked) {
@@ -1312,6 +1327,22 @@ void Tick()
     }
 
     if (!found) {
+        static std::uint64_t s_logStamp = 0;
+        const std::uint64_t logNow = GetTickCount64();
+        if (logNow - s_logStamp > 1000) {
+            s_logStamp = logNow;
+            DLOG("Aim: kein Ziel. %d Entities | selbst=%d tot=%d down=%d "
+                 "Rolle=%d unsichtbar=%d zuweit=%d verdeckt=%d Projektion=%d "
+                 "ausserhalbFOV=%d | Ring=%.0fpx naechstes=%.0fpx "
+                 "(Fov=%d MaxDist=%d IgnP=%d IgnCrim=%d IgnCiv=%d IgnHub=%d IgnTeam=%d)",
+                 rej.total, rej.self, rej.dead, rej.knocked, rej.role,
+                 rej.invisible, rej.tooFar, rej.occluded, rej.project,
+                 rej.outsideFov, radiusPixels, nearestPx,
+                 (int)cfg.Fov, (int)cfg.MaxDistance,
+                 (int)cfg.ExpIgnorePolice, (int)cfg.ExpIgnoreCriminal,
+                 (int)cfg.ExpIgnoreCivilian, (int)cfg.ExpIgnoreHubber,
+                 (int)cfg.ExpIgnoreTeammates);
+        }
         dbg.reason = "no target in FOV";
         stopAiming();
         resetSmoothing();
