@@ -575,12 +575,22 @@ DebugInfo GetDebug()
 
 static void TickInstantLoot()
 {
-    if (!ConfigInstance.World.InstantLoot) return;
+    // Zwei getrennte Funktionen, zwei getrennte Schalter.  Bis hierher hing der
+    // Reveal-Patch mit am InstantLoot-Gate: wer nur "Inhalte sofort anzeigen"
+    // (InstantReveal) einschaltete, bekam den Patch nie ins Spiel geschrieben --
+    // sichtbar wurde dann nur das Overlay-Panel, das der Reader fuellt, weil
+    // ReadLootReveals an InstantReveal haengt.  Genau das war "Fast Reveal geht
+    // nur in der UI, nicht im Spiel selbst".
+    const bool wantLoot = ConfigInstance.World.InstantLoot;
+    const bool wantReveal = ConfigInstance.World.InstantReveal;
+    if (!wantLoot && !wantReveal) return;
+
     const auto snap = RobRunReader::GetSnapshot();
     if (!snap || snap->battleModel <= 0x10000) return;
 
     const auto bm = snap->battleModel;
 
+    if (wantLoot) {
     // ProlongedInteractionDialog -> Progress (float at +0x18).
     // When the progress bar is moving (0 < p < 1), pin it to 1.0.
     const std::uintptr_t dialog = RobRunMemory::ReadPtr(
@@ -611,9 +621,11 @@ static void TickInstantLoot()
         }
     }
 
+    } // wantLoot
+
     // Patch InventoryRevealViewDescriptions so loot slots appear instantly
     // after a container is opened (skip scan/shine/icon animation phases).
-    {
+    if (wantReveal) {
         static std::uintptr_t cachedRevealDescs = 0;
         static std::uint64_t revealStamp = 0;
         const std::uint64_t now = GetTickCount64();

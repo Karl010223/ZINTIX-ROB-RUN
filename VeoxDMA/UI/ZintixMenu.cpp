@@ -512,6 +512,28 @@ namespace zx {
         f << "port " << s_aimdev_port << '\n';
     }
 
+    // std::istringstream::operator>> schreibt bei Fehler oder EOF eine 0 in die
+    // Zielvariable (C++11).  Eine config.cfg aus einem aelteren Build hat
+    // weniger Spalten als der aktuelle Build erwartet -- dadurch wurde jedes
+    // spaeter am Zeilenende angehaengte Feld beim Laden auf 0 gesetzt statt
+    // seinen Default zu behalten.  Das hat unter anderem i_aim_mode auf 0
+    // (Memory) gezwungen und damit den Aimbot stillgelegt, ohne dass der Clamp
+    // es bemerkt, weil 0 ein gueltiger Wert ist.  Opt uebernimmt einen Wert nur
+    // dann, wenn er wirklich aus der Zeile gelesen wurde.
+    struct Opt {
+        std::istringstream& s;
+        explicit Opt(std::istringstream& in) : s(in) {}
+        template <class T> Opt& operator>>(T& v) {
+            if (s) { T tmp{}; if (s >> tmp) v = tmp; }
+            return *this;
+        }
+        // char[N] laesst sich nicht zuweisen, braucht also einen eigenen Pfad.
+        template <std::size_t N> Opt& operator>>(char (&v)[N]) {
+            if (s) { std::string tmp; if (s >> tmp) snprintf(v, N, "%s", tmp.c_str()); }
+            return *this;
+        }
+    };
+
     void LoadConfig() {
         char path[MAX_PATH];
         snprintf(path, sizeof(path), "zintix_configs\\%s.cfg", s_cfgname[0] ? s_cfgname : "config");
@@ -539,26 +561,26 @@ namespace zx {
             std::string key;
             if (!(s >> key)) continue;
             if (key == "aimbot") {
-                s >> b_aimbot >> i_aimkey >> i_aim_fov >> b_draw_fov >> i_smooth_mode >> i_aimspeed
+                Opt(s) >> b_aimbot >> i_aimkey >> i_aim_fov >> b_draw_fov >> i_smooth_mode >> i_aimspeed
                   >> i_smooth >> i_priority >> b_bones[0] >> b_bones[1] >> b_bones[2] >> b_bones[3]
                   >> i_maxdist >> b_vischeck >> b_ignore_team
                   >> b_aim_robber >> b_aim_civil >> b_aim_police
                   >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode;
             } else if (key == "esp") {
-                s >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
+                Opt(s) >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
                   >> b_status_ring >> b_head_circle;
             } else if (key == "groups") {
-                s >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
+                Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
             } else if (key == "radar") {
-                s >> b_radar >> i_radar_size >> f_radar_zoom;
+                Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom;
             } else if (key == "world") {
-                s >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
+                Opt(s) >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
                   >> b_instant_loot >> b_instant_unlock >> b_battle_mode
                   >> b_instant_reveal;
             } else if (key == "wcat") {
-                s >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
+                Opt(s) >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
                   >> b_w_register >> b_w_weapons >> b_w_ammo >> b_w_medkit >> b_w_armor >> b_w_keys
                   >> b_w_tools >> b_w_vehicles >> b_w_police_cars >> b_w_delivery >> b_w_doors
                   >> b_w_cameras >> b_w_alarms;
@@ -572,18 +594,18 @@ namespace zx {
                                         b_w_armor_col, b_w_keys_col, b_w_tools_col, b_w_vehicles_col,
                                         b_w_police_cars_col, b_w_delivery_col, b_w_doors_col,
                                         b_w_cameras_col, b_w_alarms_col };
-                for (const float* c : cols) s >> const_cast<float&>(c[0]) >> const_cast<float&>(c[1])
+                for (const float* c : cols) Opt(s) >> const_cast<float&>(c[0]) >> const_cast<float&>(c[1])
                     >> const_cast<float&>(c[2]) >> const_cast<float&>(c[3]);
             } else if (key == "ui") {
-                s >> key_menu >> b_watermark >> b_show_fps >> i_lang;
+                Opt(s) >> key_menu >> b_watermark >> b_show_fps >> i_lang;
             } else if (key == "dma") {
-                s >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
+                Opt(s) >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
                   >> i_overlay_monitor >> i_overlay_mode >> i_fps >> b_vsync
                   >> b_overlay_streamproof >> i_game_res >> i_game_fov;
             } else if (key == "aimdev") {
-                s >> i_aimdev >> i_aimdev_baud;
+                Opt(s) >> i_aimdev >> i_aimdev_baud;
             } else if (key == "port") {
-                s >> s_aimdev_port;
+                Opt(s) >> s_aimdev_port;
             }
         }
     }

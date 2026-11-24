@@ -900,6 +900,25 @@ static void ReadLootReveals(std::vector<RevealContainer>& out)
                                     &revealed, sizeof(revealed));
             rc.revealed = (revealed >= 0 && revealed < 4096) ? revealed : 0;
 
+            // Zweiter, direkter Hebel fuer Fast Reveal.  RevealingCount ist der
+            // Zaehler der noch laufenden Aufdeck-Animationen; steht er auf 0,
+            // behandelt die Oberflaeche den Container als fertig aufgedeckt.
+            // Das wirkt im Spiel selbst, nicht nur im Overlay -- anders als das
+            // Lesen oben, das nur unser eigenes Panel fuellt.  Nur schreiben,
+            // wenn die Karte nicht bereits als schreibunfaehig bekannt ist,
+            // damit auf einem reinen Lese-Aufbau keine Auftraege verpuffen.
+            if (rc.revealed > 0 && g_writeCapable.load(std::memory_order_acquire) != 0) {
+                const std::int32_t none = 0;
+                TargetProcess.Write(
+                    model + rr::RevealContainerModel::RevealingCount, none);
+                static int s_logged = 0;
+                if (s_logged < 5) {
+                    ++s_logged;
+                    DLOG("Fast Reveal: RevealingCount %d -> 0 (Container %lld)",
+                         rc.revealed, (long long)entry.key);
+                }
+            }
+
             const std::uintptr_t snapshotDict =
                 ReadPtr(model + rr::RevealContainerModel::Snapshot);
             if (snapshotDict <= 0x10000) continue;

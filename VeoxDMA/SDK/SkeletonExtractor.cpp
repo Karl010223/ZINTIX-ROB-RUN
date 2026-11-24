@@ -790,6 +790,15 @@ bool BuildLayoutFromView(U view, const Read& read, RigLayout& out)
             }
         }
     }
+
+    // Erwartete Laenge jedes Segments aus der Bindepose festhalten.  Dient
+    // SampleLayout als Plausibilitaetsmass; siehe RigLayout::segLen.
+    out.segLen.clear();
+    out.segLen.reserve(out.segments.size());
+    for (const auto& sg : out.segments) {
+        const TRS& t = rh.local[static_cast<std::size_t>(sg.second)];
+        out.segLen.push_back(std::sqrt(t.p.x*t.p.x + t.p.y*t.p.y + t.p.z*t.p.z));
+    }
     const bool isWoman = (out.head == 15 || out.neck == 14 || count < 200);
     const int* defaultMap = isWoman ? kDefaultBoneMapWoman : kDefaultBoneMapMan;
     out.boneMap.assign(defaultMap, defaultMap + 94);
@@ -927,8 +936,24 @@ static bool BuildPoseOutput(const RigLayout& layout, std::vector<TRS>& local,
 
     std::vector<BoneSegment> result;
     result.reserve(layout.segments.size());
-    for (const auto& seg : layout.segments) {
+    const bool haveSegLen = layout.segLen.size() == layout.segments.size();
+    for (std::size_t i = 0; i < layout.segments.size(); ++i) {
+        const auto& seg = layout.segments[i];
         if (!worldValid[seg.first] || !worldValid[seg.second]) continue;
+        if (haveSegLen) {
+            // Knochenlaengen sind unter Animation invariant.  Ist die Linie im
+            // Weltraum deutlich laenger als in der Bindepose, gehoert das
+            // Indexpaar nicht zu dieser Pose -- das ist der Strich quer durch
+            // den Koerper.  Der additive Anteil schuetzt sehr kurze Knochen
+            // (Finger) vor Leserauschen, der Faktor deckt Modellskalierung ab.
+            // Die Pruefung ist einseitig: zu kurze Linien bleiben erlaubt,
+            // damit ein klein skaliertes Modell nicht sein Skelett verliert.
+            const float ex = world[seg.second].x - world[seg.first].x;
+            const float ey = world[seg.second].y - world[seg.first].y;
+            const float ez = world[seg.second].z - world[seg.first].z;
+            const float limit = layout.segLen[i] * 2.5f + 0.05f;
+            if (ex*ex + ey*ey + ez*ez > limit * limit) continue;
+        }
         result.push_back({world[seg.first], world[seg.second]});
     }
     if (result.empty()) {
@@ -1312,6 +1337,15 @@ bool BuildLayoutByName(U view, const Read& read, RigLayout& out)
             out.segments.push_back({p, b});
     }
 
+
+    // Erwartete Laenge jedes Segments aus der Bindepose festhalten.  Dient
+    // SampleLayout als Plausibilitaetsmass; siehe RigLayout::segLen.
+    out.segLen.clear();
+    out.segLen.reserve(out.segments.size());
+    for (const auto& sg : out.segments) {
+        const TRS& t = rh.local[static_cast<std::size_t>(sg.second)];
+        out.segLen.push_back(std::sqrt(t.p.x*t.p.x + t.p.y*t.p.y + t.p.z*t.p.z));
+    }
     const bool isWoman = (out.head == 15 || out.neck == 14 || count < 200);
     const int* defaultMap = isWoman ? kDefaultBoneMapWoman : kDefaultBoneMapMan;
     out.boneMap.assign(defaultMap, defaultMap + 94);

@@ -218,8 +218,20 @@ void PushToVeox(const crown::EspSettings& s) {
     // MemoryWrite=false faellt AimController direkt in den Cursor-Pfad --
     // "moving (cursor)" im Wasserzeichen, waehrend nur der Mauszeiger DIESES
     // PCs bewegt wird.  Auf einem Zwei-PC-Aufbau kommt davon nichts an.
-    a.AimType = s.aim.aimMode;
-    a.MemoryWrite = (s.aim.aimMode == 0);
+    // Memory Aim schreibt in den Zielprozess.  Kann die Karte das nicht, waere
+    // der Aimbot stumm tot: AimController findet ein Ziel, der Schreibvorgang
+    // verpufft, und mit CursorFallback=false bewegt sich gar nichts.  Darum hier
+    // einmalig auf Hardware zurueckfallen, sobald der Schreibtest negativ ist.
+    // Das greift auch, wenn eine alte config.cfg AimType=0 eingefroren hat.
+    // Kein Log-Aufruf hier: DebugLog::Log ist inline im Header, und der Header
+    // zieht ein nacktes <windows.h> herein (C2011 auf sockaddr in dieser
+    // Datei).  Der Settings-Dump in Main.cpp liest ConfigInstance.Aim.AimType
+    // und zeigt damit ohnehin den korrigierten Wert.
+    int aimMode = s.aim.aimMode;
+    if (aimMode == 0 && RobRunReader::WriteCapableState() == 0)
+        aimMode = 1;
+    a.AimType = aimMode;
+    a.MemoryWrite = (aimMode == 0);
     // Der Cursor-Rueckfall kann auf diesem Aufbau nie helfen; ohne ihn meldet
     // der Debug-Text ehrlich "memory write unavailable" statt eine Bewegung
     // vorzutaeuschen.

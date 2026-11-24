@@ -47,6 +47,13 @@ struct RigLayout {
     std::vector<std::int32_t> parent;
     std::vector<std::uint8_t> selected;
     std::vector<std::pair<std::int32_t, std::int32_t>> segments;
+    // Erwartete Laenge jedes Segments aus der Bindepose, parallel zu segments.
+    // Knochenlaengen sind unter Skelett-Animation invariant -- Unity animiert
+    // lokale Rotationen, nicht Abstaende.  Weicht die Weltlaenge zur Laufzeit
+    // stark davon ab, passt das Indexpaar nicht zur gelesenen Pose, und genau
+    // so entsteht die Linie quer durch den Koerper (Hand an Fuss).  Leer
+    // bedeutet "keine Pruefung", damit aeltere Layouts weiter funktionieren.
+    std::vector<float> segLen;
     std::vector<std::int32_t> boneMap;
     std::int32_t head = -1;
     std::int32_t neck = -1;
