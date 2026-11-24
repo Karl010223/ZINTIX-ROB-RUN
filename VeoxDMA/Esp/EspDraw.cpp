@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "EspDraw.h"
+#include "ConfigInstance.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -89,6 +90,17 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 	const ImU32 shadow  = IM_COL32(0, 0, 0, 90);
 	const ImU32 edge    = IM_COL32(0, 0, 0, 205);
 	const ImU32 corner  = IM_COL32(0, 0, 0, 100);
+
+	// Sparmodus: zwei Durchlaeufe statt zehn.  Jeder AddText-Aufruf erzeugt
+	// Vertices fuer jede Glyphe, und bei Name, Entfernung und Leben fuer zehn
+	// Gegner sind zehn Durchlaeufe rund 300 Textdurchgaenge pro Frame.  Ein
+	// kraeftiger Schatten allein traegt die Lesbarkeit fast genauso weit.
+	if (ConfigInstance.Player.LowSpec) {
+		dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), IM_COL32(0, 0, 0, 215), text);
+		dl->AddText(font, size, p, col, text);
+		return;
+	}
+
 	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 2.f), shadow, text);
 	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y), edge, text);
 	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y), edge, text);
@@ -282,7 +294,11 @@ void DrawSphere2D(ImDrawList* dl, const ImVec2& center, float radius,
 {
 	if (!std::isfinite(center.x) || !std::isfinite(center.y) || !std::isfinite(radius)) return;
 	if (radius <= 0.5f || radius > 250.0f) return;
-	const int segments = std::clamp((int)(radius * 1.5f), 12, 36);
+	// Sparmodus: groebere Kreise.  Bei den hier ueblichen Radien ist der
+	// Unterschied kaum zu sehen, die Vertexzahl halbiert sich aber.
+	const int segments = ConfigInstance.Player.LowSpec
+		? std::clamp((int)(radius * 0.8f), 8, 16)
+		: std::clamp((int)(radius * 1.5f), 12, 36);
 	dl->AddCircleFilled(center, radius, fillCol, segments);
 	if (outline && (outlineCol & IM_COL32_A_MASK) != 0) {
 		dl->AddCircle(center, radius, outlineCol, segments, outlineThickness);
@@ -335,7 +351,10 @@ void DrawCapsule2D(ImDrawList* dl, const ImVec2& a, float radiusA,
 	const float n2y = -ny * cosPhi + uy * sinPhi;
 
 	const float beta = std::acos(sinPhi);
-	constexpr int kArcSteps = 6;
+	// Sparmodus: flachere Bogen an den Kapselenden.  Je Spieler werden bis zu
+	// 24 Kapseln gezeichnet, jede Stufe weniger spart also 24 mal zwei Punkte
+	// pro Spieler und Frame.
+	const int kArcSteps = ConfigInstance.Player.LowSpec ? 3 : 6;
 
 	std::vector<ImVec2> poly;
 	poly.reserve(kArcSteps * 2 + 6);

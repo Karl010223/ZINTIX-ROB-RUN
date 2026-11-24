@@ -97,6 +97,7 @@ struct EspSettings {
     bool instantReveal = false;
     bool statusRing = false;
     bool headCircle = true;
+    bool lowSpec = false;
 
     bool enabled = true;
 

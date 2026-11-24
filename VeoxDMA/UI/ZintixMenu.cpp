@@ -103,6 +103,7 @@ namespace zx {
     inline bool  b_world_names = true;
     inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
     inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
+    inline bool  b_low_spec = false;   // Sparmodus fuer schwache Rechner
     inline bool  b_head_circle = true;
     inline bool  b_battle_mode = true;
     inline bool  b_instant_reveal = false;
@@ -179,7 +180,11 @@ namespace zx {
     inline int   i_monitor_count = 0;
     inline int   i_overlay_mode = 0;
     inline const char* const i_overlay_mode_items[] = { "Fuser", "2. Monitor", "Window" };
-    inline int   i_fps = 240;
+    // 240 war die Vorgabe, solange der Regler ohnehin nichts bewirkte (das
+    // Overlay las die Grenze nur beim Start).  Jetzt wirkt er, und 240 Bilder
+    // pro Sekunde fuer ein Overlay sind auf jedem Rechner Verschwendung und
+    // auf einem schwachen schaedlich.  144 deckt jeden ueblichen Monitor ab.
+    inline int   i_fps = 144;
     inline bool  b_vsync = false;
     inline bool  b_overlay_streamproof = true;
     inline int   i_game_res = 1;
@@ -483,7 +488,7 @@ namespace zx {
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
           << ' ' << b_pose_smooth << ' ' << f_pose_alpha
-          << ' ' << b_status_ring << ' ' << b_head_circle << '\n';
+          << ' ' << b_status_ring << ' ' << b_head_circle << ' ' << b_low_spec << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
@@ -580,7 +585,7 @@ namespace zx {
             } else if (key == "esp") {
                 Opt(s) >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
-                  >> b_status_ring >> b_head_circle;
+                  >> b_status_ring >> b_head_circle >> b_low_spec;
             } else if (key == "groups") {
                 Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
@@ -674,6 +679,7 @@ namespace zx {
         // Aimbot
         s.statusRing = b_status_ring;
         s.headCircle = b_head_circle;
+        s.lowSpec = b_low_spec;
         s.aim.aimMode = i_aim_mode;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
@@ -933,6 +939,7 @@ namespace zx {
             CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
             Check(T("Kopfkreis", "Head circle"), &b_head_circle);
             Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
+            Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);
             EndCard();
             BeginCard("##c1_0_1", T("Spielergruppen", "Player groups"));
             CheckColor("Cops", &b_esp_cops, b_esp_cops_col);

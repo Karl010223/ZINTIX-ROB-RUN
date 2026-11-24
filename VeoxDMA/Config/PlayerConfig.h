@@ -111,6 +111,13 @@ public:
 	bool ChamsOutline = false;
 	D2D1::ColorF ChamsOutlineColour = Colour(200, 180, 255);
 	float ChamsScale = 1.0f;
+	// Sparmodus fuer schwache Rechner.  Das ESP kostet auf dem Render-Thread
+	// vor allem Vertices: DrawOutlinedText setzt zehn AddText-Aufrufe je
+	// Beschriftung ab (Name, Entfernung, Leben mal Spielerzahl), und je Spieler
+	// kommen bis zu 24 Kapseln mit je rund 18 Polygonpunkten dazu.  Der
+	// Sparmodus senkt beides, ohne eine Funktion abzuschalten.
+	bool LowSpec = false;
+
 	bool Skeleton = true;
 	float SkeletonThickness = 2.0f;
 	bool HeadCircle = true;
@@ -208,7 +215,8 @@ public:
         j[ConfigName][LIT("ChamsOutline")] = ChamsOutline;
         ToJsonColour(&j, LIT("ChamsOutlineColour"), &ChamsOutlineColour);
         j[ConfigName][LIT("ChamsScale")] = ChamsScale;
-        j[ConfigName][LIT("Skeleton")] = Skeleton;
+        j[ConfigName][LIT("LowSpec")] = LowSpec;
+		j[ConfigName][LIT("Skeleton")] = Skeleton;
         j[ConfigName][LIT("SkeletonThickness")] = SkeletonThickness;
         j[ConfigName][LIT("HeadCircle")] = HeadCircle;
         j[ConfigName][LIT("HiddenAlpha")] = HiddenAlpha;
@@ -294,7 +302,8 @@ public:
         ChamsOutline = j[ConfigName].value(LIT("ChamsOutline"), ChamsOutline);
         FromJsonColour(j, LIT("ChamsOutlineColour"), &ChamsOutlineColour);
         ChamsScale = j[ConfigName].value(LIT("ChamsScale"), ChamsScale);
-        Skeleton = j[ConfigName].value(LIT("Skeleton"), Skeleton);
+        LowSpec = j[ConfigName].value(LIT("LowSpec"), LowSpec);
+		Skeleton = j[ConfigName].value(LIT("Skeleton"), Skeleton);
         SkeletonThickness = j[ConfigName].value(LIT("SkeletonThickness"), SkeletonThickness);
         HeadCircle = j[ConfigName].value(LIT("HeadCircle"), HeadCircle);
         HiddenAlpha = j[ConfigName].value(LIT("HiddenAlpha"), HiddenAlpha);

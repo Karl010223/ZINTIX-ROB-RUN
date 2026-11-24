@@ -156,6 +156,7 @@ void PushToVeox(const crown::EspSettings& s) {
     // abschalten.
     p.StatusRing = s.statusRing;
     p.HeadCircle = s.headCircle;
+    p.LowSpec = s.lowSpec;
     p.ExpMoneyHud = false;
     p.LookingAtYou = false;
     p.LookingAlert = false;
@@ -311,7 +312,17 @@ void PushToVeox(const crown::EspSettings& s) {
     o.FPSEnabled = s.showFps;
     o.StatusPanel = s.showStatus;
     o.MonitorIndex = s.overlayMonitor;
-    o.FrameCap = s.fpsLimit;
+    // Nicht nur das Config-Feld setzen: Overlay.cpp haelt die Bildratengrenze
+    // in einer eigenen Variablen g_frameCap, die ausschliesslich beim Start in
+    // Run() aus dem Config-Feld gelesen wird.  Ein Schreiben hierher blieb
+    // danach wirkungslos -- der Regler "Overlay FPS" hat also seit jeher
+    // nichts bewirkt, und das Overlay lief mit der Vorgabe weiter.  Auf einem
+    // schwachen Rechner ist das die wirksamste Stellschraube ueberhaupt.
+    // Nur bei echter Aenderung, weil der Setter auch ins Config-Feld schreibt.
+    if (o.FrameCap != s.fpsLimit) {
+        o.FrameCap = s.fpsLimit;
+        Overlay::SetFrameCap(s.fpsLimit);
+    }
     // Der Index deckt nur sieben Tasten ab; alles andere ergab -1 und wurde
     // stillschweigend verworfen -- man konnte die Taste einstellen, sie tat
     // aber nichts.  MenuKeyVk gilt direkt und kennt jede Taste.
