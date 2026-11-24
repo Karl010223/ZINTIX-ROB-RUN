@@ -1241,7 +1241,9 @@ inline constexpr std::uintptr_t AutoLootEndTs = 0x28; // float
 }
 
 namespace InventoryRevealViewDescriptions {
-inline constexpr std::uintptr_t Items    = 0x10; // List<Pair> _items
+// _list liegt laut Dump auf 0x18, nicht auf 0x10.  Die alte Konstante kam
+// aus einem frueheren Build und zeigte ins Leere.
+inline constexpr std::uintptr_t Items    = 0x18; // List<Pair> _list
 inline constexpr std::uintptr_t Size     = 0x18; // int _size
 inline constexpr std::uintptr_t Data     = 0x20; // array base
 inline constexpr std::uintptr_t Stride   = 0x18;

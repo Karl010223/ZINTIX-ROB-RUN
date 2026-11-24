@@ -900,44 +900,16 @@ static void ReadLootReveals(std::vector<RevealContainer>& out)
                                     &revealed, sizeof(revealed));
             rc.revealed = (revealed >= 0 && revealed < 4096) ? revealed : 0;
 
-            // Zweiter, direkter Hebel fuer Fast Reveal.  RevealingCount ist der
-            // Zaehler der noch laufenden Aufdeck-Animationen; steht er auf 0,
-            // behandelt die Oberflaeche den Container als fertig aufgedeckt.
-            // Das wirkt im Spiel selbst, nicht nur im Overlay -- anders als das
-            // Lesen oben, das nur unser eigenes Panel fuellt.  Nur schreiben,
-            // wenn die Karte nicht bereits als schreibunfaehig bekannt ist,
-            // damit auf einem reinen Lese-Aufbau keine Auftraege verpuffen.
-            if (rc.revealed > 0 && g_writeCapable.load(std::memory_order_acquire) != 0) {
-                const std::int32_t none = 0;
-                TargetProcess.Write(
-                    model + rr::RevealContainerModel::RevealingCount, none);
-
-                // Hier steht der Schreibtest, und nur hier.  Die alte Probe lag
-                // in TickInstantLoot hinter der Klassenauflsoung von
-                // InventoryRevealViewDescriptions -- scheitert die, wird nie
-                // getestet, und genau deshalb hat "Schreibprobe" bisher kein
-                // einziges Mal geloggt.  Diese Stelle wird erreicht, sobald ein
-                // Container aufgeht, und wir schreiben dort ohnehin schon: das
-                // Rueckleseergebnis kostet einen Read und beantwortet endgueltig,
-                // ob die Karte schreiben kann.  Davon haengen Memory Aim,
-                // Instant Loot und Fast Reveal gemeinsam ab.
-                std::int32_t readBack = -1;
-                const bool landed =
-                    RobRunMemory::ReadBytes(
-                        model + rr::RevealContainerModel::RevealingCount,
-                        &readBack, sizeof(readBack))
-                    && readBack == 0;
-                SetWriteCapable(landed);
-                static int s_logged = 0;
-                if (s_logged < 5) {
-                    ++s_logged;
-                    DLOG("Schreibtest an RevealingCount: %d -> 0, zurueckgelesen %d "
-                         "=> Karte %s (Container %lld)",
-                         rc.revealed, readBack,
-                         landed ? "KANN schreiben" : "kann NICHT schreiben",
-                         (long long)entry.key);
-                }
-            }
+            // HIER WURDE FRUEHER RevealingCount AUF 0 GESCHRIEBEN -- das war
+            // falsch und schaedlich.  Das Feld zaehlt die noch laufenden
+            // Aufdeck-Vorgaenge; auf 0 gesetzt haelt die Oberflaeche den
+            // Container fuer fertig und deckt gar nichts mehr auf.  Der
+            // Screenshot zeigte genau das: die Zellen bleiben dunkel stehen,
+            // statt wie vorher langsam aufzudecken.  Aus "langsam" wurde also
+            // "tot".  Gelesen wird das Feld weiter fuer die Anzeige, aber
+            // nicht mehr geschrieben -- das Aufdecken gehoert allein den
+            // Dauern im Slot-Updater, die nichts abwuergen, sondern nur
+            // beschleunigen.
 
             const std::uintptr_t snapshotDict =
                 ReadPtr(model + rr::RevealContainerModel::Snapshot);

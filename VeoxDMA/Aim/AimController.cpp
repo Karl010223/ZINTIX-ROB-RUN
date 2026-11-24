@@ -680,9 +680,33 @@ static bool PatchRevealUpdater(std::uintptr_t updater)
     // Dump bestaetigt; falsch war nur, woher die Instanz kam.
     const std::uintptr_t descs = RobRunMemory::ReadPtr(updater + cu::ViewDescriptions);
     if (descs > 0x10000) {
+        const float tinyT = 0.001f;
         TargetProcess.Write(
-            descs + rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder, zeroF);
+            descs + rr::InventoryRevealViewDescriptions_::TimeToOneCellBorder, tinyT);
         touched = true;
+
+        // Dauern je Seltenheitsstufe.  Dieser Code existierte schon, war aber
+        // unerreichbar, weil die Instanz ueber Il2Cpp-Statics gesucht wurde.
+        // Die Offsets sind am Dump geprueft: Pair ist ein Struct der Groesse
+        // 0x18 mit Description auf 0x10, RevealShineFxSettings.Duration liegt
+        // auf 0x28 (also desc+0x18+0x28) und IconRevealFxSettings.Duration auf
+        // 0x18 (also desc+0x50+0x18).
+        namespace rv = rr::InventoryRevealViewDescriptions;
+        const std::uintptr_t dlist = RobRunMemory::ReadPtr(descs + rv::Items);
+        if (dlist > 0x10000) {
+            const std::uintptr_t darr = RobRunMemory::ReadPtr(dlist + rr::List::items);
+            const std::int32_t dn = RobRunMemory::ReadInt32(dlist + rr::List::count);
+            if (darr > 0x10000 && dn > 0 && dn <= 64) {
+                for (std::int32_t d = 0; d < dn; ++d) {
+                    const std::uintptr_t pair =
+                        darr + 0x20 + static_cast<std::uintptr_t>(d) * rv::Stride;
+                    const std::uintptr_t desc = RobRunMemory::ReadPtr(pair + rv::PairDesc);
+                    if (desc <= 0x10000) continue;
+                    TargetProcess.Write(desc + 0x40, tinyT); // Shine.Duration
+                    TargetProcess.Write(desc + 0x68, tinyT); // IconReveal.Duration
+                }
+            }
+        }
     }
 
     const std::uintptr_t list = RobRunMemory::ReadPtr(updater + cu::Updaters);
@@ -697,9 +721,18 @@ static bool PatchRevealUpdater(std::uintptr_t updater)
             array + rr::Array::vector + static_cast<std::uintptr_t>(i) * rr::Array::stride);
         if (slot <= 0x10000) continue;
         if (!Il2Cpp::IsClass(slot, "InventoryCellsRevealSlotUpdater")) continue;
-        TargetProcess.Write(slot + su::ScanDuration, zeroF);
-        TargetProcess.Write(slot + su::ShineDuration, zeroF);
-        TargetProcess.Write(slot + su::IconRevealDuration, zeroF);
+        // Dauern auf einen winzigen POSITIVEN Wert, nicht auf 0.  Eine 0
+        // koennte als "keine Phase" gelesen werden und die Phase samt
+        // Ansichtserzeugung ueberspringen -- derselbe Fehler wie beim
+        // RevealingCount, wo ein gesetztes Fertig-Signal das Aufdecken
+        // abgewuergt hat, statt es zu beschleunigen.
+        const float tiny = 0.001f;
+        TargetProcess.Write(slot + su::ScanDuration, tiny);
+        TargetProcess.Write(slot + su::ShineDuration, tiny);
+        TargetProcess.Write(slot + su::IconRevealDuration, tiny);
+        // Endzeiten sind Zeitstempel, keine Zustandsflags: ein Wert in der
+        // Vergangenheit laesst die laufende Phase sofort ablaufen und kann
+        // nichts abschalten.
         TargetProcess.Write(slot + su::ScanEndTime, zeroF);
         TargetProcess.Write(slot + su::ShineEndTime, zeroF);
         TargetProcess.Write(slot + su::IconRevealEndTime, zeroF);
