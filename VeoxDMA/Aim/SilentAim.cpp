@@ -397,18 +397,24 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 g_st.lastLook + rr::LastLookDirectionModel::Direction,
                 &dir, sizeof(dir));
         }
-        // ShotInterpolationModel::LookDirection -- nur bei IsShot=1.
-        // Das Spiel-eigene ShotInterpolationSystem ueberschreibt dieses Feld
-        // jeden Frame mit der echten Kamerarichtung.  Schreiben wir es immer,
-        // kaempfen wir gegen das Spiel und verlieren (Schuss geht garnicht).
-        // Deshalb: nur genau dann schreiben wenn IsShot=1 (der Shot-Tick).
-        // IsShot wird 30ms lang gehalten (s. Observe), damit Apply() es sicher sieht.
-        if (g_st.shotInterp && g_st.isShot) {
+        // ShotInterpolationModel::LookDirection (BCM+0x108, +0x1C) ist das
+        // Feld, aus dem ShotArgsSystem die Schussrichtung liest.  Das Spiel-
+        // eigene ShotInterpolationSystem ueberschreibt es jeden Frame mit der
+        // echten Kamerarichtung.  Wir muessen es also genau im Schuss-Moment
+        // ueberschreiben.
+        //
+        // Der Spiel-eigene IsShot-Flag (BattleInputModel) wurde nie gefunden
+        // (falsches/genulltes Objekt).  Stattdessen nutzen wir das, was wir
+        // sicher kennen: die LINKE MAUSTASTE.  Wenn der Spieler schiesst, ist
+        // LMB gedrueckt -- genau dann schreiben wir unsere Richtung, und zwar
+        // JEDEN Apply-Tick waehrend des Haltens, damit wir das Kopiersystem
+        // im richtigen Frame ueberbieten.  Ausserhalb des Schusses NICHTS
+        // schreiben, sonst verreisst es die Sicht.
+        const bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        if (g_st.shotInterp && lmbDown) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
-            DLOG("SilentAim::Apply: shotInterp-Write (IsShot=1), dir=(%.3f,%.3f,%.3f)",
-                dir.x, dir.y, dir.z);
         }
         // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
         // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
@@ -421,31 +427,28 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         // wird.  Gedrosselt auf 1x/Sekunde.
         static std::uint64_t s_lastRb = 0;
         const std::uint64_t rbNow = GetTickCount64();
-        if (g_st.lastLook && rbNow - s_lastRb >= 1000) {
+        // Readback waehrend LMB sofort (jeder Schuss), sonst gedrosselt 1x/s.
+        const bool rbDue = lmbDown || (rbNow - s_lastRb >= 1000);
+        if (g_st.lastLook && rbDue) {
             s_lastRb = rbNow;
-            float rbYaw = 0, rbPitch = 0;
-            Vector3 rbDir{};
+            Vector3 rbShotDir{};
             TargetProcess.ExecuteWriteScatter(scatter);  // Write zuerst ausfuehren
-            {
+            if (g_st.shotInterp) {
                 Memory::ScopedScatter rb(TargetProcess);
                 if (rb.handle) {
                     TargetProcess.AddScatterReadRequest(rb,
-                        g_st.lastLook + rr::LastLookDirectionModel::Yaw, &rbYaw, sizeof(rbYaw));
-                    TargetProcess.AddScatterReadRequest(rb,
-                        g_st.lastLook + rr::LastLookDirectionModel::Pitch, &rbPitch, sizeof(rbPitch));
-                    TargetProcess.AddScatterReadRequest(rb,
-                        g_st.lastLook + rr::LastLookDirectionModel::Direction, &rbDir, sizeof(rbDir));
+                        g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
+                        &rbShotDir, sizeof(rbShotDir));
                     TargetProcess.ExecuteReadScatter(rb);
                 }
             }
-            DLOG("SilentAim::Apply READBACK lastLook=%llx: geschrieben yaw=%.3f pitch=%.3f dir=(%.3f,%.3f,%.3f) | gelesen yaw=%.3f pitch=%.3f dir=(%.3f,%.3f,%.3f) isShot=%d shotInterp=%llx",
-                (unsigned long long)g_st.lastLook,
-                yaw, pitch, dir.x, dir.y, dir.z,
-                rbYaw, rbPitch, rbDir.x, rbDir.y, rbDir.z,
-                (int)g_st.isShot, (unsigned long long)g_st.shotInterp);
+            DLOG("SilentAim::Apply lmb=%d dir=(%.3f,%.3f,%.3f) | shotInterp.LookDir gelesen=(%.3f,%.3f,%.3f) %s",
+                (int)lmbDown, dir.x, dir.y, dir.z,
+                rbShotDir.x, rbShotDir.y, rbShotDir.z,
+                lmbDown ? "<== SCHUSS, shotInterp geschrieben" : "");
             g_st.wrote = true;
             g_lastApply = GetTickCount64();
-            g_st.state = "Richtung (readback)";
+            g_st.state = lmbDown ? "Schuss (shotInterp)" : "Richtung (readback)";
             return true;  // Scatter schon ausgefuehrt, nicht nochmal unten
         }
 
