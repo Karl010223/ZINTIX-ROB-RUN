@@ -203,6 +203,8 @@
     <ClCompile Include="SDK\WorldEntities.cpp" />
     <ClCompile Include="SDK\SkinChanger.cpp" />
     <ClCompile Include="SDK\FovChanger.cpp" />
+    <ClCompile Include="SDK\FreeCam.cpp" />
+    <ClCompile Include="SDK\OffsetResolver.cpp" />
     <ClCompile Include="Esp\Radar.cpp" />
     <ClCompile Include="Esp\WebRadar.cpp" />
     <ClCompile Include="Esp\WeaponSprites.cpp" />
@@ -288,6 +290,11 @@
     <ClInclude Include="SDK\WorldEntities.h" />
     <ClInclude Include="SDK\SkinChanger.h" />
     <ClInclude Include="SDK\FovChanger.h" />
+    <ClInclude Include="SDK\FreeCam.h" />
+    <ClInclude Include="SDK\OffsetResolver.h" />
+    <ClInclude Include="SDK\CharacterMesh.h" />
+    <ClInclude Include="SDK\CollisionBVH.h" />
+    <ClInclude Include="SDK\DebugLog.h" />
     <ClInclude Include="Security\XorStr.h" />
     <ClInclude Include="UI\VeoxMenu.h" />
     <ClInclude Include="UI\ZintixMenu.h" />

@@ -71,6 +71,12 @@
     <ClCompile Include="SDK\FovChanger.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="SDK\FreeCam.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="SDK\OffsetResolver.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Esp\WorldEsp.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -227,6 +233,21 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SDK\FovChanger.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SDK\FreeCam.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SDK\OffsetResolver.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SDK\CharacterMesh.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SDK\CollisionBVH.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="SDK\DebugLog.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Security\XorStr.h">
