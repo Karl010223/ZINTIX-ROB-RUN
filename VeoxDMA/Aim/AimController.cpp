@@ -1062,7 +1062,15 @@ void Tick()
     const char* keySource = "-";
     dbg.held = Held(cfg.AimKey, &keySource);
     dbg.keySource = keySource;
-    if (!dbg.held) {
+    // Silent Aim muss GENAU im Schuss-Moment schreiben.  Das Schuss-Signal ist
+    // die linke Maustaste.  Frueher lief Apply() nur solange die Aim-Taste
+    // gehalten war -- die ist aber meist NICHT LMB, also lief Apply() beim
+    // eigentlichen Schuss gar nicht und der shotInterp-Write feuerte nie
+    // (Log: Apply immer lmb=0).  Fuer Silent Aim zaehlt daher auch LMB als
+    // Trigger, damit die Zielberechnung + der Write im Schuss-Frame laufen.
+    const bool lmbTrigger = cfg.SilentAim &&
+        (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    if (!dbg.held && !lmbTrigger) {
         dbg.reason = "aim key not held";
         stopAiming();
         resetSmoothing();
