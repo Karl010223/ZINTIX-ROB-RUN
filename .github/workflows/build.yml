@@ -1,9 +1,23 @@
-name: Build Release
+name: Build & Post to Discord
 
 on:
   push:
     branches: [master, main]
+    paths:
+      - 'VeoxDMA/**'
+      - 'OrbitResources/**'
+      - 'VeoxDMA.sln'
+      - 'publish.ps1'
   workflow_dispatch:
+    inputs:
+      note:
+        description: 'Hinweis fuer die Discord-Nachricht (optional)'
+        required: false
+        default: ''
+      force:
+        description: 'Auch bauen wenn sich nichts geaendert hat'
+        required: false
+        default: 'false'
 
 jobs:
   build:
@@ -16,48 +30,16 @@ jobs:
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
 
-      - name: Build Release|x64
-        run: |
-          msbuild VeoxDMA.sln `
-            /p:Configuration=Release `
-            /p:Platform=x64 `
-            /p:PlatformToolset=v143 `
-            /m /nologo /v:m
-
-      - name: Stage runtime assets
+      - name: Build & Post to Discord
         shell: pwsh
+        env:
+          ZINTIX_DISCORD_WEBHOOK: ${{ secrets.ZINTIX_DISCORD_WEBHOOK }}
         run: |
-          $pub = "Build\Release\VeoxDMA"
-
-          # Runtime DLLs from Lib\
-          foreach ($dll in @("vmm.dll","leechcore.dll","FTD3XX.dll","OrbitResources.dll")) {
-            Copy-Item "Lib\$dll" "$pub\$dll" -Force
+          $params = @{}
+          if ("${{ github.event.inputs.note }}" -ne "") {
+            $params.Note = "${{ github.event.inputs.note }}"
           }
-
-          # BVH
-          Copy-Item "tools\city_colliders.bvh" "$pub\city_colliders.bvh" -Force
-
-          # Radar maps
-          New-Item -ItemType Directory -Force -Path "$pub\maps" | Out-Null
-          Copy-Item "maps\*.png" "$pub\maps\" -Force
-
-          # Strip PDBs
-          Get-ChildItem $pub -Recurse -Filter *.pdb | Remove-Item -Force
-
-          Write-Host "Publish folder contents:"
-          Get-ChildItem $pub -Recurse | Select-Object FullName
-
-      - name: Zip release
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "_upload" | Out-Null
-          Compress-Archive -Path "Build\Release\VeoxDMA\*" `
-            -DestinationPath "_upload\ZintixRobRun.zip" `
-            -CompressionLevel Optimal
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZintixRobRun
-          path: _upload/ZintixRobRun.zip
-          retention-days: 7
+          if ("${{ github.event.inputs.force }}" -eq "true") {
+            $params.Force = $true
+          }
+          .\publish-discord.ps1 @params
