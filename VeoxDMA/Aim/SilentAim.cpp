@@ -76,21 +76,24 @@ void Resolve(const RobRunReader::Snapshot* snap)
             const std::uintptr_t cand = RobRunMemory::ReadPtr(
                 snap->battleModel + g_inputModelOffset);
             if (!LooksLikeInputModel(cand)) {
-                // Nicht mehr gueltig -- erneut scannen
-                g_inputModelOffset = static_cast<std::uintptr_t>(-1);
+                // Nicht mehr gueltig -- erneut scannen (Offset VOR dem Reset loggen)
                 DLOG("SilentAim: gecachter InputModel-Offset 0x%X ungueltig, scanne neu",
                     (unsigned)g_inputModelOffset);
+                g_inputModelOffset = static_cast<std::uintptr_t>(-1);
             } else {
                 g_st.inputModel = cand;
             }
         }
 
-        // Scan: alle 8-Byte-Slots zwischen 0x58 und 0x88
+        // Scan: alle 8-Byte-Slots zwischen 0x48 und 0xC0
         if (g_inputModelOffset == static_cast<std::uintptr_t>(-1)) {
             static const std::uintptr_t kCandidates[] = {
-                0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88
+                0x48, 0x50, 0x58, 0x60, 0x68, 0x70, 0x78,
+                0x80, 0x88, 0x90, 0x98, 0xA0, 0xA8, 0xB0, 0xB8, 0xC0
             };
             for (auto off : kCandidates) {
+                // 0x50 = EntityModelDict, 0x90 = BattleEntitiesModel -- ueberspringen
+                if (off == 0x50 || off == 0x90) continue;
                 const std::uintptr_t ptr = RobRunMemory::ReadPtr(
                     snap->battleModel + off);
                 if (LooksLikeInputModel(ptr)) {
@@ -102,7 +105,7 @@ void Resolve(const RobRunReader::Snapshot* snap)
                 }
             }
             if (g_inputModelOffset == static_cast<std::uintptr_t>(-1)) {
-                DLOG("SilentAim: BattleInputModel NICHT gefunden -- kein Treffer in 0x58..0x88");
+                DLOG("SilentAim: BattleInputModel NICHT gefunden -- kein Treffer in 0x48..0xC0");
             }
         }
     }
