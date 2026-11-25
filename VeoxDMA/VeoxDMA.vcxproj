@@ -197,7 +197,9 @@
     </ClCompile>
     <ClCompile Include="SDK\Il2Cpp.cpp" />
     <ClCompile Include="SDK\OffsetResolver.cpp" />
-    <ClCompile Include="SDK\FreeCam.cpp" />
+    <ClCompile Include="SDK\FreeCam.cpp">
+      <ExcludedFromBuild>true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="Aim\SilentAim.cpp" />
     <ClCompile Include="SDK\RobRunMemory.cpp" />
     <ClCompile Include="SDK\RobRunCamera.cpp" />

@@ -53,12 +53,17 @@ public:
 	// whether a bone is behind geometry.
 	bool VisibleBonesOnly = false;
 
+	// --- Silent Aim miss chance ----------------------------------------
+	// Percentage of shots where the aim deliberately misses (0 = never miss,
+	// 100 = always miss).  Used to make the aimbot look less suspicious.
+	int SilentMissChance = 0;  // 0 .. 100 %
+
 	// --- Memory Aim write path -----------------------------------------
 	// Write the camera angles through DMA instead of moving the local cursor.
-	bool MemoryWrite = false;
+	bool MemoryWrite = true;
 	// If the write is unavailable, fall back to SendInput cursor movement so
 	// aim still does something on a single-PC setup.
-	bool CursorFallback = true;
+	bool CursorFallback = false;
 	// 0 = derive from Smoothness (20..92 ms). Any other value is an explicit
 	// exponential response time in milliseconds.
 	int ResponseMs = 0;
@@ -143,6 +148,7 @@ public:
 		j[ConfigName][LIT("SilentBacktrackMs")] = SilentBacktrackMs;
 		j[ConfigName][LIT("SilentBacktrack")] = SilentBacktrack;
 		j[ConfigName][LIT("SilentAim")] = SilentAim;
+		j[ConfigName][LIT("SilentMissChance")] = SilentMissChance;
 		j[ConfigName][LIT("TargetBone")] = TargetBone;
 		j[ConfigName][LIT("TargetPriority")] = TargetPriority;
 		j[ConfigName][LIT("DynamicBoneFallback")] = DynamicBoneFallback;
@@ -201,6 +207,7 @@ public:
 		SilentBacktrackMs = j[ConfigName].value(LIT("SilentBacktrackMs"), SilentBacktrackMs);
 		SilentBacktrack = j[ConfigName].value(LIT("SilentBacktrack"), SilentBacktrack);
 		SilentAim = j[ConfigName].value(LIT("SilentAim"), SilentAim);
+		SilentMissChance = j[ConfigName].value(LIT("SilentMissChance"), SilentMissChance);
 		TargetBone = j[ConfigName].value(LIT("TargetBone"), TargetBone);
 		TargetPriority = j[ConfigName].value(LIT("TargetPriority"), TargetPriority);
 		DynamicBoneFallback = j[ConfigName].value(LIT("DynamicBoneFallback"), DynamicBoneFallback);

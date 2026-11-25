@@ -7,7 +7,6 @@
 #include "RobRunMemory.h"
 #include "DebugLog.h"
 #include "Il2Cpp.h"
-#include "FreeCam.h"
 #include "SilentAim.h"
 #include "Memory.h"
 #include "DeviceSession.h"
@@ -812,15 +811,10 @@ void StartAimWorker()
                     TickInstantLoot();
                     TickInstantUnlock();
                     {
-                        // FreeCam laeuft im selben Takt.  Tick() kehrt sofort
-                        // zurueck, solange der Schalter aus ist und nie etwas
-                        // geschrieben wurde -- es kostet also nichts, wenn die
-                        // Funktion nicht benutzt wird.
-                        const auto fcSnap = RobRunReader::GetSnapshot();
-                        if (fcSnap) FreeCam::Tick(fcSnap->battleEntitiesUpdater);
                         // Liest die Zeitversaetze mit, auch bei
                         // abgeschaltetem Silent Aim: nur so steht im Log,
                         // welchen Bereich das Spiel selbst benutzt.
+                        const auto fcSnap = RobRunReader::GetSnapshot();
                         if (fcSnap) SilentAim::Observe(fcSnap.get());
                         // Nimmt den Backtrack zurueck, sobald eine Viertel-
                         // sekunde nicht mehr gezielt wurde.  Prueft sich
@@ -1311,6 +1305,16 @@ void Tick()
     // die Kamera haengt an einem anderen Objekt.
     if (cfg.SilentAim) {
         stopAiming();
+        // Miss chance: skip the write on a random subset of shots so the
+        // aimbot pattern looks less mechanical.
+        if (cfg.SilentMissChance > 0) {
+            static std::mt19937 rng(std::random_device{}());
+            std::uniform_int_distribution<int> dist(0, 99);
+            if (dist(rng) < cfg.SilentMissChance) {
+                dbg.reason = "silent aim (miss)";
+                return;
+            }
+        }
         const Vector3 unit(dir.x / length, dir.y / length, dir.z / length);
         const bool ok = SilentAim::Apply(snapshot.get(), unit, targetYaw,
             targetPitch, cfg);
@@ -1333,7 +1337,7 @@ void Tick()
         const bool freshSnapshot =
             snapshot->stampMs != 0 && now - snapshot->stampMs <= 500;
         const bool validRoots = cameraModel > 0x10000 &&
-            battleModel > 0x10000 && snapshot->localCharacter > 0x10000;
+            battleModel > 0x10000;
         if (!validRoots) {
             g_writeHealthy = false;
             g_lastVerdict = "waiting for session";

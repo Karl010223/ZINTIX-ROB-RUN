@@ -53,6 +53,7 @@ struct AimSettings {
     bool silent = false;
     bool silentBacktrack = false;
     int  silentBacktrackMs = 0;
+    int  silentMissChance = 0;
 
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;
@@ -106,14 +107,6 @@ struct EspSettings {
     bool statusRing = false;
     bool headCircle = true;
     bool lowSpec = false;
-    // FreeCam
-    bool  freeCam = false;
-    bool  freeCamNoCollision = true;
-    float freeCamSide = 0.0f;
-    float freeCamUp = 0.0f;
-    float freeCamForward = 0.0f;
-    float freeCamDistance = 3.0f;
-
     bool enabled = true;
 
     // Players

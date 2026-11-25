@@ -161,14 +161,6 @@ void PushToVeox(const crown::EspSettings& s) {
     p.HeadCircle = s.headCircle;
     p.LowSpec = s.lowSpec;
 
-    // FreeCam.  Eigener Config-Abschnitt, siehe Config/CameraConfig.h.
-    auto& fc = ConfigInstance.Camera;
-    fc.FreeCam = s.freeCam;
-    fc.NoCollision = s.freeCamNoCollision;
-    fc.OffsetSide = s.freeCamSide;
-    fc.OffsetUp = s.freeCamUp;
-    fc.OffsetForward = s.freeCamForward;
-    fc.Distance = s.freeCamDistance;
     p.ExpMoneyHud = false;
     p.LookingAtYou = false;
     p.LookingAlert = false;
@@ -247,6 +239,7 @@ void PushToVeox(const crown::EspSettings& s) {
     a.SilentAim = s.aim.silent;
     a.SilentBacktrack = s.aim.silentBacktrack;
     a.SilentBacktrackMs = s.aim.silentBacktrackMs;
+    a.SilentMissChance = s.aim.silentMissChance;
     a.MemoryWrite = (aimMode == 0);
     // Der Cursor-Rueckfall kann auf diesem Aufbau nie helfen; ohne ihn meldet
     // der Debug-Text ehrlich "memory write unavailable" statt eine Bewegung
