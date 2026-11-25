@@ -159,10 +159,10 @@ inline constexpr std::uintptr_t EntityModelDict          = 0x50;
 inline constexpr std::uintptr_t BattleEntitiesModel      = 0x90;
 inline constexpr std::uintptr_t PlayerEntityModel        = 0xD0;
 inline constexpr std::uintptr_t BattleCameraModel        = 0x358;
-// Die Eingabe-Stufe des Clients.  Hier sammelt das Spiel einen Tick lang,
-// was es als BattleInputData zum Server schickt.  Aus dem Dump:
-// BattleModel.BattleInputModel liegt auf 0x50.
-inline constexpr std::uintptr_t BattleInputModel         = 0x50;
+// BattleInputModel: Der echte Offset wird zur Laufzeit per Scan ermittelt
+// (Resolve() in SilentAim.cpp) und in g_inputModelOffset gecacht.
+// 0x50 war falsch -- das ist EntityModelDict.  Kandidaten: 0x58..0x88.
+// inline constexpr std::uintptr_t BattleInputModel = 0x??;  // zur Laufzeit gecacht
 
 inline constexpr std::uintptr_t WorldEntitiesModel       = 0x518;
 inline constexpr std::uintptr_t WorldEntitiesModelAlt    = 0x60;

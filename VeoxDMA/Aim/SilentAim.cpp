@@ -18,6 +18,11 @@ int  g_savedSim = 0;
 int  g_savedLook = 0;
 std::uint64_t g_lastApply = 0;
 
+// Der echte BattleModel-Offset fuer BattleInputModel.  0x50 war falsch
+// (das ist EntityModelDict).  Beim ersten Fund wird er gecacht und bleibt
+// dann fest.  -1 bedeutet: noch nicht gefunden.
+static std::uintptr_t g_inputModelOffset = static_cast<std::uintptr_t>(-1);
+
 bool Finite3(const Vector3& v)
 {
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
@@ -31,6 +36,30 @@ bool PlausibleOffset(int v)
     return v >= -2000 && v <= 2000;
 }
 
+// Prueft ob ein Pointer ein plausibles BattleInputModel sein koennte:
+// IsShot (0x34) muss 0 oder 1 sein, die drei Zeit-Offsets muessen im
+// Netzwerkfenster liegen.  Falsch-Positive sind sehr unwahrscheinlich,
+// weil alle vier Felder gleichzeitig stimmen muessen.
+static bool LooksLikeInputModel(std::uintptr_t ptr)
+{
+    if (ptr <= 0x10000) return false;
+    // IsShot ist ein bool/byte bei 0x34.  Wir lesen ein uint8.
+    uint8_t isShot = 0xFF;
+    int look = 0x7FFFFFFF, player = 0x7FFFFFFF, sim = 0x7FFFFFFF;
+    {
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) return false;
+        TargetProcess.AddScatterReadRequest(scatter, ptr + rr::BattleInputModel::IsShot,   &isShot,  sizeof(isShot));
+        TargetProcess.AddScatterReadRequest(scatter, ptr + rr::BattleInputModel::ShotLookOffset,          &look,   sizeof(look));
+        TargetProcess.AddScatterReadRequest(scatter, ptr + rr::BattleInputModel::ShotPlayerTimeOffset,     &player, sizeof(player));
+        TargetProcess.AddScatterReadRequest(scatter, ptr + rr::BattleInputModel::ShotSimulatedTimeOffset,  &sim,    sizeof(sim));
+        TargetProcess.ExecuteReadScatter(scatter);
+    }
+    if (isShot > 1) return false;
+    if (!PlausibleOffset(look) || !PlausibleOffset(player) || !PlausibleOffset(sim)) return false;
+    return true;
+}
+
 void Resolve(const RobRunReader::Snapshot* snap)
 {
     g_st.inputModel = 0;
@@ -38,9 +67,46 @@ void Resolve(const RobRunReader::Snapshot* snap)
     g_st.shotInterp = 0;
     if (!snap) return;
 
-    if (snap->battleModel > 0x10000)
-        g_st.inputModel = RobRunMemory::ReadPtr(
-            snap->battleModel + rr::BattleModel::BattleInputModel);
+    // BattleInputModel: 0x50 war falsch (kollidiert mit EntityModelDict).
+    // Zuerst gecachten Offset probieren; wenn er nicht mehr stimmt oder noch
+    // unbekannt ist, alle Kandidaten in 0x58..0x88 (8-Byte-Schritte) scannen.
+    if (snap->battleModel > 0x10000) {
+        // Gecachten Offset validieren
+        if (g_inputModelOffset != static_cast<std::uintptr_t>(-1)) {
+            const std::uintptr_t cand = RobRunMemory::ReadPtr(
+                snap->battleModel + g_inputModelOffset);
+            if (!LooksLikeInputModel(cand)) {
+                // Nicht mehr gueltig -- erneut scannen
+                g_inputModelOffset = static_cast<std::uintptr_t>(-1);
+                DLOG("SilentAim: gecachter InputModel-Offset 0x%X ungueltig, scanne neu",
+                    (unsigned)g_inputModelOffset);
+            } else {
+                g_st.inputModel = cand;
+            }
+        }
+
+        // Scan: alle 8-Byte-Slots zwischen 0x58 und 0x88
+        if (g_inputModelOffset == static_cast<std::uintptr_t>(-1)) {
+            static const std::uintptr_t kCandidates[] = {
+                0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88
+            };
+            for (auto off : kCandidates) {
+                const std::uintptr_t ptr = RobRunMemory::ReadPtr(
+                    snap->battleModel + off);
+                if (LooksLikeInputModel(ptr)) {
+                    g_inputModelOffset = off;
+                    g_st.inputModel = ptr;
+                    DLOG("SilentAim: BattleInputModel gefunden bei BM+0x%X ptr=0x%llX",
+                        (unsigned)off, (unsigned long long)ptr);
+                    break;
+                }
+            }
+            if (g_inputModelOffset == static_cast<std::uintptr_t>(-1)) {
+                DLOG("SilentAim: BattleInputModel NICHT gefunden -- kein Treffer in 0x58..0x88");
+            }
+        }
+    }
+
     if (snap->localCharacter > 0x10000) {
         g_st.lastLook = RobRunMemory::ReadPtr(
             snap->localCharacter + rr::BattleCharacterModel::LastLookDirection);

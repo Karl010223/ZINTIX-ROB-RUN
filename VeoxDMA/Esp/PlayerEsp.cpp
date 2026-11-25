@@ -110,6 +110,18 @@ static inline bool IsValidBone(const Vector3& p, const Vector3& root)
 	return d >= 0.01f && d <= 2.5f;
 }
 
+// Bein-Knochen koennen weiter vom HumanoidRootPart entfernt sein als Oberkörper-Knochen.
+// Hüfte ~0.5-1.5 Studs, Knie ~1.5-2.5, Fuss ~2.5-4.0+ — daher grösserer Radius.
+static inline bool IsValidLegBone(const Vector3& p, const Vector3& root)
+{
+	if (std::abs(p.x) < 0.1f && std::abs(p.y) < 0.1f && std::abs(p.z) < 0.1f)
+		return false;
+	if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z))
+		return false;
+	const float d = Distance(p, root);
+	return d >= 0.01f && d <= 5.0f;
+}
+
 static inline bool IsValidBoneSegment(const Vector3& a, const Vector3& b, const Vector3& root)
 {
 	if (!IsValidBone(a, root) || !IsValidBone(b, root))
@@ -118,12 +130,20 @@ static inline bool IsValidBoneSegment(const Vector3& a, const Vector3& b, const 
 	return len >= 0.02f && len <= 1.25f;
 }
 
+static inline bool IsValidLegSegment(const Vector3& a, const Vector3& b, const Vector3& root)
+{
+	if (!IsValidLegBone(a, root) || !IsValidLegBone(b, root))
+		return false;
+	const float len = Distance(a, b);
+	return len >= 0.02f && len <= 2.5f;
+}
+
 static void DrawCapsuleSegment(ImDrawList* dl, const Matrix4x4& vp, int screenW, int screenH,
 	const Vector3& a, float radiusA, const Vector3& b, float radiusB,
 	const Vector3& root, ImU32 fillCol, bool outline, ImU32 outlineCol, float outlineThick,
-	bool capA = true, bool capB = true)
+	bool capA = true, bool capB = true, bool isLeg = false)
 {
-	if (!IsValidBoneSegment(a, b, root))
+	if (isLeg ? !IsValidLegSegment(a, b, root) : !IsValidBoneSegment(a, b, root))
 		return;
 
 	ImVec2 sa{}, sb{};
@@ -258,12 +278,12 @@ static void DrawPlayerChams(ImDrawList* dl, const RobRunReader::EntityData& ent,
 	const bool haveLH = IsValidBone(bp.leftHand, root);
 	const bool haveRH = IsValidBone(bp.rightHand, root);
 
-	const bool haveLHip = IsValidBone(bp.leftHip, root);
-	const bool haveRHip = IsValidBone(bp.rightHip, root);
-	const bool haveLKnee = IsValidBone(bp.leftKnee, root);
-	const bool haveRKnee = IsValidBone(bp.rightKnee, root);
-	const bool haveLFoot = IsValidBone(bp.leftFoot, root);
-	const bool haveRFoot = IsValidBone(bp.rightFoot, root);
+	const bool haveLHip = IsValidLegBone(bp.leftHip, root);
+	const bool haveRHip = IsValidLegBone(bp.rightHip, root);
+	const bool haveLKnee = IsValidLegBone(bp.leftKnee, root);
+	const bool haveRKnee = IsValidLegBone(bp.rightKnee, root);
+	const bool haveLFoot = IsValidLegBone(bp.leftFoot, root);
+	const bool haveRFoot = IsValidLegBone(bp.rightFoot, root);
 
 	bool drawnAny = false;
 
@@ -373,29 +393,29 @@ static void DrawPlayerChams(ImDrawList* dl, const RobRunReader::EntityData& ent,
 		drawnAny = true;
 	}
 
-	// 4a. Leg fills
+	// 4a. Leg fills (isLeg=true: groesserer Distanzradius fuer Knie/Fuss)
 	if (haveLHip && haveLKnee)
 	{
 		DrawCapsuleSegment(dl, vp, screenW, screenH, bp.leftHip, 0.15f * scale,
-			bp.leftKnee, 0.12f * scale, root, chamsCol, false, 0, 0, true, false);
+			bp.leftKnee, 0.12f * scale, root, chamsCol, false, 0, 0, true, false, true);
 		drawnAny = true;
 	}
 	if (haveLKnee && haveLFoot)
 	{
 		DrawCapsuleSegment(dl, vp, screenW, screenH, bp.leftKnee, 0.12f * scale,
-			bp.leftFoot, 0.09f * scale, root, chamsCol, false, 0, 0, false, true);
+			bp.leftFoot, 0.09f * scale, root, chamsCol, false, 0, 0, false, true, true);
 		drawnAny = true;
 	}
 	if (haveRHip && haveRKnee)
 	{
 		DrawCapsuleSegment(dl, vp, screenW, screenH, bp.rightHip, 0.15f * scale,
-			bp.rightKnee, 0.12f * scale, root, chamsCol, false, 0, 0, true, false);
+			bp.rightKnee, 0.12f * scale, root, chamsCol, false, 0, 0, true, false, true);
 		drawnAny = true;
 	}
 	if (haveRKnee && haveRFoot)
 	{
 		DrawCapsuleSegment(dl, vp, screenW, screenH, bp.rightKnee, 0.12f * scale,
-			bp.rightFoot, 0.09f * scale, root, chamsCol, false, 0, 0, false, true);
+			bp.rightFoot, 0.09f * scale, root, chamsCol, false, 0, 0, false, true, true);
 		drawnAny = true;
 	}
 
@@ -431,19 +451,19 @@ static void DrawPlayerChams(ImDrawList* dl, const RobRunReader::EntityData& ent,
 			DrawCapsuleSegment(dl, vp, screenW, screenH, bp.rightElbow, 0.10f * scale,
 				bp.rightHand, 0.08f * scale, root, noFill, true, outlineCol, outlineThick, false, true);
 
-		// Leg outlines (cap at hip and foot)
+		// Leg outlines (cap at hip and foot; isLeg=true: 5.0f Distanzlimit fuer Knie/Fuss)
 		if (haveLHip && haveLKnee)
 			DrawCapsuleSegment(dl, vp, screenW, screenH, bp.leftHip, 0.15f * scale,
-				bp.leftKnee, 0.12f * scale, root, noFill, true, outlineCol, outlineThick, true, false);
+				bp.leftKnee, 0.12f * scale, root, noFill, true, outlineCol, outlineThick, true, false, true);
 		if (haveLKnee && haveLFoot)
 			DrawCapsuleSegment(dl, vp, screenW, screenH, bp.leftKnee, 0.12f * scale,
-				bp.leftFoot, 0.09f * scale, root, noFill, true, outlineCol, outlineThick, false, true);
+				bp.leftFoot, 0.09f * scale, root, noFill, true, outlineCol, outlineThick, false, true, true);
 		if (haveRHip && haveRKnee)
 			DrawCapsuleSegment(dl, vp, screenW, screenH, bp.rightHip, 0.15f * scale,
-				bp.rightKnee, 0.12f * scale, root, noFill, true, outlineCol, outlineThick, true, false);
+				bp.rightKnee, 0.12f * scale, root, noFill, true, outlineCol, outlineThick, true, false, true);
 		if (haveRKnee && haveRFoot)
 			DrawCapsuleSegment(dl, vp, screenW, screenH, bp.rightKnee, 0.12f * scale,
-				bp.rightFoot, 0.09f * scale, root, noFill, true, outlineCol, outlineThick, false, true);
+				bp.rightFoot, 0.09f * scale, root, noFill, true, outlineCol, outlineThick, false, true, true);
 	}
 
 	// 5. Fallback: if named bone points didn't resolve, render validated ent.bones

@@ -930,6 +930,47 @@ static void DumpAimFieldsOnce()
         if (snapshot->battleModel > 0x10000)
             DumpModelAt(ReadPtr(snapshot->battleModel + rr::BattleModel::PlayerRotationInput), "BM+0x40 (PlayerRotationInput)");
 
+        // Scan BM+0x50..0x88 fuer BattleInputModel (0x50 ist EntityModelDict --
+        // der echte Offset ist unbekannt und wird hier ermittelt).
+        if (snapshot->battleModel > 0x10000) {
+            out << "\n[BattleModel sub-pointer scan: suche BattleInputModel]\n";
+            const std::uintptr_t kScanOffsets[] = {
+                0x50, 0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88
+            };
+            for (auto off : kScanOffsets) {
+                const std::uintptr_t ptr = ReadPtr(snapshot->battleModel + off);
+                char label[64];
+                std::snprintf(label, sizeof(label), "BM+0x%X", (unsigned)off);
+                out << label << " ptr=0x" << std::hex << ptr << std::dec;
+                if (ptr > 0x10000) {
+                    // Lese IsShot und die drei Zeit-Offsets
+                    uint8_t isShot = 0xFF;
+                    int look = 0x7FFFFFFF, player = 0x7FFFFFFF, sim = 0x7FFFFFFF;
+                    Memory::ScopedScatter sc(TargetProcess);
+                    if (sc.handle) {
+                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::IsShot,                 &isShot,  sizeof(isShot));
+                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotLookOffset,          &look,    sizeof(look));
+                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotPlayerTimeOffset,    &player,  sizeof(player));
+                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotSimulatedTimeOffset, &sim,     sizeof(sim));
+                        TargetProcess.ExecuteReadScatter(sc);
+                    }
+                    const bool plaus = (isShot <= 1) &&
+                        (look   >= -2000 && look   <= 2000) &&
+                        (player >= -2000 && player <= 2000) &&
+                        (sim    >= -2000 && sim    <= 2000);
+                    out << "  IsShot=" << (int)isShot
+                        << " look=" << look
+                        << " player=" << player
+                        << " sim=" << sim
+                        << (plaus ? "  <-- KANDIDAT" : "");
+                } else {
+                    out << "  (kein gueltiger Ptr)";
+                }
+                out << "\n";
+            }
+            out << "\n";
+        }
+
         // Also check PlayerEntityModel::Client (0x18 on the player entity)
         if (snapshot->battleModel > 0x10000) {
             const std::uintptr_t battleEnts = ReadPtr(
