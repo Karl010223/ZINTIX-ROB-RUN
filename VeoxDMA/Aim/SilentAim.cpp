@@ -125,12 +125,12 @@ void Resolve(const RobRunReader::Snapshot* snap)
 
 void Observe(const RobRunReader::Snapshot* snap)
 {
-    // Der Aim-Worker laeuft im 2-ms-Takt.  Zum Messen des Wertebereichs
-    // genuegt ein Blick pro 100 ms, und das sind zehn statt fuenfhundert
-    // Scatter-Lesungen pro Sekunde.
+    // Observe laeuft jetzt auch aus dem 6-ms-Tick (zusaetzlich zum 50-ms-
+    // Loot-Tick), damit wir IsShot=1 erwischen koennen.  Throttle auf 5 ms
+    // reduziert: genug fuer IsShot-Erkennung, aber kein Scatter-Flood.
     static std::uint64_t s_lastRead = 0;
     const std::uint64_t tick = GetTickCount64();
-    if (s_lastRead != 0 && tick - s_lastRead < 100) return;
+    if (s_lastRead != 0 && tick - s_lastRead < 5) return;
     s_lastRead = tick;
 
     Resolve(snap);
@@ -139,10 +139,14 @@ void Observe(const RobRunReader::Snapshot* snap)
         return;
     }
 
+    uint8_t isShotRaw = 0;
     int look = 0, player = 0, sim = 0;
     {
         Memory::ScopedScatter scatter(TargetProcess);
         if (!scatter.handle) return;
+        TargetProcess.AddScatterReadRequest(scatter,
+            g_st.inputModel + rr::BattleInputModel::IsShot,
+            &isShotRaw, sizeof(isShotRaw));
         TargetProcess.AddScatterReadRequest(scatter,
             g_st.inputModel + rr::BattleInputModel::ShotLookOffset,
             &look, sizeof(look));
@@ -153,6 +157,25 @@ void Observe(const RobRunReader::Snapshot* snap)
             g_st.inputModel + rr::BattleInputModel::ShotSimulatedTimeOffset,
             &sim, sizeof(sim));
         TargetProcess.ExecuteReadScatter(scatter);
+    }
+    // IsShot ist nur fuer einen kurzen Tick gesetzt.  Wir halten den Wert
+    // fuer bis zu 30 ms (zwei Spiel-Frames bei 60 Hz), damit Apply() ihn
+    // mit Sicherheit sieht, auch wenn Observe() leicht versetzt laeuft.
+    static std::uint64_t s_isShotSince = 0;
+    static bool s_wasShotLogged = false;
+    if (isShotRaw == 1) {
+        if (!g_st.isShot) {
+            // Erster Tick mit IsShot=1 -- sofort loggen (nicht gedrosselt),
+            // damit wir im Debug-Log sehen ob wir den Shot-Moment erwischen.
+            DLOG("SilentAim: IsShot=1 erkannt! look=%d sim=%d input=%llx",
+                look, sim, (unsigned long long)g_st.inputModel);
+            s_wasShotLogged = true;
+        }
+        g_st.isShot = true;
+        s_isShotSince = tick;
+    } else if (g_st.isShot && tick - s_isShotSince > 30) {
+        g_st.isShot = false;
+        s_wasShotLogged = false;
     }
 
     // Nur plausible Werte in den gemessenen Bereich aufnehmen, sonst zieht ein
@@ -183,10 +206,11 @@ void Observe(const RobRunReader::Snapshot* snap)
     if (now - g_lastLog >= 1000) {
         g_lastLog = now;
         DLOG("SilentAim: input=%llx lastLook=%llx shotInterp=%llx "
-             "look=%d player=%d sim=%d gemessen=[%d..%d]%s",
+             "isShot=%d look=%d player=%d sim=%d gemessen=[%d..%d]%s",
             (unsigned long long)g_st.inputModel,
             (unsigned long long)g_st.lastLook,
             (unsigned long long)g_st.shotInterp,
+            (int)g_st.isShot,
             look, player, sim,
             g_st.minSimOffset, g_st.maxSimOffset,
             g_st.haveRange ? "" : " (noch nichts gesehen)");
@@ -270,7 +294,9 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         if (!scatter.handle) return false;
 
         // LastLookDirectionModel: Yaw/Pitch/Direction -- wird von
-        // ShotInterpolationSystem in ShotInterpolationModel kopiert.
+        // ShotInterpolationSystem jeden Frame in ShotInterpolationModel
+        // kopiert.  Immer schreiben: so steht unsere Zielrichtung bereit,
+        // bevor das Spiel die Kopier-System-Schleife ausfuehrt.
         if (g_st.lastLook) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.lastLook + rr::LastLookDirectionModel::Yaw,
@@ -283,11 +309,19 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 &dir, sizeof(dir));
         }
         // ShotInterpolationModel::LookDirection -- direkt das Ziel von
-        // ShotArgsSystem, damit der Schuss-Tick nicht die alte Richtung nimmt.
-        if (g_st.shotInterp) {
+        // ShotArgsSystem.  Das Spiel-eigene ShotInterpolationSystem
+        // ueberschreibt dieses Feld jeden Frame mit der echten Kamera-
+        // richtung.  Wir schreiben es daher NUR, wenn IsShot=1 ist (also
+        // genau in dem Tick, in dem der Schuss verarbeitet wird).  So
+        // landet unsere Richtung NACH dem Spiel-System im Objekt.
+        // Wenn IsShot noch nicht gesetzt ist, genuegt der LastLookDir-
+        // Write oben: das Spiel kopiert ihn beim naechsten Frame selbst.
+        if (g_st.shotInterp && g_st.isShot) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
+            DLOG("SilentAim::Apply: shotInterp-Write mit IsShot=1, dir=(%.3f,%.3f,%.3f)",
+                dir.x, dir.y, dir.z);
         }
         // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
         // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write

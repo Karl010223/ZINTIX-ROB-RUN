@@ -1079,6 +1079,12 @@ void Tick()
     }
     dbg.entities = static_cast<int>(snapshot->entities.size());
 
+    // SilentAim::Observe liest IsShot und die Zeitversaetze.  Hier im
+    // 6-ms-Tick aufgerufen (zusaetzlich zum 50-ms-Loot-Tick), damit wir
+    // IsShot=1 im richtigen Tick erwischen und Apply() direkt darauf
+    // reagieren kann.
+    SilentAim::Observe(snapshot.get());
+
     // A scene/session change (level transition, new match) invalidates every
     // pointer the aim was holding. Reset smoothing and block memory writes
     // until the reader has published fresh, re-resolved objects.

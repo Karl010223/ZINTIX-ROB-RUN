@@ -32,6 +32,10 @@ struct Status {
     int maxSimOffset = 0;
     bool haveRange = false;
 
+    // Letzter bekannter IsShot-Wert (wird in Observe() gelesen, in Apply()
+    // als zusaetzlicher Trigger fuer den shotInterp-Write genutzt).
+    bool isShot = false;
+
     bool wrote = false;
     const char* state = "-";
 };
