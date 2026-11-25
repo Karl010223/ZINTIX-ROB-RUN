@@ -269,8 +269,8 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         Memory::ScopedScatter scatter(TargetProcess);
         if (!scatter.handle) return false;
 
-        // Die Quelle: ShotInterpolationSystem traegt LastLookDirection in das
-        // ShotInterpolationModel, und ShotArgsSystem rechnet den Schuss damit.
+        // LastLookDirectionModel: Yaw/Pitch/Direction -- wird von
+        // ShotInterpolationSystem in ShotInterpolationModel kopiert.
         if (g_st.lastLook) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.lastLook + rr::LastLookDirectionModel::Yaw,
@@ -282,11 +282,22 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 g_st.lastLook + rr::LastLookDirectionModel::Direction,
                 &dir, sizeof(dir));
         }
-        // Zusaetzlich direkt in das Ziel, damit ein Schuss im selben Tick
-        // nicht noch die alte Richtung erwischt.
+        // ShotInterpolationModel::LookDirection -- direkt das Ziel von
+        // ShotArgsSystem, damit der Schuss-Tick nicht die alte Richtung nimmt.
         if (g_st.shotInterp) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
+                &dir, sizeof(dir));
+        }
+        // BattleCharacterModel::LookDirection + ReplicatedLookDirection --
+        // Server-seitige Felder die ShotArgsSystem als Fallback liest wenn
+        // ShotInterpolationModel noch nicht aktuell ist.
+        if (snap && snap->localCharacter > 0x10000) {
+            TargetProcess.AddScatterWriteRequest(scatter,
+                snap->localCharacter + rr::BattleCharacterModel::LookDirection,
+                &dir, sizeof(dir));
+            TargetProcess.AddScatterWriteRequest(scatter,
+                snap->localCharacter + rr::BattleCharacterModel::ReplicatedLookDirection,
                 &dir, sizeof(dir));
         }
 
