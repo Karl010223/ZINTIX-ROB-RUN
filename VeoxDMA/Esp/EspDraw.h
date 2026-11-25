@@ -10,6 +10,28 @@
 
 namespace Esp {
 
+// ---------------------------------------------------------------------------
+// Pixel-Snapping-Hilfsfunktionen
+// ---------------------------------------------------------------------------
+// ImGui zentriert Linien auf dem uebergebenen Pfad. Eine 1 px breite Linie bei
+// x = 412.37 deckt zwei Pixel halb ab und wird vom Antialiasing grau
+// weichgezeichnet -- genau das laesst ein ESP "unscharf" aussehen.
+// Bei ungerader Staerke liegt die Mitte auf x.5, bei gerader auf x.0.
+inline ImVec2 SnapLine(const ImVec2& p, float thickness)
+{
+	const int t = static_cast<int>(thickness + 0.5f);
+	const float off = (t % 2 == 1) ? 0.5f : 0.0f;
+	return ImVec2(std::floor(p.x) + off, std::floor(p.y) + off);
+}
+
+// Rundet eine Bildschirmkoordinate auf den naechsten ganzzahligen Pixel.
+inline ImVec2 Snap(const ImVec2& p)
+{
+	return ImVec2(std::floor(p.x + 0.5f), std::floor(p.y + 0.5f));
+}
+
+// ---------------------------------------------------------------------------
+
 // Stack side for labels around a box. The int form matches the persisted
 // profile value (0..3).
 enum StackSide : int { StackTop = 0, StackBottom = 1, StackLeft = 2, StackRight = 3 };

@@ -73,6 +73,11 @@ struct EntityData {
     // share it, so it doubles as the "visible bones only" aim gate. This is an
     // animator check, not wall occlusion.
     bool visible = true;
+    // Hysterese-Zaehler: Anzahl verbleibender Frames, in denen visible=true
+    // erzwungen wird, auch wenn der Raycast false zurueckgibt.
+    // Verhindert Flackern bei Grenztreffern im VisCheck (z. B. Objekt genau
+    // auf der BVH-Kante). Wert wird im Reader dekrementiert, nicht im Drawcall.
+    int visHoldFrames = 0;
     std::uintptr_t viewPtr = 0;
     std::uintptr_t characterModel = 0;
     std::uintptr_t privateModel = 0;

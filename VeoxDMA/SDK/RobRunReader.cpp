@@ -197,6 +197,14 @@ static void NoteSessionState()
 }
 
 static std::vector<EntityData> entities;
+
+// Hysterese fuer entity.visible: speichert die Anzahl verbleibender Frames,
+// in denen visible=true erzwungen wird, auch wenn der Raycast false meldet.
+// Verhindert Flackern bei BVH-Grenztreffern ("Skelett flackert hell/dunkel").
+// kVisHoldFrames bestimmt wie viele Reader-Ticks visible nach dem letzten
+// sichtbaren Frame noch als true gilt (bei ~30 Ticks/s ~= 10 Frames ~= 330 ms).
+static constexpr int kVisHoldFrames = 10;
+static std::unordered_map<int32_t, int> g_visHold; // entityId -> Restframes
 // World/inventory state is built on a separate worker thread and published as
 // immutable shared objects. Copying the whole state into every snapshot (and,
 // worse, reading it inline in the player pass) made the ESP freeze while the
@@ -4142,7 +4150,22 @@ static void UpdateInternal()
                             anyVisible = true;
                     }
                 }
-                entity.visible = anyVisible;
+                // --- Hysterese ---
+                // Wenn der Raycast "sichtbar" meldet: Hold-Zaehler auffrischen.
+                // Wenn "nicht sichtbar": Hold-Zaehler dekrementieren und
+                //   entity.visible erst dann auf false setzen, wenn er abgelaufen.
+                if (anyVisible) {
+                    g_visHold[entity.entityId] = kVisHoldFrames;
+                    entity.visible = true;
+                } else {
+                    auto& hold = g_visHold[entity.entityId];
+                    if (hold > 0) {
+                        --hold;
+                        entity.visible = true; // noch im Hold-Fenster
+                    } else {
+                        entity.visible = false;
+                    }
+                }
             }
 
             if (entity.entityId == localEntityId) {

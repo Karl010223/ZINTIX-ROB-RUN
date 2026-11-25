@@ -9,20 +9,7 @@
 
 namespace Esp {
 
-namespace {
-
-// ImGui zentriert Linien auf dem uebergebenen Pfad.  Eine 1 Pixel breite Linie
-// bei x = 412.37 deckt daher zwei Pixel halb ab und wird vom Antialiasing grau
-// weichgezeichnet -- genau das laesst ein ESP "unscharf" aussehen.  Bei
-// ungerader Staerke liegt die knackige Mitte auf x.5, bei gerader auf x.0.
-inline ImVec2 SnapLine(const ImVec2& p, float thickness)
-{
-	const int t = static_cast<int>(thickness + 0.5f);
-	const float off = (t % 2 == 1) ? 0.5f : 0.0f;
-	return ImVec2(std::floor(p.x) + off, std::floor(p.y) + off);
-}
-
-} // namespace
+// SnapLine und Snap sind jetzt in EspDraw.h als inline definiert (oeffentlich).
 
 
 void LabelStack::FromBox(float x0, float y0, float x1, float y1)
@@ -47,14 +34,7 @@ void LabelStack::FromPoint(float x, float y, float halfHeight)
 	leftY = rightY = topY;
 }
 
-namespace {
-
-ImVec2 Snap(ImVec2 p)
-{
-	return ImVec2(std::floor(p.x + 0.5f), std::floor(p.y + 0.5f));
-}
-
-} // namespace
+// Snap ist jetzt in EspDraw.h als inline definiert (oeffentlich).
 
 ImU32 ShadeColour(const D2D1::ColorF& c, float extraAlpha)
 {

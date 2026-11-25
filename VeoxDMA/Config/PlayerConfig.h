@@ -72,7 +72,7 @@ public:
 	int VisRayCount = 6;
 	bool CarCabinSolid = false;
 	bool VisRing = true;
-	bool StatusRing = true;
+	bool StatusRing = false; // Standardmaessig aus: pulsierender Kreis unerwuenscht
 
 	bool NameByRole = true;
 	D2D1::ColorF CriminalColour = Colour(255, 85, 85);

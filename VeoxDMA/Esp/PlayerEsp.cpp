@@ -772,10 +772,14 @@ void DrawPlayers()
 				} else {
 					ringCol = IM_COL32(130, 130, 130, (int)(80.f * alphaMult));
 				}
+				// integer Dicke + SnapLine damit der Ring scharf bleibt
+				const float ringThick = ent.visible ? 2.f : 1.f;
 				for (int i = 0; i < kRingSegments; ++i) {
 					int next = (i + 1) % kRingSegments;
 					if (rvalid[i] && rvalid[next]) {
-						dl->AddLine(rpts[i], rpts[next], ringCol, ent.visible ? 2.0f : 1.0f);
+						dl->AddLine(Esp::SnapLine(rpts[i], ringThick),
+						            Esp::SnapLine(rpts[next], ringThick),
+						            ringCol, ringThick);
 					}
 				}
 			}
@@ -833,12 +837,20 @@ void DrawPlayers()
 					? Esp::D2DColorToImU32(pcfg.VisibleColour)
 					: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
 			}
+			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
+			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
+			const float snapThick = std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f));
 			auto bone = [&](const Vector3& A, const Vector3& B) {
 				if (!IsValidBone(A, entPos) || !IsValidBone(B, entPos)) return;
 				ImVec2 a{}, b{};
 				if (!Project(viewProjection, A, screenW, screenH, a)) return;
 				if (!Project(viewProjection, B, screenW, screenH, b)) return;
-				dl->AddLine(a, b, segCol, pcfg.SkeletonThickness);
+				// Pixel-snapping: Linie auf ganzzahlige Rasterpositionen setzen,
+				// damit ImGui sie haargenauen Pixeln zuordnet statt sie
+				// weichzuzeichnen.
+				const ImVec2 as = Esp::SnapLine(a, snapThick);
+				const ImVec2 bs = Esp::SnapLine(b, snapThick);
+				dl->AddLine(as, bs, segCol, snapThick);
 				minX = std::min(minX, std::min(a.x, b.x));
 				maxX = std::max(maxX, std::max(a.x, b.x));
 				minY = std::min(minY, std::min(a.y, b.y));
@@ -889,7 +901,9 @@ void DrawPlayers()
 						? Esp::D2DColorToImU32(pcfg.VisibleColour)
 						: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
 				}
-				dl->AddLine(a, b, segCol, pcfg.SkeletonThickness);
+				// Pixel-snapping auch fuer Full-Rig-Stil (style 0)
+				const float frt = std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f));
+				dl->AddLine(Esp::SnapLine(a, frt), Esp::SnapLine(b, frt), segCol, frt);
 			}
 			minX = std::min(minX, std::min(a.x, b.x));
 			maxX = std::max(maxX, std::max(a.x, b.x));
@@ -921,7 +935,11 @@ void DrawPlayers()
 						? Esp::D2DColorToImU32(pcfg.VisibleColour)
 						: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
 				}
-				dl->AddCircle(sc, sr, headCol, 0, 2.f);
+				// Mindestens 20 Segmente, damit der Kreis auch bei kleinen Radien
+				// nicht eckig wirkt. ImGui berechnet mit 0 automatisch, aber der
+				// Automat nimmt oft zu wenig Segmente fuer kleine Kreise.
+				const int headSegs = std::max(20, static_cast<int>(sr * 2.5f));
+				dl->AddCircle(sc, sr, headCol, headSegs, 2.f);
 			}
 		}
 
@@ -1057,7 +1075,12 @@ void DrawPlayers()
 					? Esp::D2DColorToImU32(pcfg.VisibleColour)
 					: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
 			}
-			dl->AddLine(origin, snapTarget, snapCol, 1.2f);
+			// Snapline: 1 px integer thickness, Koordinaten auf Pixel gerundet
+			// (1.2f wuerde Subpixel-AA ausloesen und die Linie verwaschen machen)
+			const float snapLineThick = 1.f;
+			dl->AddLine(Esp::SnapLine(origin, snapLineThick),
+			            Esp::SnapLine(snapTarget, snapLineThick),
+			            snapCol, snapLineThick);
 		}
 
 		// --- head dot ---
@@ -1076,8 +1099,11 @@ void DrawPlayers()
 						? Esp::D2DColorToImU32(pcfg.VisibleColour)
 						: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
 				}
-				dl->AddCircleFilled(headScreen, pcfg.HeadDotRadius, headCol);
-				dl->AddCircle(headScreen, pcfg.HeadDotRadius, IM_COL32(0, 0, 0, 180), 0, 1.0f);
+				// Koordinate auf halbes Pixel setzen damit der Dot zentriert bleibt
+				const ImVec2 hs = Esp::Snap(headScreen);
+				const int dotSegs = std::max(16, static_cast<int>(pcfg.HeadDotRadius * 3.f));
+				dl->AddCircleFilled(hs, pcfg.HeadDotRadius, headCol, dotSegs);
+				dl->AddCircle(hs, pcfg.HeadDotRadius, IM_COL32(0, 0, 0, 180), dotSegs, 1.0f);
 			}
 		}
 
