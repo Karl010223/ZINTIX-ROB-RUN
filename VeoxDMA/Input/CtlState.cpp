@@ -13,7 +13,7 @@ bool PollControllerState()
     auto sample = Makcu::TakeButtonSample();
     if (!sample.valid)
         return false;
-    g_lastBits = CtlInputBits(0, 0, 0);
+    g_lastBits = sample.down;
     return true;
 }
 
