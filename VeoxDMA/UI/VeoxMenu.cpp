@@ -2170,7 +2170,7 @@ void DrawAim()
 		static const char* bones[] = { "Head", "Neck", "Chest", "Pelvis" };
 		ComboRow("Target Bone", &ConfigInstance.Aim.TargetBone, bones, IM_ARRAYSIZE(bones));
 
-		static const char* priorities[] = { "Crosshair FOV", "3D Distance", "Lowest Health" };
+		static const char* priorities[] = { "Crosshair FOV", "3D Distance", "Lowest Health", "Crosshair + Distance" };
 		ComboRow("Target Priority", &ConfigInstance.Aim.TargetPriority, priorities, IM_ARRAYSIZE(priorities));
 
 		ToggleRow("Dynamic Bone Fallback", &ConfigInstance.Aim.DynamicBoneFallback);

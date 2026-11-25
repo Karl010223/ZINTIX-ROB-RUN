@@ -40,7 +40,7 @@ namespace zx {
     inline int   i_aimspeed = 65;
     inline int   i_smooth = 35;
     inline int   i_priority = 0;
-    inline const char* const i_priority_items[] = { "Closest to crosshair", "Closest distance", "Lowest HP" };
+    inline const char* const i_priority_items[] = { "Closest to crosshair", "Closest distance", "Lowest HP", "Crosshair + Distance" };
     // Kopf vorausgewaehlt: AimBone() faellt ohne Auswahl ohnehin auf 0 zurueck,
     // die Oberflaeche zeigte dann aber keinen Haken, waehrend auf den Kopf
     // gezielt wurde.
@@ -918,7 +918,7 @@ namespace zx {
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
             EndCard();
             BeginCard("##c0_0_1", T("Ziel", "Target"));
-            { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP"), T("Fadenkreuz + Distanz", "Crosshair + Distance") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
             { const char* it[] = { T("Kopf", "Head"), T("Hals", "Neck"), T("Brust", "Chest"), T("Becken", "Pelvis") }; MultiCombo(T("Ziel-Knochen", "Target bones"), b_bones, it, IM_ARRAYSIZE(it)); }
             Slider<int>(T("Max. Distanz", "Max distance"), &i_maxdist, 0, 1000, "%d m");
             Check(T("Nur sichtbare Ziele", "Visible targets only"), &b_vischeck);

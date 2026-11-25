@@ -1260,6 +1260,15 @@ void Tick()
         } else if (cfg.TargetPriority == 2) {
             // Lowest Health finish priority
             score = (ent.healthKnown && ent.health > 0.f) ? ent.health : (10000.f + distance);
+        } else if (cfg.TargetPriority == 3) {
+            // Kombination: Fadenkreuz-Naehe + 3D-Reichweite gleichgewichtet.
+            // Pixel-Distanz wird auf [0..1] normiert (FOV-Radius = 1.0),
+            // 3D-Distanz auf [0..1] normiert (MaxDistance = 1.0).
+            const float normPx   = (radiusPixels > 0.f) ? (distance / radiusPixels) : 0.f;
+            const float dist3d   = haveLocalPosition ? Distance(ent.position, snapshot->localPosition) : 0.f;
+            const float normDist = (cfg.MaxDistance > 0) ? (dist3d / static_cast<float>(cfg.MaxDistance)) : 0.f;
+            score = normPx + normDist; // niedrigster Wert = bestes Ziel
+            if (!std::isfinite(score)) score = 9999.f;
         }
 
         if (ent.entityId == g_lastTarget) score *= 0.75f;
