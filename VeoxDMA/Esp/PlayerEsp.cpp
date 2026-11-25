@@ -807,7 +807,7 @@ void DrawPlayers()
 		}
 
 		// Status Ring: Subtle screen-space halo around torso/head centroid when visible (item 8)
-		if (pcfg.StatusRing && ent.visible)
+		if (false && pcfg.StatusRing && ent.visible)  // StatusRing deaktiviert
 		{
 			const Vector3 centroid = ent.bonePoints.hasChest ? ent.bonePoints.chest : Vector3(entPos.x, entPos.y + 1.25f, entPos.z);
 			ImVec2 screenCentroid;
