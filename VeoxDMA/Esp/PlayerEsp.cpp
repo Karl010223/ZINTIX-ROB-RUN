@@ -674,11 +674,12 @@ void DrawPlayers()
 
 		// Alter des Snapshots in Sekunden, gedeckelt.  Der Deckel ist die
 		// Sicherung: haengt der Reader einmal, darf das Skelett nicht quer
-		// ueber die Karte geschleudert werden.  60 ms sind grosszuegig ueber
-		// dem Normalfall von 10 bis 30 ms.
+		// ueber die Karte geschleudert werden.
+		// 120 ms (statt 60 ms): DMA-Latenz bei vielen Spielern kann 80-150 ms
+		// betragen; der alte Cap war zu kurz und liess das Skelett hinterhaengen.
 		const std::uint64_t ageMs = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
 			? (frameNowMs - snapshot->stampMs) : 0;
-		const float leadSec = std::min(ageMs, (std::uint64_t)60) / 1000.0f;
+		const float leadSec = std::min(ageMs, (std::uint64_t)120) / 1000.0f;
 		const LeadScope leadScope(Vector3{
 			ent.velocity.x * leadSec,
 			ent.velocity.y * leadSec,

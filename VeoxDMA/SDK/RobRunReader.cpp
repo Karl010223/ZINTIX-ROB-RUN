@@ -3860,7 +3860,9 @@ static void UpdateInternal()
                             // daraus darf nie extrapoliert werden.
                             const float sp2 = raw.x*raw.x + raw.y*raw.y + raw.z*raw.z;
                             if (sp2 < 225.0f) {
-                                constexpr float kA = 0.45f;
+                                // 0.6f statt 0.45f: schnellere Reaktion auf Richtungsaenderungen;
+                                // der Vorhalt passt sich jetzt in ~2-3 Frames statt ~5 an.
+                                constexpr float kA = 0.6f;
                                 rig.smoothedVelocity.x = rig.smoothedVelocity.x * (1.0f - kA) + raw.x * kA;
                                 rig.smoothedVelocity.y = rig.smoothedVelocity.y * (1.0f - kA) + raw.y * kA;
                                 rig.smoothedVelocity.z = rig.smoothedVelocity.z * (1.0f - kA) + raw.z * kA;
