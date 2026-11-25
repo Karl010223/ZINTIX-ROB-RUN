@@ -232,16 +232,33 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
             &liveInterp, sizeof(liveInterp));
         TargetProcess.ExecuteReadScatter(scatter);
     }
+    // Transienter DMA-Fehler liefert Null zurueck: in dem Fall den gecachten
+    // g_st-Wert weiterverwenden statt faelschlicherweise Resolve() zu rufen.
+    // Ohne diesen Guard wuerde ein einziger schlechter Read das Schreiben
+    // fuer diesen Tick blockieren ("Objekt gewechselt").
+    if (liveLast <= 0x10000 && liveInterp <= 0x10000) {
+        // Beide Null/ungueltig -> DMA-Fehler, gecachte Werte behalten
+        liveLast   = g_st.lastLook;
+        liveInterp = g_st.shotInterp;
+        DLOG("SilentAim::Apply: Live-Read Null/ungueltig, behalte gecachte Pointer");
+    }
     if (liveLast != g_st.lastLook || liveInterp != g_st.shotInterp) {
         // Pointer haben sich geaendert (z.B. nach Rundenwechsel oder erstem
         // Tick). Resolve aktualisiert g_st mit den eben gelesenen Live-Werten.
         // Die Live-Werte kommen direkt aus dem Spiel, Resolve liest sie neu
         // aus dem Speicher -- wenn sie jetzt uebereinstimmen ist es sicher.
         Resolve(snap);
-        // liveLast/liveInterp wurden oben gerade frisch gelesen.
         // Nach Resolve zeigen g_st.lastLook/shotInterp auf die neuen Objekte.
         // Wenn sie mit den Live-Werten uebereinstimmen, ist das Objekt gueltig.
-        if (g_st.lastLook != liveLast || g_st.shotInterp != liveInterp) {
+        // Wenn Resolve() fehlschlaegt (g_st.lastLook == 0) aber die Live-Werte
+        // gueltig sind, schreiben wir trotzdem: Live-Werte sind Ground-Truth.
+        if (g_st.lastLook == 0 && liveLast > 0x10000) {
+            // Resolve hat keinen Cache, aber Live-Pointer sind frisch gelesen.
+            // Direkt verwenden und im naechsten Observe()-Lauf cachen lassen.
+            g_st.lastLook  = liveLast;
+            g_st.shotInterp = liveInterp;
+            DLOG("SilentAim::Apply: Resolve kein Cache, nutze Live-Pointer direkt");
+        } else if (g_st.lastLook != liveLast || g_st.shotInterp != liveInterp) {
             g_st.state = "Objekt gewechselt";
             return false;
         }
