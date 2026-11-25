@@ -289,17 +289,10 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
         }
-        // BattleCharacterModel::LookDirection + ReplicatedLookDirection --
-        // Server-seitige Felder die ShotArgsSystem als Fallback liest wenn
-        // ShotInterpolationModel noch nicht aktuell ist.
-        if (snap && snap->localCharacter > 0x10000) {
-            TargetProcess.AddScatterWriteRequest(scatter,
-                snap->localCharacter + rr::BattleCharacterModel::LookDirection,
-                &dir, sizeof(dir));
-            TargetProcess.AddScatterWriteRequest(scatter,
-                snap->localCharacter + rr::BattleCharacterModel::ReplicatedLookDirection,
-                &dir, sizeof(dir));
-        }
+        // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
+        // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
+        // auf diese Il2Cpp-managed Felder und crasht.  ShotArgsSystem liest
+        // primaer aus ShotInterpolationModel (oben), das genuegt.
 
         // Backtrack: nur innerhalb des Bereichs, den das Spiel selbst
         // benutzt.  Ohne Messung wird nichts geschrieben -- ein geratener
