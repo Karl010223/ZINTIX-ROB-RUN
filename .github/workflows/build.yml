@@ -1,0 +1,63 @@
+name: Build Release
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build Release|x64
+        run: |
+          msbuild VeoxDMA.sln `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            /m /nologo /v:m
+
+      - name: Stage runtime assets
+        shell: pwsh
+        run: |
+          $pub = "Build\Release\VeoxDMA"
+
+          # Runtime DLLs from Lib\
+          foreach ($dll in @("vmm.dll","leechcore.dll","FTD3XX.dll","OrbitResources.dll")) {
+            Copy-Item "Lib\$dll" "$pub\$dll" -Force
+          }
+
+          # BVH
+          Copy-Item "tools\city_colliders.bvh" "$pub\city_colliders.bvh" -Force
+
+          # Radar maps
+          New-Item -ItemType Directory -Force -Path "$pub\maps" | Out-Null
+          Copy-Item "maps\*.png" "$pub\maps\" -Force
+
+          # Strip PDBs
+          Get-ChildItem $pub -Recurse -Filter *.pdb | Remove-Item -Force
+
+          Write-Host "Publish folder contents:"
+          Get-ChildItem $pub -Recurse | Select-Object FullName
+
+      - name: Zip release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "_upload" | Out-Null
+          Compress-Archive -Path "Build\Release\VeoxDMA\*" `
+            -DestinationPath "_upload\ZintixRobRun.zip" `
+            -CompressionLevel Optimal
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZintixRobRun
+          path: _upload/ZintixRobRun.zip
+          retention-days: 7
