@@ -164,9 +164,18 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         TargetProcess.ExecuteReadScatter(scatter);
     }
     if (liveLast != g_st.lastLook || liveInterp != g_st.shotInterp) {
-        g_st.state = "Objekt gewechselt";
+        // Pointer haben sich geaendert (z.B. nach Rundenwechsel oder erstem
+        // Tick). Resolve aktualisiert g_st mit den eben gelesenen Live-Werten.
+        // Die Live-Werte kommen direkt aus dem Spiel, Resolve liest sie neu
+        // aus dem Speicher -- wenn sie jetzt uebereinstimmen ist es sicher.
         Resolve(snap);
-        return false;
+        // liveLast/liveInterp wurden oben gerade frisch gelesen.
+        // Nach Resolve zeigen g_st.lastLook/shotInterp auf die neuen Objekte.
+        // Wenn sie mit den Live-Werten uebereinstimmen, ist das Objekt gueltig.
+        if (g_st.lastLook != liveLast || g_st.shotInterp != liveInterp) {
+            g_st.state = "Objekt gewechselt";
+            return false;
+        }
     }
 
     Vector3 dir = direction;
