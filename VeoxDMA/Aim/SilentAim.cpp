@@ -397,23 +397,18 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 g_st.lastLook + rr::LastLookDirectionModel::Direction,
                 &dir, sizeof(dir));
         }
-        // ShotInterpolationModel::LookDirection -- IMMER schreiben (nicht
-        // nur bei IsShot=1).  Das Spiel-eigene ShotInterpolationSystem
-        // ueberschreibt dieses Feld jeden Frame mit der echten Kamera-
-        // richtung -- aber DMA schreibt NACH dem Spiel-Frame, deshalb
-        // steht unsere Richtung beim naechsten Frame bereits im Objekt.
-        // ShotArgsSystem liest dieses Feld genau dann, wenn IsShot=1 ist.
-        // Da wir IsShot=1 aufgrund des kurzen Fensters (~16ms) nicht immer
-        // zuverlaessig erwischen, schreiben wir einfach jeden Tick -- so
-        // ist unsere Richtung garantiert drin, egal wann der Schuss kommt.
-        if (g_st.shotInterp) {
+        // ShotInterpolationModel::LookDirection -- nur bei IsShot=1.
+        // Das Spiel-eigene ShotInterpolationSystem ueberschreibt dieses Feld
+        // jeden Frame mit der echten Kamerarichtung.  Schreiben wir es immer,
+        // kaempfen wir gegen das Spiel und verlieren (Schuss geht garnicht).
+        // Deshalb: nur genau dann schreiben wenn IsShot=1 (der Shot-Tick).
+        // IsShot wird 30ms lang gehalten (s. Observe), damit Apply() es sicher sieht.
+        if (g_st.shotInterp && g_st.isShot) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
-            if (g_st.isShot) {
-                DLOG("SilentAim::Apply: shotInterp-Write (IsShot=1), dir=(%.3f,%.3f,%.3f)",
-                    dir.x, dir.y, dir.z);
-            }
+            DLOG("SilentAim::Apply: shotInterp-Write (IsShot=1), dir=(%.3f,%.3f,%.3f)",
+                dir.x, dir.y, dir.z);
         }
         // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
         // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
