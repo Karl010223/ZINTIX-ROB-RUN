@@ -415,6 +415,40 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         // auf diese Il2Cpp-managed Felder und crasht.  ShotArgsSystem liest
         // primaer aus ShotInterpolationModel (oben), das genuegt.
 
+        // READBACK-DIAGNOSE: Nach dem Write (gleicher Scatter) sofort Yaw/Pitch
+        // des lastLook-Objekts zuruecklesen.  So sehen wir im Log ob unser
+        // Write wirklich im Spielspeicher landet oder vom Spiel/DMA verworfen
+        // wird.  Gedrosselt auf 1x/Sekunde.
+        static std::uint64_t s_lastRb = 0;
+        const std::uint64_t rbNow = GetTickCount64();
+        if (g_st.lastLook && rbNow - s_lastRb >= 1000) {
+            s_lastRb = rbNow;
+            float rbYaw = 0, rbPitch = 0;
+            Vector3 rbDir{};
+            TargetProcess.ExecuteWriteScatter(scatter);  // Write zuerst ausfuehren
+            {
+                Memory::ScopedScatter rb(TargetProcess);
+                if (rb.handle) {
+                    TargetProcess.AddScatterReadRequest(rb,
+                        g_st.lastLook + rr::LastLookDirectionModel::Yaw, &rbYaw, sizeof(rbYaw));
+                    TargetProcess.AddScatterReadRequest(rb,
+                        g_st.lastLook + rr::LastLookDirectionModel::Pitch, &rbPitch, sizeof(rbPitch));
+                    TargetProcess.AddScatterReadRequest(rb,
+                        g_st.lastLook + rr::LastLookDirectionModel::Direction, &rbDir, sizeof(rbDir));
+                    TargetProcess.ExecuteReadScatter(rb);
+                }
+            }
+            DLOG("SilentAim::Apply READBACK lastLook=%llx: geschrieben yaw=%.3f pitch=%.3f dir=(%.3f,%.3f,%.3f) | gelesen yaw=%.3f pitch=%.3f dir=(%.3f,%.3f,%.3f) isShot=%d shotInterp=%llx",
+                (unsigned long long)g_st.lastLook,
+                yaw, pitch, dir.x, dir.y, dir.z,
+                rbYaw, rbPitch, rbDir.x, rbDir.y, rbDir.z,
+                (int)g_st.isShot, (unsigned long long)g_st.shotInterp);
+            g_st.wrote = true;
+            g_lastApply = GetTickCount64();
+            g_st.state = "Richtung (readback)";
+            return true;  // Scatter schon ausgefuehrt, nicht nochmal unten
+        }
+
         // Backtrack: nur innerhalb des Bereichs, den das Spiel selbst
         // benutzt.  Ohne Messung wird nichts geschrieben -- ein geratener
         // Zeitversatz wird entweder geklemmt oder faellt auf.
