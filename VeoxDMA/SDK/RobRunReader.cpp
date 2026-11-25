@@ -412,6 +412,13 @@ static Matrix4x4 g_nativeProjection{};
 static bool g_nativeViewProjectionValid = false;
 static float g_nativePositionError = -1.f;
 static float g_nativeForwardDot = -1.f;
+// Flicker-Fix: native Camera nur ungültig setzen wenn sie mehrere Frames
+// hintereinander fehlschlägt. Ein einzelner fehlgeschlagener Fast-Path-Read
+// (DMA-Latenz, GC-Pause) darf nicht sofort auf die managed/snapshot-Matrix
+// zurückfallen -- die leicht abweichende Matrix verursacht ein sichtbares
+// ESP-Flackern.
+static int g_nativeFailureStreak = 0;
+static constexpr int kNativeFailureThreshold = 3;
 // World pose parsed from the native view matrix. Aim uses it as its angle and
 // occlusion origin so the origin and the projection come from one camera read.
 static Vector3 g_nativeCameraPosition{};
@@ -4371,6 +4378,7 @@ void RefreshCamera()
                 {
                     std::lock_guard<std::mutex> lock(g_nativeCameraMutex);
                     g_nativeViewProjectionValid = true;
+                    g_nativeFailureStreak = 0;
                     g_nativeView = fast.view;
                     g_nativeProjection = fast.projection;
                     g_nativePositionError = -1.f;
@@ -4384,6 +4392,22 @@ void RefreshCamera()
                     }
                 }
                 return;
+            }
+            // Fast-path fehlgeschlagen: Streak zaehlen, erst nach Threshold
+            // invalidieren. Ein einzelner fehlgeschlagener Read darf nicht sofort
+            // auf die managed/snapshot-Matrix zurueckfallen -- das verursacht
+            // ein sichtbares Flackern durch leicht abweichende Matrizen.
+            {
+                std::lock_guard<std::mutex> lock(g_nativeCameraMutex);
+                ++g_nativeFailureStreak;
+                if (g_nativeFailureStreak < kNativeFailureThreshold) {
+                    DLOG("RefreshCamera: native Fast-Path Fehler %d/%d, behalte letztes VP",
+                         g_nativeFailureStreak, kNativeFailureThreshold);
+                    return; // Letztes gültiges VP weiterverwenden
+                }
+                DLOG("RefreshCamera: native Fast-Path %d Fehler hintereinander, full path",
+                     g_nativeFailureStreak);
+                g_nativeFailureStreak = 0;
             }
         }
     }
@@ -4417,11 +4441,15 @@ void RefreshCamera()
 
     {
         std::lock_guard<std::mutex> lock(g_nativeCameraMutex);
-        g_nativeViewProjectionValid = native.valid;
         if (native.valid) {
+            g_nativeViewProjectionValid = true;
+            g_nativeFailureStreak = 0;
             g_nativeView = native.view;
             g_nativeProjection = native.projection;
         }
+        // Wenn native.valid==false, behalten wir g_nativeViewProjectionValid
+        // und die gespeicherten Matrizen: lieber leicht veraltetes VP als
+        // sofort auf managed/snapshot zu wechseln (Flicker-Schutz).
         g_nativePositionError = native.positionError;
         g_nativeForwardDot = native.forwardDot;
         g_nativeCameraPoseValid = native.valid && !native.position.IsZero();
