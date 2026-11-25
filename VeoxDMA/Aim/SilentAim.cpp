@@ -139,6 +139,41 @@ void Observe(const RobRunReader::Snapshot* snap)
         return;
     }
 
+    // Raw-Dump: 80 Bytes ab inputModel+0x10 lesen, um die echte Speicher-
+    // belegung zu sehen.  Wird beim Schuss (linke Maustaste) und einmal pro
+    // Sekunde geloggt damit wir sehen welche Bytes sich aendern.
+    static uint8_t s_prevDump[80] = {};
+    static bool    s_hasPrevDump  = false;
+    static std::uint64_t s_lastDump = 0;
+    uint8_t rawDump[80] = {};
+    {
+        Memory::ScopedScatter scatter(TargetProcess);
+        if (!scatter.handle) return;
+        TargetProcess.AddScatterReadRequest(scatter,
+            g_st.inputModel + 0x10, rawDump, sizeof(rawDump));
+        TargetProcess.ExecuteReadScatter(scatter);
+    }
+    // Schuss-Erkennung: linke Maustaste gerade gedrueckt
+    const bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    // Dump ausgeben wenn: (a) Schuss erkannt, (b) Bytes haben sich gegenueber
+    // letztem Dump geaendert, oder (c) einmal pro Sekunde zur Kontrolle
+    bool dumpChanged = s_hasPrevDump && memcmp(rawDump, s_prevDump, sizeof(rawDump)) != 0;
+    bool dumpDue     = (tick - s_lastDump) >= 1000;
+    if (lmbDown || dumpChanged || dumpDue) {
+        char hexbuf[80 * 3 + 1];
+        char* p = hexbuf;
+        for (int i = 0; i < 80; ++i) {
+            sprintf(p, "%02X ", rawDump[i]);
+            p += 3;
+        }
+        *p = '\0';
+        DLOG("SilentAim DUMP [+0x10..+0x5F] lmb=%d changed=%d:\n  %s",
+            (int)lmbDown, (int)dumpChanged, hexbuf);
+        memcpy(s_prevDump, rawDump, sizeof(rawDump));
+        s_hasPrevDump = true;
+        s_lastDump = tick;
+    }
+
     uint8_t isShotRaw = 0;
     int look = 0, player = 0, sim = 0;
     {
