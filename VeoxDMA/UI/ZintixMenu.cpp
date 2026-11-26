@@ -880,6 +880,163 @@ namespace zx {
         i_aimdev_state = s.mouseOk ? 2 : 0;
     }
 
+    // ── Live-Vorschau: stilisierter Spieler + ESP-Overlay ──────
+    // Zeichnet einen Mannequin-Dummy und legt das aktuelle ESP-Layout
+    // (Box-Stil, Skelett, Health-Bar, Name, Distanz, Snapline) in den
+    // live gewaehlten Farben darueber.  Kein echtes 3D -- rein mit
+    // ImDrawList, spiegelt aber alle ESP-Schalter sofort wider.
+    inline void DrawPlayerPreview(float height = 300.0f) {
+        ImGui::BeginChild("##player_preview", ImVec2(0.0f, height),
+                          ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::TextUnformatted(T("Vorschau", "Preview"));
+        ImGui::Spacing();
+
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        const ImVec2 org   = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 p0 = org;
+        const ImVec2 p1 = ImVec2(org.x + avail.x, org.y + avail.y);
+
+        // Hintergrund: dunkler Verlauf wie eine Spielszene
+        dl->AddRectFilledMultiColor(p0, p1,
+            IM_COL32(18, 24, 38, 255), IM_COL32(18, 24, 38, 255),
+            IM_COL32(10, 14, 22, 255), IM_COL32(10, 14, 22, 255));
+        dl->AddRect(p0, p1, IM_COL32(40, 52, 74, 255), 4.0f);
+        dl->PushClipRect(p0, p1, true);
+
+        auto C = [](const float c[4]) {
+            return IM_COL32((int)(c[0]*255), (int)(c[1]*255), (int)(c[2]*255), (int)(c[3]*255));
+        };
+
+        // Figur mittig, ~70 % der Hoehe
+        const float cx = p0.x + avail.x * 0.5f;
+        const float figTop = p0.y + avail.y * 0.14f;
+        const float figH   = avail.y * 0.72f;
+        const float s = figH;  // Skalierung
+
+        // Skelett-Gelenke in normalisierten Koordinaten (x: -1..1, y: 0..1)
+        struct J { float x, y; };
+        const J head   { 0.00f, 0.02f };
+        const J neck   { 0.00f, 0.12f };
+        const J chest  { 0.00f, 0.22f };
+        const J pelvis { 0.00f, 0.50f };
+        const J shL    {-0.16f, 0.16f }, shR { 0.16f, 0.16f };
+        const J elbL   {-0.24f, 0.33f }, elbR{ 0.24f, 0.33f };
+        const J handL  {-0.22f, 0.50f }, handR{0.22f, 0.50f };
+        const J hipL   {-0.11f, 0.52f }, hipR { 0.11f, 0.52f };
+        const J kneeL  {-0.12f, 0.74f }, kneeR{ 0.12f, 0.74f };
+        const J footL  {-0.13f, 0.98f }, footR{ 0.13f, 0.98f };
+        auto P = [&](const J& j) { return ImVec2(cx + j.x * s, figTop + j.y * figH); };
+
+        // Mannequin-Koerper: graue Kapseln entlang der Gelenke
+        const ImU32 body = IM_COL32(150, 160, 178, 255);
+        const ImU32 bodyDark = IM_COL32(95, 104, 122, 255);
+        auto limb = [&](const J& a, const J& b, float w) {
+            dl->AddLine(P(a), P(b), bodyDark, w + 3.0f);
+            dl->AddLine(P(a), P(b), body, w);
+        };
+        limb(neck, pelvis, s*0.20f);               // Torso
+        limb(shL, shR, s*0.10f);                    // Schultern
+        limb(shL, elbL, s*0.07f); limb(elbL, handL, s*0.06f);
+        limb(shR, elbR, s*0.07f); limb(elbR, handR, s*0.06f);
+        limb(hipL, kneeL, s*0.09f); limb(kneeL, footL, s*0.07f);
+        limb(hipR, kneeR, s*0.09f); limb(kneeR, footR, s*0.07f);
+        // Kopf
+        const ImVec2 hc = P(head);
+        const float hr = s*0.065f;
+        dl->AddCircleFilled(hc, hr + 2.0f, bodyDark, 20);
+        dl->AddCircleFilled(hc, hr, body, 20);
+
+        // Bounding-Box um die Figur
+        float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
+        const J* all[] = { &head,&footL,&footR,&handL,&handR,&shL,&shR };
+        for (auto* j : all) { ImVec2 q = P(*j);
+            minX = (q.x<minX)?q.x:minX; maxX = (q.x>maxX)?q.x:maxX;
+            minY = (q.y<minY)?q.y:minY; maxY = (q.y>maxY)?q.y:maxY; }
+        const float pad = s*0.05f;
+        ImVec2 bmin(minX - pad, hc.y - hr - pad);
+        ImVec2 bmax(maxX + pad, maxY + pad*1.4f);
+
+        // ── ESP-Overlay nach aktuellen Settings ──
+        if (b_esp && b_esp_snap) {
+            dl->AddLine(ImVec2((p0.x+p1.x)*0.5f, p1.y), ImVec2((bmin.x+bmax.x)*0.5f, bmax.y),
+                        C(b_esp_snap_col), f_esp_thick);
+        }
+        if (b_esp && b_esp_box) {
+            const ImU32 bc = C(b_esp_box_col);
+            if (i_box_style == 1) { // Corner
+                const float cl = (bmax.y - bmin.y) * 0.22f;
+                const float th = f_esp_thick + 0.5f;
+                // Ecken
+                dl->AddLine(bmin, ImVec2(bmin.x+cl, bmin.y), bc, th);
+                dl->AddLine(bmin, ImVec2(bmin.x, bmin.y+cl), bc, th);
+                dl->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(bmax.x-cl, bmin.y), bc, th);
+                dl->AddLine(ImVec2(bmax.x, bmin.y), ImVec2(bmax.x, bmin.y+cl), bc, th);
+                dl->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(bmin.x+cl, bmax.y), bc, th);
+                dl->AddLine(ImVec2(bmin.x, bmax.y), ImVec2(bmin.x, bmax.y-cl), bc, th);
+                dl->AddLine(bmax, ImVec2(bmax.x-cl, bmax.y), bc, th);
+                dl->AddLine(bmax, ImVec2(bmax.x, bmax.y-cl), bc, th);
+            } else if (i_box_style == 2) { // 3D (versetzte Box)
+                const float dx = s*0.06f, dy = -s*0.03f;
+                ImVec2 o1(bmin.x+dx, bmin.y+dy), o2(bmax.x+dx, bmax.y+dy);
+                dl->AddRect(ImVec2(o1.x,o1.y), ImVec2(o2.x,o1.y+(bmax.y-bmin.y)), bc, 0, 0, f_esp_thick);
+                dl->AddRect(bmin, bmax, bc, 0, 0, f_esp_thick);
+                dl->AddLine(bmin, o1, bc, f_esp_thick);
+                dl->AddLine(ImVec2(bmax.x,bmin.y), ImVec2(o2.x,o1.y), bc, f_esp_thick);
+                dl->AddLine(ImVec2(bmin.x,bmax.y), ImVec2(o1.x,o2.y), bc, f_esp_thick);
+                dl->AddLine(bmax, o2, bc, f_esp_thick);
+            } else { // 2D
+                dl->AddRect(bmin, bmax, IM_COL32(0,0,0,160), 0, 0, f_esp_thick+1.5f);
+                dl->AddRect(bmin, bmax, bc, 0, 0, f_esp_thick);
+            }
+        }
+        if (b_esp && b_esp_skel) {
+            const ImU32 sc = C(b_esp_skel_col);
+            const float st = f_skel_thick;
+            auto sk = [&](const J& a, const J& b){ dl->AddLine(P(a), P(b), sc, st); };
+            sk(head,neck); sk(neck,chest); sk(chest,pelvis);
+            sk(neck,shL); sk(shL,elbL); sk(elbL,handL);
+            sk(neck,shR); sk(shR,elbR); sk(elbR,handR);
+            sk(pelvis,hipL); sk(hipL,kneeL); sk(kneeL,footL);
+            sk(pelvis,hipR); sk(hipR,kneeR); sk(kneeR,footR);
+            const J* joints[] = {&head,&neck,&chest,&pelvis,&shL,&shR,&elbL,&elbR,
+                                 &handL,&handR,&hipL,&hipR,&kneeL,&kneeR,&footL,&footR};
+            for (auto* j : joints)
+                dl->AddCircleFilled(P(*j), st+0.8f, sc, 8);
+        }
+        if (b_head_circle) {
+            dl->AddCircle(hc, hr + 3.0f, C(b_esp_box_col), 20, f_esp_thick);
+        }
+        // Health-Bar links an der Box
+        if (b_esp && b_esp_health) {
+            const float bx = bmin.x - 7.0f;
+            const float hpct = 0.72f;  // Demo-Wert
+            dl->AddRectFilled(ImVec2(bx-3, bmin.y), ImVec2(bx, bmax.y), IM_COL32(0,0,0,180));
+            const float yTop = bmax.y - (bmax.y - bmin.y) * hpct;
+            dl->AddRectFilled(ImVec2(bx-3, yTop), ImVec2(bx, bmax.y), C(b_esp_health_col));
+        }
+        // Name ueber der Box
+        if (b_esp && b_esp_name) {
+            const char* nm = "Spieler";
+            const ImVec2 ts = ImGui::CalcTextSize(nm);
+            const ImVec2 np((bmin.x+bmax.x)*0.5f - ts.x*0.5f, bmin.y - ts.y - 3.0f);
+            dl->AddText(ImVec2(np.x+1, np.y+1), IM_COL32(0,0,0,200), nm);
+            dl->AddText(np, C(b_esp_name_col), nm);
+        }
+        // Distanz unter der Box
+        if (b_esp && b_esp_dist) {
+            const char* ds = "12 m";
+            const ImVec2 ts = ImGui::CalcTextSize(ds);
+            const ImVec2 np((bmin.x+bmax.x)*0.5f - ts.x*0.5f, bmax.y + 2.0f);
+            dl->AddText(ImVec2(np.x+1, np.y+1), IM_COL32(0,0,0,200), ds);
+            dl->AddText(np, C(b_esp_dist_col), ds);
+        }
+
+        dl->PopClipRect();
+        ImGui::Dummy(avail);
+        ImGui::EndChild();
+    }
+
     // ── Tab: Aimbot ────────────────────────────────────────────
     inline void Tab0(crown::EspSettings& settings) {
         if (ImGui::BeginTable("##cols0", 2, ImGuiTableFlags_None)) {
@@ -1010,6 +1167,7 @@ namespace zx {
             Slider<int>(T("Rollen-Textgröße", "Role text size"), &i_role_font, 8, 24, "%d px");
             EndCard();
             ImGui::TableSetColumnIndex(1);
+            DrawPlayerPreview(300.0f);
             BeginCard("##c1_1_0", T("Stil", "Style"));
             Label(T("Box-Stil", "Box style")); Segment("##i_box_style", &i_box_style, i_box_style_items, IM_ARRAYSIZE(i_box_style_items));
             Label(T("Skelett-Stil", "Skeleton style")); Segment("##i_skel_style", &i_skel_style, i_skel_style_items, IM_ARRAYSIZE(i_skel_style_items));
