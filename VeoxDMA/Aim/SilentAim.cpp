@@ -410,7 +410,15 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         // JEDEN Apply-Tick waehrend des Haltens, damit wir das Kopiersystem
         // im richtigen Frame ueberbieten.  Ausserhalb des Schusses NICHTS
         // schreiben, sonst verreisst es die Sicht.
-        const bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        // Nachlauffenster: Beim schnellen Tap-Fire ist LMB oft schon los,
+        // bevor das Spiel den Schuss-Tick verarbeitet.  Deshalb gilt "Schuss"
+        // nicht nur solange LMB gedrueckt ist, sondern noch 160 ms danach --
+        // so deckt das shotInterp-Write-Fenster auch kurze Klicks sicher ab.
+        const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        static std::uint64_t s_lastLmb = 0;
+        const std::uint64_t lmbTick = GetTickCount64();
+        if (lmbNow) s_lastLmb = lmbTick;
+        const bool lmbDown = lmbNow || (lmbTick - s_lastLmb < 160);
         if (g_st.shotInterp && lmbDown) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,

@@ -1068,8 +1068,15 @@ void Tick()
     // eigentlichen Schuss gar nicht und der shotInterp-Write feuerte nie
     // (Log: Apply immer lmb=0).  Fuer Silent Aim zaehlt daher auch LMB als
     // Trigger, damit die Zielberechnung + der Write im Schuss-Frame laufen.
+    // Nachlauffenster wie in SilentAim::Apply: LMB-Druck plus 160 ms, damit
+    // Apply() beim schnellen Tap-Fire auch dann noch laeuft (und den
+    // shotInterp-Write setzt), wenn LMB im Schuss-Frame schon los ist.
+    const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    static std::uint64_t s_lastLmbTrig = 0;
+    const std::uint64_t lmbTrigTick = GetTickCount64();
+    if (lmbNow) s_lastLmbTrig = lmbTrigTick;
     const bool lmbTrigger = cfg.SilentAim &&
-        (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        (lmbNow || lmbTrigTick - s_lastLmbTrig < 160);
     if (!dbg.held && !lmbTrigger) {
         dbg.reason = "aim key not held";
         stopAiming();
