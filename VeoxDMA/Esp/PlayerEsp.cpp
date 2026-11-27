@@ -48,6 +48,17 @@ struct LeadScope
 	LeadScope& operator=(const LeadScope&) = delete;
 };
 
+// Pro Gegner gefuehrte, sanft nachgefuehrte Position.  Die Rohpositionen
+// kommen in Snapshots und springen beim Eintreffen; damit die Darstellung
+// sauber gleitet, zieht die gezeichnete Position ueber ein paar Frames an
+// die neue Messung heran, statt hart umzuspringen.  Das Ergebnis wird als
+// Offset in den LeadScope gegeben, wirkt also gleich auf Box, Skelett und
+// Kopfkreis.  Grosse Spruenge (Teleport/Respawn/Neuerfassung) werden hart
+// gesetzt, damit nichts ueber die Karte schleift.
+struct SmoothState { Vector3 pos{}; std::uint64_t ms = 0; std::uint32_t frame = 0; bool init = false; };
+static std::unordered_map<std::int32_t, SmoothState> g_smooth;
+static std::uint32_t g_smoothFrame = 0;
+
 static bool Project(const Matrix4x4& viewProjection, const Vector3& world,
 	int width, int height, ImVec2& out)
 {
@@ -696,6 +707,14 @@ void DrawPlayers()
 		}
 	}
 
+	// Glaettungs-Frame hochzaehlen und Eintraege von Gegnern entfernen, die
+	// seit ein paar Frames nicht mehr gezeichnet wurden (verlassen, gefiltert).
+	++g_smoothFrame;
+	for (auto it = g_smooth.begin(); it != g_smooth.end(); ) {
+		if (g_smoothFrame - it->second.frame > 3) it = g_smooth.erase(it);
+		else ++it;
+	}
+
 	int enemyCount = 0;  // sichtbare/gerenderte Gegner fuer den Zaehler
 	for (const auto& ent : snapshot->entities)
 	{
@@ -727,10 +746,45 @@ void DrawPlayers()
 		const std::uint64_t ageMs = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
 			? (frameNowMs - snapshot->stampMs) : 0;
 		const float leadSec = std::min(ageMs, (std::uint64_t)220) / 1000.0f;
-		const LeadScope leadScope(Vector3{
-			ent.velocity.x * leadSec,
-			ent.velocity.y * leadSec,
-			ent.velocity.z * leadSec });
+
+		// Sanfte Nachfuehrung fuer saubere Bewegung.  Geglaettet wird die
+		// bereits vorausberechnete Zielposition (Messung + Vorhalt), nicht die
+		// Rohmessung -- sonst wuerde das Addieren des Vorhalts obendrauf einen
+		// Rueckwaerts-Ruck bei jedem Snapshot erzeugen.  Die gezeichnete
+		// Position gleitet mit Zeitkonstante 55 ms an das Ziel heran; da das
+		// Ziel zwischen Snapshots stetig mitwaechst, bleibt die Darstellung
+		// ueber den Snapshot-Wechsel hinweg stetig (kein Springen).  Als Offset
+		// in den LeadScope wirkt es gleich auf Box, Skelett und Kopfkreis.
+		// Spruenge >6 m (Teleport/Respawn/Neuerfassung) werden hart gesetzt.
+		const Vector3 target{
+			ent.position.x + ent.velocity.x * leadSec,
+			ent.position.y + ent.velocity.y * leadSec,
+			ent.position.z + ent.velocity.z * leadSec };
+		Vector3 smoothOffset{};
+		{
+			SmoothState& st = g_smooth[ent.entityId];
+			if (!st.init) { st.pos = target; st.init = true; }
+			else {
+				const float dx = target.x - st.pos.x;
+				const float dy = target.y - st.pos.y;
+				const float dz = target.z - st.pos.z;
+				if (dx*dx + dy*dy + dz*dz > 36.0f) {
+					st.pos = target;  // harter Sprung (Teleport/Respawn)
+				} else {
+					float dtMs = (st.ms != 0 && frameNowMs > st.ms) ? (float)(frameNowMs - st.ms) : 16.0f;
+					if (dtMs > 200.0f) dtMs = 200.0f;
+					const float a = 1.0f - std::exp(-dtMs / 55.0f);
+					st.pos.x += dx * a; st.pos.y += dy * a; st.pos.z += dz * a;
+				}
+			}
+			st.ms = frameNowMs;
+			st.frame = g_smoothFrame;
+			// Project() addiert g_lead auf die Weltposition; damit die gezeichnete
+			// Box/Skelett auf st.pos landet, ist der Offset st.pos - Messung.
+			smoothOffset = Vector3{ st.pos.x - ent.position.x, st.pos.y - ent.position.y, st.pos.z - ent.position.z };
+		}
+
+		const LeadScope leadScope(smoothOffset);
 
 		// Bewusst OHNE Vorhalt: die Entfernung beschreibt, wo der Gegner
 		// gemessen wurde, nicht wo er gleich sein wird.  Ein Vorhalt hier
