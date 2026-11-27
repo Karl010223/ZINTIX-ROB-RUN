@@ -557,15 +557,33 @@ void DrawPlayers()
 		return;
 	}
 
+	// Letzte gueltige ViewProjection cachen.  Ein einzelner fehlgeschlagener
+	// Matrix-Read (DMA-Aussetzer, Kamera kurz nicht lesbar) wuerde sonst das
+	// GESAMTE ESP fuer diesen Frame ausblenden -> sichtbares Flackern.  Statt
+	// nichts zu zeichnen, verwenden wir kurz die letzte gute Matrix weiter.
+	static Matrix4x4 s_lastVP{};
+	static bool s_haveVP = false;
+	static std::uint64_t s_lastVPms = 0;
+	const std::uint64_t vpNowMs = GetTickCount64();
 	Matrix4x4 viewProjection{};
-	if (!RobRunReader::ResolveViewProjection(viewProjection, screenW, screenH)) {
-		if (drawCount <= 3 || (drawCount % 500) == 0) {
-			DLOG("DrawPlayers #%d: keine Projektion (src=%s)", drawCount,
-				RobRunReader::GetViewProjectionSource());
-			VeoxDiag("esp #%d: keine Projektion (src=%s)", drawCount,
-				RobRunReader::GetViewProjectionSource());
+	if (RobRunReader::ResolveViewProjection(viewProjection, screenW, screenH)) {
+		s_lastVP = viewProjection;
+		s_haveVP = true;
+		s_lastVPms = vpNowMs;
+	} else {
+		// Fehlschlag: letzte gute Matrix weiterverwenden, wenn sie frisch genug
+		// ist (<= 250 ms).  Erst wenn gar keine/zu alte Matrix da ist, abbrechen.
+		if (s_haveVP && (vpNowMs - s_lastVPms) <= 250) {
+			viewProjection = s_lastVP;
+		} else {
+			if (drawCount <= 3 || (drawCount % 500) == 0) {
+				DLOG("DrawPlayers #%d: keine Projektion (src=%s)", drawCount,
+					RobRunReader::GetViewProjectionSource());
+				VeoxDiag("esp #%d: keine Projektion (src=%s)", drawCount,
+					RobRunReader::GetViewProjectionSource());
+			}
+			return;
 		}
-		return;
 	}
 
 	const int32_t localId = snapshot->localEntityId;
