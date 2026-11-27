@@ -953,7 +953,7 @@ void DrawPlayers()
 			}
 			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
 			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
-			const float snapThick = std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f));
+			const float snapThick = std::min(2.f, std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f)));
 			// isLeg: Beinknochen (Huefte/Knie/Fuss) sind weiter vom Root
 			// entfernt als Oberkoerper -- mit dem strengen 2.5-Radius von
 			// IsValidBone fielen Beine weg (halbes Skelett).  Fuer Beine
@@ -974,10 +974,10 @@ void DrawPlayers()
 				// Linien in Skelettfarbe mit niedriger Deckkraft ergeben den
 				// "blurred"-Schimmer.  Darueber dann die scharfe Linie.
 				if (pcfg.SkeletonGlow) {
-					const ImU32 g1 = (segCol & 0x00FFFFFFu) | (55u << 24);
-					const ImU32 g2 = (segCol & 0x00FFFFFFu) | (24u << 24);
-					dl->AddLine(as, bs, g1, snapThick + 2.5f);
-					dl->AddLine(as, bs, g2, snapThick + 5.0f);
+					// Nur ein hauchduenner Schimmer -- die breiten Durchlaeufe
+					// liessen die Linie aus der Naehe fett und klobig wirken.
+					const ImU32 g1 = (segCol & 0x00FFFFFFu) | (38u << 24);
+					dl->AddLine(as, bs, g1, snapThick + 1.5f);
 				}
 				dl->AddLine(as, bs, segCol, snapThick);
 				minX = std::min(minX, std::min(a.x, b.x));
