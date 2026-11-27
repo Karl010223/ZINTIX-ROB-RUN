@@ -5,6 +5,7 @@
 #include <ctime>
 #include <mutex>
 #include <windows.h>
+#include "BuildId.h"
 
 namespace DebugLog {
 
@@ -40,8 +41,12 @@ inline FILE* Open() {
         // und nie geleert, also haengen alle Sessions seit Tagen hintereinander
         // -- ohne diese Zeile ist nicht zu erkennen, welche EXE eine Session
         // geschrieben hat, und eine alte Zeile wird fuer eine neue gehalten.
-        fprintf(f, "\n=== SESSION START (pid %lu) === Build %s %s ===\n",
-                GetCurrentProcessId(), __DATE__, __TIME__);
+        // ZX_BUILD_ID ist die von der CI eingespritzte Git-Commit-ID: im
+        // Gegensatz zu __DATE__ (friert bei Compiler-Cache ein) wechselt sie
+        // garantiert mit jedem Build, so dass eindeutig erkennbar ist, welcher
+        // Build eine Session geschrieben hat.
+        fprintf(f, "\n=== SESSION START (pid %lu) === Build %s (compiled %s %s) ===\n",
+                GetCurrentProcessId(), ZX_BUILD_ID, __DATE__, __TIME__);
         fflush(f);
     }
     return f;
