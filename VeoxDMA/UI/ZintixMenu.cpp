@@ -969,9 +969,10 @@ namespace zx {
         dl->AddCircleFilled(hc, hr + 2.0f, bodyDark, 24);
         dl->AddCircleFilled(hc, hr, body, 24);
         // Mütze: oberer dunkler Bogen
+        const float kPi = 3.14159265f;
         const ImU32 beanie = IM_COL32(60, 66, 82, 255);
         dl->PathClear();
-        dl->PathArcTo(hc, hr + 0.5f, IM_PI * 1.08f, IM_PI * 1.92f, 20);
+        dl->PathArcTo(hc, hr + 0.5f, kPi * 1.08f, kPi * 1.92f, 20);
         dl->PathStroke(beanie, 0, hr * 0.95f);
         // Maskenband über den Augen + zwei Augenschlitze
         const ImU32 mask = IM_COL32(44, 48, 60, 255);
