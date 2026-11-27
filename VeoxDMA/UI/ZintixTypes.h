@@ -121,6 +121,11 @@ struct EspSettings {
     bool skeleton = false;
     float lineThickness = 1.5f;
     float skeletonThickness = 1.5f;
+    // Chams: gefuellte Koerper-Silhouette (durch Waende sichtbar)
+    bool chams = false;
+    float chamsAlpha = 0.45f;
+    bool chamsWallCheck = true;  // nutzt colorVisible/colorHidden
+    ImVec4 chamsColor = ImVec4(0.55f, 0.35f, 1.00f, 1.00f);
     int roleFontSize = 15;
     bool fovCircle = false;
 
