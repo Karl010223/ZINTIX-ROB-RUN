@@ -383,21 +383,23 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 &dir, sizeof(dir));
         }
 
-        // Test-Ergebnisse:
-        //  - shotInterp.LookDirection: Write landet, Kugel folgt NICHT,
-        //    Sicht bewegt sich nicht.
-        //  - PlayerRotationInput Yaw/Pitch: bewegt die SICHT zum Gegner ->
-        //    also kameragebunden, kein echtes Silent, und trifft trotzdem
-        //    nicht sauber.  Wieder entfernt.
-        // Naechster Kandidat fuer ECHTES Silent: ReplicatedLookDirection
-        // (0x78) -- die zum Server replizierte Richtung.  Der Server
-        // validiert den Schuss moeglicherweise hiergegen, ohne dass die
-        // Kamera mitzieht.  Nur im Schuss-Moment schreiben.
-        if (snap && snap->localCharacter > 0x10000 && lmbDown) {
+        // Test zeigte: shotInterp.LookDirection landet sauber im Speicher,
+        // aber die Kugel folgt ihr NICHT -- also ist das nicht die Schuss-
+        // quelle.  Naechster Kandidat: PlayerRotationInputModel (Yaw/Pitch).
+        // Das sind die Winkel, die der Client an den Server meldet; der
+        // serverseitige Schuss nimmt sehr wahrscheinlich diese.  Nur im
+        // Schuss-Moment schreiben, damit die Sicht nicht dauerhaft verreisst.
+        if (snap && snap->playerRotationInput > 0x10000 && lmbDown) {
             TargetProcess.AddScatterWriteRequest(scatter,
-                snap->localCharacter + rr::BattleCharacterModel::ReplicatedLookDirection,
-                &dir, sizeof(dir));
+                snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw,
+                &yaw, sizeof(yaw));
+            TargetProcess.AddScatterWriteRequest(scatter,
+                snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch,
+                &pitch, sizeof(pitch));
         }
+        // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
+        // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
+        // auf diese Il2Cpp-managed Felder und crasht.
 
         // READBACK-DIAGNOSE: Nach dem Write (gleicher Scatter) sofort Yaw/Pitch
         // des lastLook-Objekts zuruecklesen.  So sehen wir im Log ob unser
@@ -409,20 +411,30 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         const bool rbDue = lmbDown || (rbNow - s_lastRb >= 1000);
         if (g_st.lastLook && rbDue) {
             s_lastRb = rbNow;
-            Vector3 rbRepl{};
+            Vector3 rbShotDir{};
+            float rbRotYaw = 0.f, rbRotPitch = 0.f;
             TargetProcess.ExecuteWriteScatter(scatter);  // Write zuerst ausfuehren
-            if (snap && snap->localCharacter > 0x10000) {
+            {
                 Memory::ScopedScatter rb(TargetProcess);
                 if (rb.handle) {
-                    TargetProcess.AddScatterReadRequest(rb,
-                        snap->localCharacter + rr::BattleCharacterModel::ReplicatedLookDirection,
-                        &rbRepl, sizeof(rbRepl));
+                    if (g_st.shotInterp)
+                        TargetProcess.AddScatterReadRequest(rb,
+                            g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
+                            &rbShotDir, sizeof(rbShotDir));
+                    if (snap && snap->playerRotationInput > 0x10000) {
+                        TargetProcess.AddScatterReadRequest(rb,
+                            snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw,
+                            &rbRotYaw, sizeof(rbRotYaw));
+                        TargetProcess.AddScatterReadRequest(rb,
+                            snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch,
+                            &rbRotPitch, sizeof(rbRotPitch));
+                    }
                     TargetProcess.ExecuteReadScatter(rb);
                 }
             }
-            DLOG("SilentAim::Apply fire=%d(lmb=%d dma=%d) dir=(%.3f,%.3f,%.3f) | ReplLookDir gelesen=(%.3f,%.3f,%.3f) %s",
-                (int)lmbDown, (int)lmbNow, (int)gameFiring, dir.x, dir.y, dir.z,
-                rbRepl.x, rbRepl.y, rbRepl.z,
+            DLOG("SilentAim::Apply fire=%d(lmb=%d dma=%d) yaw=%.3f pitch=%.3f | shotInterp=(%.3f,%.3f,%.3f) rotIn(yaw=%.3f pitch=%.3f) %s",
+                (int)lmbDown, (int)lmbNow, (int)gameFiring, yaw, pitch,
+                rbShotDir.x, rbShotDir.y, rbShotDir.z, rbRotYaw, rbRotPitch,
                 lmbDown ? "<== SCHUSS geschrieben" : "");
             g_st.wrote = true;
             g_lastApply = GetTickCount64();
