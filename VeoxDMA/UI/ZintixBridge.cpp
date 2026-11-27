@@ -119,9 +119,22 @@ void PushToVeox(const crown::EspSettings& s) {
     auto& w = ConfigInstance.World;
     auto& o = ConfigInstance.Overlay;
 
+    // Panic-Taste: ein Druck schaltet ALLE Funktionen (ESP, Aim, Radar,
+    // World) um.  Flankenerkennung, damit ein Tastendruck genau einmal
+    // umschaltet.  s_panicOff bleibt ueber Frames erhalten.
+    static bool s_panicOff = false;
+    static bool s_panicPrev = false;
+    if (s.panicKey != 0) {
+        const bool downNow = (GetAsyncKeyState(s.panicKey) & 0x8000) != 0;
+        if (downNow && !s_panicPrev) s_panicOff = !s_panicOff;
+        s_panicPrev = downNow;
+    } else {
+        s_panicPrev = false;
+    }
+
     // There is no single ESP master switch on the Veox side, so the menu's
-    // `enabled` is folded into each drawing toggle.
-    const bool on = s.enabled;
+    // `enabled` is folded into each drawing toggle.  Panic erzwingt alles aus.
+    const bool on = s.enabled && !s_panicOff;
 
     p.BoxEsp = on && s.boxes;
     p.Health = on && s.health;
@@ -190,7 +203,7 @@ void PushToVeox(const crown::EspSettings& s) {
     p.HubberColour = ToD2D(s.roleColorUnknown);
     p.StateColour = ToD2D(s.roleColorWanted);
 
-    a.Enabled = s.aim.enabled;
+    a.Enabled = s.aim.enabled && !s_panicOff;
     a.Fov = static_cast<int>(s.aim.fovDegrees);
     if (const int aimKeyIdx = AimKeyIndexFromVk(s.aim.key); aimKeyIdx >= 0) {
         a.AimKey = aimKeyIdx;
@@ -217,6 +230,7 @@ void PushToVeox(const crown::EspSettings& s) {
     a.ExpIgnoreTeammates = s.aim.ignoreTeam;
     a.ShowFov = s.fovCircle;
     a.TargetHighlight = s.aim.targetHighlight;
+    a.Crosshair = s.aim.crosshair;
 
     a.ExpIgnorePolice = !s.aim.aimPolice;
     a.ExpIgnoreCivilian = !s.aim.aimCivil;
@@ -285,11 +299,11 @@ void PushToVeox(const crown::EspSettings& s) {
         default: a.DeviceIndex = 0; break;   // None
     }
 
-    r.Enabled = s.radar;
+    r.Enabled = s.radar && !s_panicOff;
     r.Size = static_cast<float>(s.radarSize);
     r.Zoom = s.radarZoom;
 
-    w.Enabled = s.worldEsp;
+    w.Enabled = s.worldEsp && !s_panicOff;
     w.MaxDistance = s.worldMaxDistance;
     w.ShowDistance = s.worldDistance;
     w.FontSize = s.worldTextSize;

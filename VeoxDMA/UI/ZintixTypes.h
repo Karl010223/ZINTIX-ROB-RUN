@@ -55,6 +55,7 @@ struct AimSettings {
     int  silentBacktrackMs = 0;
     int  silentMissChance = 0;
     bool targetHighlight = false;  // aktuelles Ziel markieren
+    bool crosshair = false;        // eigenes Fadenkreuz in der Mitte
 
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;
@@ -189,6 +190,7 @@ struct EspSettings {
 
     // Interface
     int menuKey = 0x2D;  // VK_INSERT
+    int panicKey = 0;    // 0 = aus; schaltet alle Funktionen um
     bool showStatus = true;
     bool showFps = false;
     int overlayMonitor = 0;

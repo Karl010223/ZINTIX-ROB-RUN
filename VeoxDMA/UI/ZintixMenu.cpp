@@ -35,6 +35,7 @@ namespace zx {
     inline int   i_aim_fov = 60;
     inline bool  b_draw_fov = true;
     inline bool  b_target_hl = false;
+    inline bool  b_crosshair = false;
     inline int   i_smooth_mode = 0;
     inline const char* const i_smooth_mode_items[] = { "Advanced", "Basic", "Aim path" };
     inline float f_curve[25] = {};
@@ -170,6 +171,7 @@ namespace zx {
     inline bool  b_w_alarms = false;
     inline float b_w_alarms_col[4] = { 0.984f, 0.443f, 0.522f, 1.0f };
     inline int   key_menu = 0x2D; // INSERT
+    inline int   key_panic = 0;   // 0 = aus; schaltet alle Funktionen um
     inline bool  b_watermark = true;
     inline bool  b_show_fps = false;
     inline int   i_lang = 0;
@@ -504,7 +506,7 @@ namespace zx {
           << i_maxdist << ' ' << b_vischeck << ' ' << b_ignore_team << ' '
           << b_aim_robber << ' ' << b_aim_civil << ' ' << b_aim_police << ' '
           << b_aim_prisoner << ' ' << b_aim_unknown
-          << ' ' << i_aim_mode << '\n';
+          << ' ' << i_aim_mode << ' ' << b_target_hl << ' ' << b_crosshair << '\n';
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
           << ' ' << b_pose_smooth << ' ' << f_pose_alpha
@@ -535,7 +537,8 @@ namespace zx {
                                 b_w_cameras_col, b_w_alarms_col };
         for (const float* c : cols) f << ' ' << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << c[3];
         f << '\n';
-        f << "ui " << key_menu << ' ' << b_watermark << ' ' << b_show_fps << ' ' << i_lang << '\n';
+        f << "ui " << key_menu << ' ' << b_watermark << ' ' << b_show_fps << ' ' << i_lang
+          << ' ' << key_panic << '\n';
         f << "dma " << i_dma_device << ' ' << b_dma_autoreconnect << ' ' << i_dma_retry << ' '
           << i_dma_rate << ' ' << i_overlay_monitor << ' ' << i_overlay_mode << ' ' << i_fps << ' '
           << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
@@ -606,7 +609,7 @@ namespace zx {
                   >> i_smooth >> i_priority >> b_bones[0] >> b_bones[1] >> b_bones[2] >> b_bones[3]
                   >> i_maxdist >> b_vischeck >> b_ignore_team
                   >> b_aim_robber >> b_aim_civil >> b_aim_police
-                  >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode;
+                  >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode >> b_target_hl >> b_crosshair;
             } else if (key == "esp") {
                 Opt(s) >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
@@ -638,7 +641,7 @@ namespace zx {
                 for (const float* c : cols) Opt(s) >> const_cast<float&>(c[0]) >> const_cast<float&>(c[1])
                     >> const_cast<float&>(c[2]) >> const_cast<float&>(c[3]);
             } else if (key == "ui") {
-                Opt(s) >> key_menu >> b_watermark >> b_show_fps >> i_lang;
+                Opt(s) >> key_menu >> b_watermark >> b_show_fps >> i_lang >> key_panic;
             } else if (key == "dma") {
                 Opt(s) >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
                   >> i_overlay_monitor >> i_overlay_mode >> i_fps >> b_vsync
@@ -850,6 +853,8 @@ namespace zx {
 
         // Interface
         s.menuKey = key_menu;
+        s.panicKey = key_panic;
+        s.aim.crosshair = b_crosshair;
         s.showStatus = b_watermark;
         s.showFps = b_show_fps;
         s.overlayMonitor = i_overlay_monitor;
@@ -1116,6 +1121,7 @@ namespace zx {
             Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
             Check(T("Ziel markieren", "Highlight target"), &b_target_hl);
+            Check(T("Fadenkreuz", "Crosshair"), &b_crosshair);
             EndCard();
             BeginCard("##c0_0_1", T("Ziel", "Target"));
             { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP"), T("Fadenkreuz + Distanz", "Crosshair + Distance") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
@@ -1315,6 +1321,7 @@ namespace zx {
             ImGui::TableSetColumnIndex(0);
             BeginCard("##c3_0_0", "Interface");
             Keybind(T("Menü-Taste", "Menu key"), &key_menu);
+            Keybind(T("Panic-Taste (alles an/aus)", "Panic key (toggle all)"), &key_panic);
             Check("Watermark", &b_watermark);
             Check(T("FPS-Anzeige", "FPS counter"), &b_show_fps);
             EndCard();

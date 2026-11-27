@@ -44,6 +44,7 @@ public:
 	int MaxDistance = 400;  // metres
 	bool ShowFov = true;
 	bool TargetHighlight = false;  // aktuelles Ziel auf dem Schirm markieren
+	bool Crosshair = false;        // eigenes Fadenkreuz in der Bildmitte
 	// Draws the live aim state (key source, candidate count, chosen target,
 	// pixel delta, write verdict and the reason the loop stopped) in the
 	// top-left corner.
@@ -160,6 +161,7 @@ public:
 		j[ConfigName][LIT("MaxDistance")] = MaxDistance;
 		j[ConfigName][LIT("ShowFov")] = ShowFov;
 		j[ConfigName][LIT("TargetHighlight")] = TargetHighlight;
+		j[ConfigName][LIT("Crosshair")] = Crosshair;
 		j[ConfigName][LIT("ShowDebug")] = ShowDebug;
 		j[ConfigName][LIT("VisibleBonesOnly")] = VisibleBonesOnly;
 		j[ConfigName][LIT("MemoryWrite")] = MemoryWrite;
@@ -220,6 +222,7 @@ public:
 		MaxDistance = j[ConfigName].value(LIT("MaxDistance"), MaxDistance);
 		ShowFov = j[ConfigName].value(LIT("ShowFov"), ShowFov);
 		TargetHighlight = j[ConfigName].value(LIT("TargetHighlight"), TargetHighlight);
+		Crosshair = j[ConfigName].value(LIT("Crosshair"), Crosshair);
 		ShowDebug = j[ConfigName].value(LIT("ShowDebug"), ShowDebug);
 		VisibleBonesOnly = j[ConfigName].value(LIT("VisibleBonesOnly"), VisibleBonesOnly);
 		MemoryWrite = j[ConfigName].value(LIT("MemoryWrite"), MemoryWrite);

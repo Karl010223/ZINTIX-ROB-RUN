@@ -1833,14 +1833,31 @@ void TickRecoilSpread()
 void Draw()
 {
     const auto& cfg = ConfigInstance.Aim;
-    // Weiterzeichnen sobald FOV-Kreis ODER Ziel-Highlight an ist.
-    if (!cfg.Enabled || (!cfg.ShowFov && !cfg.TargetHighlight)) return;
+    // Weiterzeichnen sobald FOV-Kreis, Ziel-Highlight ODER Fadenkreuz an ist.
+    if (!cfg.Enabled || (!cfg.ShowFov && !cfg.TargetHighlight && !cfg.Crosshair)) return;
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     if (display.x <= 0.f || display.y <= 0.f) return;
 
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
     const ImVec2 center(display.x * 0.5f, display.y * 0.5f);
+
+    // Eigenes Fadenkreuz in der Bildmitte.
+    if (cfg.Crosshair) {
+        const float g = 3.f, len = 7.f;   // Luecke + Armlaenge
+        const ImU32 cc = IM_COL32(0, 255, 120, 235);
+        const ImU32 sh = IM_COL32(0, 0, 0, 180);
+        // Schatten
+        drawList->AddLine(ImVec2(center.x - g - len, center.y + 1), ImVec2(center.x - g, center.y + 1), sh, 2.f);
+        drawList->AddLine(ImVec2(center.x + g, center.y + 1), ImVec2(center.x + g + len, center.y + 1), sh, 2.f);
+        drawList->AddLine(ImVec2(center.x + 1, center.y - g - len), ImVec2(center.x + 1, center.y - g), sh, 2.f);
+        drawList->AddLine(ImVec2(center.x + 1, center.y + g), ImVec2(center.x + 1, center.y + g + len), sh, 2.f);
+        // Fadenkreuz
+        drawList->AddLine(ImVec2(center.x - g - len, center.y), ImVec2(center.x - g, center.y), cc, 1.5f);
+        drawList->AddLine(ImVec2(center.x + g, center.y), ImVec2(center.x + g + len, center.y), cc, 1.5f);
+        drawList->AddLine(ImVec2(center.x, center.y - g - len), ImVec2(center.x, center.y - g), cc, 1.5f);
+        drawList->AddLine(ImVec2(center.x, center.y + g), ImVec2(center.x, center.y + g + len), cc, 1.5f);
+    }
 
     if (cfg.ShowFov) {
         float verticalFov = 60.f;
