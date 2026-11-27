@@ -55,6 +55,13 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
 // und Apply es im selben Tick ohne Doppel-Read teilen koennen.
 bool IsGameFiring(const RobRunReader::Snapshot* snap);
 
+// Schreibt die zuletzt in Apply berechnete Zielrichtung in
+// shotInterp.LookDirection.  Gedacht fuer hochfrequenten Aufruf (jede
+// Aim-Worker-Iteration, ~2 ms), um das Kamera-Kopiersystem oefter zu
+// ueberbieten -> hoehere Trefferquote.  Billig: ein Scatter-Write, nur wenn
+// Silent Aim aktiv ist und eine frische Zielrichtung anliegt.
+void WritePreplaced(const RobRunReader::Snapshot* snap);
+
 // Nimmt den Backtrack zurueck, sobald nicht mehr gezielt wird.
 void Release(const RobRunReader::Snapshot* snap, const AimConfig& cfg);
 

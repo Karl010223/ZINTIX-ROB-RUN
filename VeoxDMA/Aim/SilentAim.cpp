@@ -139,23 +139,6 @@ void Observe(const RobRunReader::Snapshot* snap)
     s_lastRead = tick;
 
     Resolve(snap);
-
-    // Zusatz-Schreib aus dem Observe-Loop (alle 5 ms): verdoppelt die effektive
-    // Schreibrate von shotInterp.LookDirection gegenueber nur Apply (~6 ms).
-    // Nur wenn Apply gerade eine frische Zielrichtung berechnet hat (<120 ms),
-    // d.h. Silent Aim aktiv ist und ein Ziel anliegt.  So steht unsere Richtung
-    // noch oefter im Feld, wenn der Schuss faellt.
-    if (g_st.shotInterp && g_lastDirMs != 0 && (tick - g_lastDirMs) < 120 &&
-        Finite3(g_lastDir)) {
-        Memory::ScopedScatter w(TargetProcess);
-        if (w.handle) {
-            TargetProcess.AddScatterWriteRequest(w,
-                g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
-                &g_lastDir, sizeof(g_lastDir));
-            TargetProcess.ExecuteWriteScatter(w);
-        }
-    }
-
     if (!g_st.inputModel) {
         g_st.state = "kein InputModel";
         return;
@@ -494,6 +477,29 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         ? (g_st.haveRange ? "Richtung + Backtrack" : "Richtung (Backtrack wartet auf Messung)")
         : "Richtung";
     return true;
+}
+
+void WritePreplaced(const RobRunReader::Snapshot* snap)
+{
+    // Hochfrequenter Vorschreib: schreibt die zuletzt in Apply berechnete
+    // Zielrichtung erneut in shotInterp.LookDirection.  Wird jede Aim-Worker-
+    // Iteration (~2 ms) aufgerufen -- 3x haeufiger als Apply (6 ms) und ueber
+    // die Zeit verteilt, damit unsere Richtung oefter im Feld steht, wenn der
+    // Schuss faellt, und das Kamera-Kopiersystem seltener gewinnt.
+    // Nur wenn eine frische Zielrichtung anliegt (<120 ms), d.h. Silent Aim
+    // aktiv und ein Ziel vorhanden ist.
+    if (!snap) return;
+    const std::uint64_t now = GetTickCount64();
+    const std::uintptr_t si = g_st.shotInterp;
+    if (si <= 0x10000 || g_lastDirMs == 0 || (now - g_lastDirMs) >= 120 ||
+        !Finite3(g_lastDir))
+        return;
+    Vector3 d = g_lastDir;
+    Memory::ScopedScatter w(TargetProcess);
+    if (!w.handle) return;
+    TargetProcess.AddScatterWriteRequest(w,
+        si + rr::ShotInterpolationModel::LookDirection, &d, sizeof(d));
+    TargetProcess.ExecuteWriteScatter(w);
 }
 
 void Release(const RobRunReader::Snapshot* snap, const AimConfig& cfg)
