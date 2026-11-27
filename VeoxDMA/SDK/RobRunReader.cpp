@@ -635,8 +635,38 @@ static void Worker() {
         try {
             if (job.kind == Kind::Layout) {
                 res.ok = Skeleton::BuildLayoutFromView(job.view, DmaRead, res.layout);
-                if (!res.ok)
+                if (!res.ok) {
                     res.ok = Skeleton::BuildLayoutByName(job.view, DmaRead, res.layout);
+                } else {
+                    // Halbes Skelett: die View-basierte Aufloesung findet oft
+                    // Kopf, Rumpf und Arme, aber keine Beine (die Bein-IK-Views
+                    // sind in Rob Run haeufig nicht gebunden).  Frueher lief der
+                    // namensbasierte Fallback nur, wenn die View-Aufloesung GANZ
+                    // scheiterte -- fehlten nur die Beine, blieb es beim halben
+                    // Skelett.  Jetzt den Fallback nachziehen und NUR die
+                    // fehlenden Bein-/Becken-Indizes uebernehmen.  Beide Builder
+                    // nutzen dieselbe ResolveViewHierarchy, also denselben
+                    // Index-Raum; die count-Gleichheit sichert das ab, deshalb
+                    // ist das Zusammenfuehren positionsgenau und kann bereits
+                    // aufgeloeste Knochen nicht verschieben.
+                    const bool legsMissing =
+                        res.layout.leftHip  < 0 || res.layout.leftKnee  < 0 || res.layout.leftFoot  < 0 ||
+                        res.layout.rightHip < 0 || res.layout.rightKnee < 0 || res.layout.rightFoot < 0;
+                    if (legsMissing) {
+                        Skeleton::RigLayout named;
+                        if (Skeleton::BuildLayoutByName(job.view, DmaRead, named) &&
+                            named.count == res.layout.count) {
+                            auto take = [](std::int32_t& dst, std::int32_t src) { if (dst < 0 && src >= 0) dst = src; };
+                            take(res.layout.pelvis,    named.pelvis);
+                            take(res.layout.leftHip,   named.leftHip);
+                            take(res.layout.leftKnee,  named.leftKnee);
+                            take(res.layout.leftFoot,  named.leftFoot);
+                            take(res.layout.rightHip,  named.rightHip);
+                            take(res.layout.rightKnee, named.rightKnee);
+                            take(res.layout.rightFoot, named.rightFoot);
+                        }
+                    }
+                }
             } else {
                 res.bones = Skeleton::BuildSkeleton(job.game, job.battleModel,
                                                     job.entityId, DmaRead);
