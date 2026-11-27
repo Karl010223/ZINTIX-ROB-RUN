@@ -571,9 +571,11 @@ void DrawPlayers()
 		s_haveVP = true;
 		s_lastVPms = vpNowMs;
 	} else {
-		// Fehlschlag: letzte gute Matrix weiterverwenden, wenn sie frisch genug
-		// ist (<= 250 ms).  Erst wenn gar keine/zu alte Matrix da ist, abbrechen.
-		if (s_haveVP && (vpNowMs - s_lastVPms) <= 250) {
+		// Fehlschlag: letzte gute Matrix kurz weiterverwenden.  Fenster bewusst
+		// knapp (100 ms): lang genug um einzelne DMA-Aussetzer zu ueberbruecken
+		// (kein Flackern), kurz genug dass die Anzeige bei Kameradrehung nicht
+		// sichtbar hinterherschleift.
+		if (s_haveVP && (vpNowMs - s_lastVPms) <= 100) {
 			viewProjection = s_lastVP;
 		} else {
 			if (drawCount <= 3 || (drawCount % 500) == 0) {
@@ -889,8 +891,14 @@ void DrawPlayers()
 			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
 			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
 			const float snapThick = std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f));
-			auto bone = [&](const Vector3& A, const Vector3& B) {
-				if (!IsValidBone(A, entPos) || !IsValidBone(B, entPos)) return;
+			// isLeg: Beinknochen (Huefte/Knie/Fuss) sind weiter vom Root
+			// entfernt als Oberkoerper -- mit dem strengen 2.5-Radius von
+			// IsValidBone fielen Beine weg (halbes Skelett).  Fuer Beine
+			// den groesseren Leg-Radius (5.0) verwenden.
+			auto bone = [&](const Vector3& A, const Vector3& B, bool isLeg = false) {
+				const bool okA = isLeg ? IsValidLegBone(A, entPos) : IsValidBone(A, entPos);
+				const bool okB = isLeg ? IsValidLegBone(B, entPos) : IsValidBone(B, entPos);
+				if (!okA || !okB) return;
 				ImVec2 a{}, b{};
 				if (!Project(viewProjection, A, screenW, screenH, a)) return;
 				if (!Project(viewProjection, B, screenW, screenH, b)) return;
@@ -915,12 +923,12 @@ void DrawPlayers()
 			bone(bp.neck, bp.rightShoulder);
 			bone(bp.rightShoulder, bp.rightElbow);
 			bone(bp.rightElbow, bp.rightHand);
-			bone(bp.pelvis, bp.leftHip);
-			bone(bp.leftHip, bp.leftKnee);
-			bone(bp.leftKnee, bp.leftFoot);
-			bone(bp.pelvis, bp.rightHip);
-			bone(bp.rightHip, bp.rightKnee);
-			bone(bp.rightKnee, bp.rightFoot);
+			bone(bp.pelvis, bp.leftHip, true);
+			bone(bp.leftHip, bp.leftKnee, true);
+			bone(bp.leftKnee, bp.leftFoot, true);
+			bone(bp.pelvis, bp.rightHip, true);
+			bone(bp.rightHip, bp.rightKnee, true);
+			bone(bp.rightKnee, bp.rightFoot, true);
 		}
 
 		for (const auto& seg : ent.bones)
