@@ -28,6 +28,9 @@ public:
 	bool Health = true;
 	bool HealthBoxColor = false;   // Boxfarbe nach HP (gruen->rot)
 	bool EnemyCounter = false;     // Zaehler sichtbarer Gegner oben
+	bool TextGlow = true;          // weicher Schein hinter Text
+	bool SkeletonGlow = true;      // weicher Schein hinter Skelett
+	bool CleanColors = true;       // ruhiges Farbschema (Name weiss, Distanz gedaempft)
 	bool Distance = true;
 	int MaxDistance = 1000;
 	bool PrimaryWeapon = true;
@@ -176,6 +179,9 @@ public:
         j[ConfigName][LIT("Health")] = Health;
         j[ConfigName][LIT("HealthBoxColor")] = HealthBoxColor;
         j[ConfigName][LIT("EnemyCounter")] = EnemyCounter;
+        j[ConfigName][LIT("TextGlow")] = TextGlow;
+        j[ConfigName][LIT("SkeletonGlow")] = SkeletonGlow;
+        j[ConfigName][LIT("CleanColors")] = CleanColors;
         j[ConfigName][LIT("Distance")] = Distance;
         j[ConfigName][LIT("MaxDistance")] = MaxDistance;
         j[ConfigName][LIT("FontSize")] = FontSize;
@@ -267,6 +273,9 @@ public:
         Health = j[ConfigName].value(LIT("Health"), Health);
         HealthBoxColor = j[ConfigName].value(LIT("HealthBoxColor"), HealthBoxColor);
         EnemyCounter = j[ConfigName].value(LIT("EnemyCounter"), EnemyCounter);
+        TextGlow = j[ConfigName].value(LIT("TextGlow"), TextGlow);
+        SkeletonGlow = j[ConfigName].value(LIT("SkeletonGlow"), SkeletonGlow);
+        CleanColors = j[ConfigName].value(LIT("CleanColors"), CleanColors);
         Distance = j[ConfigName].value(LIT("Distance"), Distance);
         PrimaryWeapon = j[ConfigName].value(LIT("PrimaryWeapon"), PrimaryWeapon);
         SecondaryWeapon = j[ConfigName].value(LIT("SecondaryWeapon"), SecondaryWeapon);

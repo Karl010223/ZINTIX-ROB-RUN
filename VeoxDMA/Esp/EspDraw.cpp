@@ -81,6 +81,23 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 		return;
 	}
 
+	// Weicher Schein (Glow) hinter dem Text -- der "blurred"-Look.  Die Glyphe
+	// wird mehrfach in Textfarbe mit niedriger Deckkraft leicht versetzt
+	// gezeichnet, das ergibt einen farbigen Schimmer, ueber den dann der
+	// normale Rand und die Glyphe gelegt werden.
+	if (ConfigInstance.Player.TextGlow) {
+		const ImU32 g1 = (col & 0x00FFFFFFu) | (55u << 24);
+		const ImU32 g2 = (col & 0x00FFFFFFu) | (28u << 24);
+		dl->AddText(font, size, ImVec2(p.x + 2.f, p.y), g1, text);
+		dl->AddText(font, size, ImVec2(p.x - 2.f, p.y), g1, text);
+		dl->AddText(font, size, ImVec2(p.x, p.y + 2.f), g1, text);
+		dl->AddText(font, size, ImVec2(p.x, p.y - 2.f), g1, text);
+		dl->AddText(font, size, ImVec2(p.x + 3.f, p.y + 3.f), g2, text);
+		dl->AddText(font, size, ImVec2(p.x - 3.f, p.y + 3.f), g2, text);
+		dl->AddText(font, size, ImVec2(p.x + 3.f, p.y - 3.f), g2, text);
+		dl->AddText(font, size, ImVec2(p.x - 3.f, p.y - 3.f), g2, text);
+	}
+
 	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 2.f), shadow, text);
 	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y), edge, text);
 	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y), edge, text);

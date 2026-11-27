@@ -114,6 +114,9 @@ struct EspSettings {
     bool offscreenArrows = false; // Pfeile zu Gegnern ausserhalb des Bildes
     bool visRing = false;         // Bodenkreis unter dem Gegner
     ImVec4 visRingColor = ImVec4(0.0f, 1.0f, 0.5f, 1.0f);
+    bool textGlow = true;         // weicher Schein hinter Text
+    bool skeletonGlow = true;     // weicher Schein hinter Skelett
+    bool cleanColors = true;      // ruhiges Farbschema (Name weiss, Distanz gedaempft)
     bool enabled = true;
 
     // Players

@@ -81,6 +81,9 @@ namespace zx {
     inline bool  b_offscreen = false;
     inline bool  b_visring = false;
     inline float b_visring_col[4] = { 0.0f, 1.0f, 0.5f, 1.0f };
+    inline bool  b_text_glow = true;
+    inline bool  b_skel_glow = true;
+    inline bool  b_clean_colors = true;
     inline bool  b_esp_cops = true;
     inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
     inline bool  b_esp_robbers = true;
@@ -554,7 +557,8 @@ namespace zx {
           << ' ' << b_status_ring << ' ' << b_head_circle << ' ' << b_low_spec
           << ' ' << b_health_boxcol << ' ' << b_enemy_count << ' ' << b_offscreen
           << ' ' << b_visring << ' ' << b_visring_col[0] << ' ' << b_visring_col[1]
-          << ' ' << b_visring_col[2] << ' ' << b_visring_col[3] << '\n';
+          << ' ' << b_visring_col[2] << ' ' << b_visring_col[3]
+          << ' ' << b_text_glow << ' ' << b_skel_glow << ' ' << b_clean_colors << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
@@ -660,7 +664,8 @@ namespace zx {
                   >> b_status_ring >> b_head_circle >> b_low_spec
                   >> b_health_boxcol >> b_enemy_count >> b_offscreen
                   >> b_visring >> b_visring_col[0] >> b_visring_col[1]
-                  >> b_visring_col[2] >> b_visring_col[3];
+                  >> b_visring_col[2] >> b_visring_col[3]
+                  >> b_text_glow >> b_skel_glow >> b_clean_colors;
             } else if (key == "groups") {
                 Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
@@ -764,6 +769,9 @@ namespace zx {
         s.offscreenArrows = b_offscreen;
         s.visRing = b_visring;
         s.visRingColor = V4(b_visring_col);
+        s.textGlow = b_text_glow;
+        s.skeletonGlow = b_skel_glow;
+        s.cleanColors = b_clean_colors;
         s.aim.aimMode = i_aim_mode;
         s.aim.silent = b_silent;
         s.aim.targetHighlight = b_target_hl;
@@ -1256,6 +1264,9 @@ namespace zx {
             Check(T("Gegner-Zähler", "Enemy counter"), &b_enemy_count);
             Check(T("Off-Screen-Pfeile", "Off-screen arrows"), &b_offscreen);
             CheckColor(T("Boden-Ring", "Ground ring"), &b_visring, b_visring_col);
+            Check(T("Text-Glow", "Text glow"), &b_text_glow);
+            Check(T("Skelett-Glow", "Skeleton glow"), &b_skel_glow);
+            Check(T("Clean-Farben", "Clean colors"), &b_clean_colors);
             Check(T("Kopfkreis", "Head circle"), &b_head_circle);
             Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
             Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);

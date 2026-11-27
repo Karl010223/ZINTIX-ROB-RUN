@@ -970,6 +970,15 @@ void DrawPlayers()
 				// weichzuzeichnen.
 				const ImVec2 as = Esp::SnapLine(a, snapThick);
 				const ImVec2 bs = Esp::SnapLine(b, snapThick);
+				// Weicher Schein (Glow) unter dem Knochen -- zwei breitere
+				// Linien in Skelettfarbe mit niedriger Deckkraft ergeben den
+				// "blurred"-Schimmer.  Darueber dann die scharfe Linie.
+				if (pcfg.SkeletonGlow) {
+					const ImU32 g1 = (segCol & 0x00FFFFFFu) | (55u << 24);
+					const ImU32 g2 = (segCol & 0x00FFFFFFu) | (24u << 24);
+					dl->AddLine(as, bs, g1, snapThick + 2.5f);
+					dl->AddLine(as, bs, g2, snapThick + 5.0f);
+				}
 				dl->AddLine(as, bs, segCol, snapThick);
 				minX = std::min(minX, std::min(a.x, b.x));
 				maxX = std::max(maxX, std::max(a.x, b.x));
@@ -1282,6 +1291,15 @@ void DrawPlayers()
 				roleBasedCol = Esp::ScaleAlpha(roleBasedCol, alphaMult);
 		}
 
+		// Clean-Farben: Name in ruhigem Weiss statt kraeftigem Rollen-Rot.
+		// Die Rolle ("[Robber]") bleibt weiter in ihrer Akzentfarbe -- so
+		// traegt ein Element die Farbe, der Rest wird ruhig und gut lesbar.
+		if (pcfg.CleanColors) {
+			roleBasedCol = IM_COL32(236, 242, 250, 255);
+			if (alphaMult < 1.f)
+				roleBasedCol = Esp::ScaleAlpha(roleBasedCol, alphaMult);
+		}
+
 		// Top: name + clan tag
 		topSegs.clear();
 		if (pcfg.Names && !ent.nicknameUtf8.empty())
@@ -1339,13 +1357,23 @@ void DrawPlayers()
 					cx += spriteW + 3.f;
 				}
 				if (pcfg.WeaponEsp && !weapStr.empty()) {
-					Esp::DrawOutlinedText(dl, ImVec2(cx, botY), weapCol,
+					ImU32 wc = weapCol;
+					if (pcfg.CleanColors) {
+						wc = IM_COL32(205, 212, 224, 255);  // gedaempftes Hellgrau
+						if (alphaMult < 1.f) wc = Esp::ScaleAlpha(wc, alphaMult);
+					}
+					Esp::DrawOutlinedText(dl, ImVec2(cx, botY), wc,
 						font, fontSize, weapStr.c_str());
 					cx += weapSz.x;
 				}
 				if (distBuf[0]) {
 					if (pcfg.WeaponEsp && !weapStr.empty()) cx += 6.f;
-					Esp::DrawOutlinedText(dl, ImVec2(cx, botY), distCol,
+					ImU32 dc = distCol;
+					if (pcfg.CleanColors) {
+						dc = IM_COL32(176, 185, 200, 255);  // ruhiges Grau
+						if (alphaMult < 1.f) dc = Esp::ScaleAlpha(dc, alphaMult);
+					}
+					Esp::DrawOutlinedText(dl, ImVec2(cx, botY), dc,
 						font, fontSize, distBuf);
 				}
 				botY += std::max(spriteH, (float)fontSize) + 2.f;

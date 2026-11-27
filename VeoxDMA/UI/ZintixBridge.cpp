@@ -143,6 +143,9 @@ void PushToVeox(const crown::EspSettings& s) {
     p.OffscreenArrows = on && s.offscreenArrows;
     p.VisRing = on && s.visRing;
     p.VisRingColour = ToD2D(s.visRingColor);
+    p.TextGlow = on && s.textGlow;
+    p.SkeletonGlow = on && s.skeletonGlow;
+    p.CleanColors = on && s.cleanColors;
     p.Distance = on && s.distance;
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;
