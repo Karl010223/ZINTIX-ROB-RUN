@@ -89,6 +89,24 @@ namespace zx {
     inline bool  b_skel_glow = true;
     inline bool  b_clean_colors = true;
 
+    // ── ESP-Feinabstimmung ──────────────────────────────────────
+    inline float f_txt_outline = 1.0f;
+    inline int   i_txt_outline_a = 160;
+    inline float f_glow = 0.5f;
+    inline int   i_box_outline_a = 90;
+    inline float f_head_dot = 3.5f;
+    inline bool  b_weapon_label = true;
+    inline bool  b_weapon_icon = true;
+    inline bool  b_show_firing = true;
+    inline bool  b_show_reload = true;
+    inline bool  b_show_armor = true;
+    inline bool  b_show_stamina = true;
+    inline float f_hidden_alpha = 0.35f;
+    inline int   i_snap_origin = 0;
+    inline float f_offscreen_radius = 350.0f;
+    inline float col_weapon[4] = { 1.0f, 0.78f, 0.2f, 1.0f };
+    inline float col_offscreen[4] = { 1.0f, 0.27f, 0.27f, 1.0f };
+
     // ── Web-Menü (Live-Sync über Cloudflare Worker) ─────────────
     inline bool  b_web_enable = false;
     inline char  b_web_url[256]  = "https://zintix.karlhecht10.workers.dev";
@@ -652,6 +670,13 @@ namespace zx {
         f << "silent " << b_silent << ' ' << b_silent_bt << ' ' << i_silent_bt
           << ' ' << i_silent_miss << '\n';
         f << "espstyle " << i_skel_style << ' ' << i_detail_dist << '\n';
+        f << "espfine " << f_txt_outline << ' ' << i_txt_outline_a << ' ' << f_glow << ' ' << i_box_outline_a << ' '
+          << f_head_dot << ' ' << b_weapon_label << ' ' << b_weapon_icon << ' ' << b_show_firing << ' '
+          << b_show_reload << ' ' << b_show_armor << ' ' << b_show_stamina << ' ' << f_hidden_alpha << ' '
+          << i_snap_origin << ' ' << f_offscreen_radius;
+        for (float v : col_weapon) f << ' ' << v;
+        for (float v : col_offscreen) f << ' ' << v;
+        f << '\n';
         // Web-Menü: leere Felder als "-" schreiben, sonst verschluckt >> die Spalte.
         f << "webmenu " << b_web_enable << ' '
           << (b_web_url[0] ? b_web_url : "-") << ' '
@@ -763,6 +788,13 @@ namespace zx {
                 Opt(s) >> b_silent >> b_silent_bt >> i_silent_bt >> i_silent_miss;
             } else if (key == "espstyle") {
                 Opt(s) >> i_skel_style >> i_detail_dist;
+            } else if (key == "espfine") {
+                Opt(s) >> f_txt_outline >> i_txt_outline_a >> f_glow >> i_box_outline_a
+                       >> f_head_dot >> b_weapon_label >> b_weapon_icon >> b_show_firing
+                       >> b_show_reload >> b_show_armor >> b_show_stamina >> f_hidden_alpha
+                       >> i_snap_origin >> f_offscreen_radius
+                       >> col_weapon[0] >> col_weapon[1] >> col_weapon[2] >> col_weapon[3]
+                       >> col_offscreen[0] >> col_offscreen[1] >> col_offscreen[2] >> col_offscreen[3];
             } else if (key == "webmenu") {
                 int en = 0; std::string url, tok;
                 if (s >> en) b_web_enable = en != 0;
@@ -836,6 +868,22 @@ namespace zx {
         s.textGlow = b_text_glow;
         s.skeletonGlow = b_skel_glow;
         s.cleanColors = b_clean_colors;
+        s.textOutline = f_txt_outline;
+        s.textOutlineAlpha = i_txt_outline_a;
+        s.glowStrength = f_glow;
+        s.boxOutlineAlpha = i_box_outline_a;
+        s.headDot = f_head_dot;
+        s.weaponLabel = b_weapon_label;
+        s.weaponIcon = b_weapon_icon;
+        s.showFiring = b_show_firing;
+        s.showReloading = b_show_reload;
+        s.showArmor = b_show_armor;
+        s.showStamina = b_show_stamina;
+        s.hiddenAlpha = f_hidden_alpha;
+        s.snapOrigin = i_snap_origin;
+        s.offscreenRadius = f_offscreen_radius;
+        s.weaponColor = V4(col_weapon);
+        s.offscreenColor = V4(col_offscreen);
         s.aim.aimMode = i_aim_mode;
         s.aim.silent = b_silent;
         s.aim.targetHighlight = b_target_hl;
@@ -1341,7 +1389,7 @@ namespace zx {
             CheckColor(T("Zivilisten", "Civilians"), &b_esp_civs, b_esp_civs_col);
             CheckColor(T("Statuszeichen [KD] [KO] [V]", "Status tags [KD] [KO] [V]"), &b_esp_wanted, b_esp_wanted_col);
             CheckColor(T("Rolle anzeigen", "Show role"), &b_esp_role, b_esp_role_col);
-            Slider<int>(T("Rollen-Textgröße", "Role text size"), &i_role_font, 8, 24, "%d px");
+            Slider<int>(T("Textgröße (alle Labels)", "Text size (all labels)"), &i_role_font, 8, 24, "%d px");
             EndCard();
             ImGui::TableSetColumnIndex(1);
             DrawPlayerPreview(300.0f);
@@ -1361,6 +1409,23 @@ namespace zx {
                 Slider<float>(T("Glättung", "Smoothing"), &f_pose_alpha, 0.1f, 1.0f, "%.2f");
             }
             Slider<float>(T("Skeleton-Dicke", "Skeleton thickness"), &f_skel_thick, 0.5f, 5.0f, "%.1f px");
+            EndCard();
+            BeginCard("##c1_1_fine", T("Feinabstimmung", "Fine tuning"));
+            Slider<float>(T("Schrift-Kontur Dicke", "Text outline width"), &f_txt_outline, 0.0f, 3.0f, "%.1f px");
+            Slider<int>(T("Schrift-Kontur Deckkraft", "Text outline opacity"), &i_txt_outline_a, 0, 255, "%d");
+            Slider<int>(T("Box-Kontur Deckkraft", "Box outline opacity"), &i_box_outline_a, 0, 255, "%d");
+            Slider<float>(T("Glow-Stärke", "Glow strength"), &f_glow, 0.0f, 1.0f, "%.2f");
+            Slider<float>(T("Kopfpunkt-Größe", "Head dot size"), &f_head_dot, 0.0f, 8.0f, "%.1f px");
+            Slider<float>(T("Deckkraft verdeckter Gegner", "Hidden enemy opacity"), &f_hidden_alpha, 0.05f, 1.0f, "%.2f");
+            CheckColor(T("Waffenname", "Weapon name"), &b_weapon_label, col_weapon);
+            Check(T("Waffen-Icon", "Weapon icon"), &b_weapon_icon);
+            Check(T("Anzeige: schießt", "Show: firing"), &b_show_firing);
+            Check(T("Anzeige: lädt nach", "Show: reloading"), &b_show_reload);
+            Check(T("Rüstung anzeigen", "Show armor"), &b_show_armor);
+            Check(T("Ausdauer anzeigen", "Show stamina"), &b_show_stamina);
+            Label(T("Snapline-Ursprung", "Snapline origin")); { const char* it[] = { T("Unten", "Bottom"), T("Mitte", "Center"), T("Oben", "Top") }; Segment("##i_snap_origin", &i_snap_origin, it, IM_ARRAYSIZE(it)); }
+            Slider<float>(T("Pfeil-Radius (Off-Screen)", "Arrow radius (off-screen)"), &f_offscreen_radius, 100.0f, 600.0f, "%.0f px");
+            Color(T("Pfeil-Farbe", "Arrow color"), col_offscreen);
             EndCard();
             BeginCard("##c1_1_1", "Radar");
             Check("2D-Radar", &b_radar);

@@ -117,6 +117,23 @@ struct EspSettings {
     bool textGlow = true;         // weicher Schein hinter Text
     bool skeletonGlow = true;     // weicher Schein hinter Skelett
     bool cleanColors = true;      // ruhiges Farbschema (Name weiss, Distanz gedaempft)
+    // Feinabstimmung
+    float textOutline = 1.0f;
+    int   textOutlineAlpha = 160;
+    float glowStrength = 0.5f;
+    int   boxOutlineAlpha = 90;
+    float headDot = 3.5f;
+    bool  weaponLabel = true;
+    bool  weaponIcon = true;
+    bool  showFiring = true;
+    bool  showReloading = true;
+    bool  showArmor = true;
+    bool  showStamina = true;
+    float hiddenAlpha = 0.35f;
+    int   snapOrigin = 0;
+    float offscreenRadius = 350.0f;
+    ImVec4 weaponColor = ImVec4(1.0f, 0.78f, 0.2f, 1.0f);
+    ImVec4 offscreenColor = ImVec4(1.0f, 0.27f, 0.27f, 1.0f);
     bool enabled = true;
 
     // Players

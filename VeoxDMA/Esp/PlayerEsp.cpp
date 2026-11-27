@@ -848,7 +848,7 @@ void DrawPlayers()
 		}
 
 		// Attenuate colors by HiddenAlpha when entity is occluded (item 5)
-		const float alphaMult = ent.visible ? 1.0f : std::clamp(pcfg.HiddenAlpha, 0.05f, 0.60f);
+		const float alphaMult = ent.visible ? 1.0f : std::clamp(pcfg.HiddenAlpha, 0.05f, 1.0f);
 		const ImU32 boxCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.BoxColour), alphaMult);
 		const ImU32 nameCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.NameColour), alphaMult);
 		const ImU32 distCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.DistanceColour), alphaMult);
@@ -953,7 +953,7 @@ void DrawPlayers()
 			}
 			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
 			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
-			const float snapThick = pcfg.SkeletonThickness >= 3.f ? 2.f : 1.f;  // 1 px, erst ab Regler 3 zwei
+			const float snapThick = std::clamp(pcfg.SkeletonThickness, 0.5f, 5.f);  // direkt vom Regler
 			// isLeg: Beinknochen (Huefte/Knie/Fuss) sind weiter vom Root
 			// entfernt als Oberkoerper -- mit dem strengen 2.5-Radius von
 			// IsValidBone fielen Beine weg (halbes Skelett).  Fuer Beine
@@ -976,8 +976,9 @@ void DrawPlayers()
 				if (pcfg.SkeletonGlow) {
 					// Nur ein hauchduenner Schimmer -- die breiten Durchlaeufe
 					// liessen die Linie aus der Naehe fett und klobig wirken.
-					const ImU32 g1 = (segCol & 0x00FFFFFFu) | (38u << 24);
-					dl->AddLine(as, bs, g1, snapThick + 1.5f);
+					const unsigned ga = (unsigned)(90.f * std::clamp(pcfg.GlowStrength, 0.f, 1.f));
+					if (ga > 0)
+						dl->AddLine(as, bs, (segCol & 0x00FFFFFFu) | (ga << 24), snapThick + 2.0f);
 				}
 				dl->AddLine(as, bs, segCol, snapThick);
 				minX = std::min(minX, std::min(a.x, b.x));
@@ -1239,7 +1240,8 @@ void DrawPlayers()
 				const ImVec2 hs = Esp::Snap(headScreen);
 				const int dotSegs = std::max(16, static_cast<int>(pcfg.HeadDotRadius * 3.f));
 				dl->AddCircleFilled(hs, pcfg.HeadDotRadius, headCol, dotSegs);
-				dl->AddCircle(hs, pcfg.HeadDotRadius, IM_COL32(0, 0, 0, 180), dotSegs, 1.0f);
+				if (pcfg.HeadDotRadius >= 1.f && pcfg.BoxOutlineAlpha > 0)
+					dl->AddCircle(hs, pcfg.HeadDotRadius, IM_COL32(0, 0, 0, std::clamp(pcfg.BoxOutlineAlpha, 0, 255)), dotSegs, 1.0f);
 			}
 		}
 

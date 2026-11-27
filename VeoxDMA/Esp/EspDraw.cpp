@@ -85,19 +85,37 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 	// wird mehrfach in Textfarbe mit niedriger Deckkraft leicht versetzt
 	// gezeichnet, das ergibt einen farbigen Schimmer, ueber den dann der
 	// normale Rand und die Glyphe gelegt werden.
-	if (ConfigInstance.Player.TextGlow) {
-		// Dezent: ein einziger schwacher Schimmer.  Die acht breiten
-		// Durchlaeufe haben die Schrift verschmiert und unlesbar gemacht.
-		const ImU32 g1 = (col & 0x00FFFFFFu) | (26u << 24);
+	const float glowK = std::clamp(ConfigInstance.Player.GlowStrength, 0.f, 1.f);
+	if (ConfigInstance.Player.TextGlow && glowK > 0.01f) {
+		const ImU32 g1 = (col & 0x00FFFFFFu) | ((unsigned)(70.f * glowK) << 24);
 		dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), g1, text);
 		dl->AddText(font, size, ImVec2(p.x - 1.f, p.y - 1.f), g1, text);
+		dl->AddText(font, size, ImVec2(p.x + 1.f, p.y - 1.f), g1, text);
+		dl->AddText(font, size, ImVec2(p.x - 1.f, p.y + 1.f), g1, text);
 	}
 
-	// Duenne Kontur: nur die vier Kardinalrichtungen, halbtransparent.  Die
-	// Diagonalen und der versetzte Schatten haben den Rand zu dick gemacht.
-	// Nur noch ein einzelner 1-px-Schatten statt umlaufender Kontur.
+	// Kontur nach Menue-Regler: Dicke in px (0 = aus) und Deckkraft.
 	(void)shadow; (void)edge; (void)corner;
-	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), IM_COL32(0, 0, 0, 160), text);
+	const float ow = std::clamp(ConfigInstance.Player.TextOutline, 0.f, 3.f);
+	const int oa = std::clamp(ConfigInstance.Player.TextOutlineAlpha, 0, 255);
+	if (ow > 0.05f && oa > 0) {
+		const ImU32 oc = IM_COL32(0, 0, 0, oa);
+		if (ow < 0.75f) {
+			dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), oc, text);
+		} else {
+			dl->AddText(font, size, ImVec2(p.x - ow, p.y), oc, text);
+			dl->AddText(font, size, ImVec2(p.x + ow, p.y), oc, text);
+			dl->AddText(font, size, ImVec2(p.x, p.y - ow), oc, text);
+			dl->AddText(font, size, ImVec2(p.x, p.y + ow), oc, text);
+			if (ow >= 1.5f) {
+				const float d = ow * 0.7f;
+				dl->AddText(font, size, ImVec2(p.x - d, p.y - d), oc, text);
+				dl->AddText(font, size, ImVec2(p.x + d, p.y - d), oc, text);
+				dl->AddText(font, size, ImVec2(p.x - d, p.y + d), oc, text);
+				dl->AddText(font, size, ImVec2(p.x + d, p.y + d), oc, text);
+			}
+		}
+	}
 	dl->AddText(font, size, p, col, text);
 }
 
@@ -114,7 +132,7 @@ void DrawFullBox(ImDrawList* dl, const ImVec2& mnIn, const ImVec2& mxIn,
 		const float ot = thickness + 1.f;
 		dl->AddRect(SnapLine(ImVec2(mnIn.x - 1.f, mnIn.y - 1.f), ot),
 			SnapLine(ImVec2(mxIn.x + 1.f, mxIn.y + 1.f), ot),
-			IM_COL32(0, 0, 0, 255), 0.f, 0, ot);
+			IM_COL32(0, 0, 0, std::clamp(ConfigInstance.Player.BoxOutlineAlpha, 0, 255)), 0.f, 0, ot);
 	}
 	dl->AddRect(mn, mx, col, 0.f, 0, thickness);
 }
@@ -134,7 +152,7 @@ void DrawCornerBox(ImDrawList* dl, const ImVec2& mnIn, const ImVec2& mxIn,
 		if (outline) {
 			const float ot = thickness + 1.f;
 			dl->AddLine(SnapLine(a, ot), SnapLine(b, ot),
-				IM_COL32(0, 0, 0, 90), ot);
+				IM_COL32(0, 0, 0, std::clamp(ConfigInstance.Player.BoxOutlineAlpha, 0, 255)), ot);
 		}
 		dl->AddLine(a, b, col, thickness);
 	};

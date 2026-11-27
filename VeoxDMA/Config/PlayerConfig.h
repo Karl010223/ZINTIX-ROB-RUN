@@ -30,7 +30,11 @@ public:
 	bool EnemyCounter = false;     // Zaehler sichtbarer Gegner oben
 	bool TextGlow = true;          // weicher Schein hinter Text
 	bool SkeletonGlow = true;      // weicher Schein hinter Skelett
-	bool CleanColors = true;       // ruhiges Farbschema (Name weiss, Distanz gedaempft)
+	bool CleanColors = true;
+	float TextOutline = 1.0f;      // Kontur-Dicke der Schrift in px (0 = aus)
+	int TextOutlineAlpha = 160;    // Deckkraft der Schrift-Kontur 0..255
+	float GlowStrength = 0.5f;     // Staerke von Text-/Skelett-Glow 0..1
+	int BoxOutlineAlpha = 90;      // Deckkraft der schwarzen Box-Kontur 0..255       // ruhiges Farbschema (Name weiss, Distanz gedaempft)
 	bool Distance = true;
 	int MaxDistance = 1000;
 	bool PrimaryWeapon = true;
