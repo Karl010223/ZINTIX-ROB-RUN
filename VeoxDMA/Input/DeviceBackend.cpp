@@ -385,9 +385,17 @@ class Backend final : public DeviceBackend {
         WSADATA data{};
         if (WSAStartup(MAKEWORD(2, 2), &data)) return Fail("Winsock startup failed");
         winsock = true;
-        address.sin_family = AF_INET; address.sin_port = htons(static_cast<unsigned short>(std::stoi(config.networkPort)));
+        // Port/MAC sicher parsen: stoi/stoul werfen bei leerem oder nicht-
+        // numerischem Feld eine Exception -> ohne Fang stuerzt der ganze
+        // Cheat ab.  Stattdessen sauber mit Fail() abbrechen.
+        int netPort = 0;
+        try { netPort = std::stoi(config.networkPort); }
+        catch (...) { return Fail("Invalid network port"); }
+        if (netPort <= 0 || netPort > 65535) return Fail("Invalid network port");
+        address.sin_family = AF_INET; address.sin_port = htons(static_cast<unsigned short>(netPort));
         if (InetPtonA(AF_INET, config.ip.c_str(), &address.sin_addr) != 1) return Fail("Invalid IPv4 address");
-        netMac = uint32_t(std::stoul(config.mac, nullptr, 16));
+        try { netMac = uint32_t(std::stoul(config.mac, nullptr, 16)); }
+        catch (...) { return Fail("Invalid MAC address"); }
         socket = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
         if (socket == INVALID_SOCKET) return Fail("Cannot create UDP socket", WSAGetLastError());
         u_long nonblocking = 1;

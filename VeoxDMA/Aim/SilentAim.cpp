@@ -133,99 +133,10 @@ void Observe(const RobRunReader::Snapshot* snap)
     if (s_lastRead != 0 && tick - s_lastRead < 5) return;
     s_lastRead = tick;
 
-    // -----------------------------------------------------------------
-    // RAW-SCAN-DUMP: BattleModel-Slots 0x48..0xC0 als Pointer ausgeben,
-    // BEVOR Resolve() laeuft.  So sehen wir was wirklich dort steht,
-    // auch wenn kein inputModel gefunden wird.
-    // Einmal pro Sekunde oder bei Mausdruck.
-    {
-        static std::uint64_t s_lastScanDump = 0;
-        static bool s_scanLmbPrev = false;
-        const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-        const bool scanDue = (tick - s_lastScanDump) >= 1000 || (lmbNow && !s_scanLmbPrev);
-        s_scanLmbPrev = lmbNow;
-        if (scanDue && snap && snap->battleModel > 0x10000) {
-            s_lastScanDump = tick;
-            // Slots 0x48..0xC0 auslesen (25 Pointer a 8 Byte)
-            static const std::uintptr_t kSlots[] = {
-                0x48,0x50,0x58,0x60,0x68,0x70,0x78,
-                0x80,0x88,0x90,0x98,0xA0,0xA8,0xB0,0xB8,0xC0
-            };
-            std::uintptr_t ptrs[16] = {};
-            {
-                Memory::ScopedScatter scatter(TargetProcess);
-                if (scatter.handle) {
-                    for (int i = 0; i < 16; ++i)
-                        TargetProcess.AddScatterReadRequest(scatter,
-                            snap->battleModel + kSlots[i], &ptrs[i], sizeof(ptrs[i]));
-                    TargetProcess.ExecuteReadScatter(scatter);
-                }
-            }
-            char slotbuf[16 * 24 + 64];
-            char* q = slotbuf;
-            q += sprintf(q, "BM=0x%llX lmb=%d\n", (unsigned long long)snap->battleModel, (int)lmbNow);
-            for (int i = 0; i < 16; ++i) {
-                q += sprintf(q, "  [0x%02X]=0x%llX", (unsigned)kSlots[i], (unsigned long long)ptrs[i]);
-                if ((i & 1) == 1) { *q++ = '\n'; }
-            }
-            *q = '\0';
-            DLOG("SilentAim SCAN-DUMP:\n%s", slotbuf);
-
-            // Fuer jeden Slot: 8 Bytes ab ptr+0x30 lesen (IsShot-Bereich)
-            // damit wir die rohen Werte sehen
-            for (int i = 0; i < 16; ++i) {
-                if (ptrs[i] <= 0x10000) continue;
-                uint8_t raw[16] = {};
-                {
-                    Memory::ScopedScatter scatter(TargetProcess);
-                    if (scatter.handle) {
-                        TargetProcess.AddScatterReadRequest(scatter,
-                            ptrs[i] + 0x30, raw, sizeof(raw));
-                        TargetProcess.ExecuteReadScatter(scatter);
-                    }
-                }
-                DLOG("  [0x%02X] ptr+0x30: %02X %02X %02X %02X | %02X %02X %02X %02X | %02X %02X %02X %02X | %02X %02X %02X %02X",
-                    (unsigned)kSlots[i],
-                    raw[0],raw[1],raw[2],raw[3],raw[4],raw[5],raw[6],raw[7],
-                    raw[8],raw[9],raw[10],raw[11],raw[12],raw[13],raw[14],raw[15]);
-            }
-        }
-    }
-
     Resolve(snap);
     if (!g_st.inputModel) {
         g_st.state = "kein InputModel";
         return;
-    }
-
-    // Raw-Dump: 80 Bytes ab inputModel+0x10 lesen (nur wenn inputModel gefunden).
-    static uint8_t s_prevDump[80] = {};
-    static bool    s_hasPrevDump  = false;
-    static std::uint64_t s_lastDump = 0;
-    uint8_t rawDump[80] = {};
-    {
-        Memory::ScopedScatter scatter(TargetProcess);
-        if (!scatter.handle) return;
-        TargetProcess.AddScatterReadRequest(scatter,
-            g_st.inputModel + 0x10, rawDump, sizeof(rawDump));
-        TargetProcess.ExecuteReadScatter(scatter);
-    }
-    const bool lmbDown = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    bool dumpChanged = s_hasPrevDump && memcmp(rawDump, s_prevDump, sizeof(rawDump)) != 0;
-    bool dumpDue     = (tick - s_lastDump) >= 1000;
-    if (lmbDown || dumpChanged || dumpDue) {
-        char hexbuf[80 * 3 + 1];
-        char* p = hexbuf;
-        for (int i = 0; i < 80; ++i) {
-            sprintf(p, "%02X ", rawDump[i]);
-            p += 3;
-        }
-        *p = '\0';
-        DLOG("SilentAim DUMP [+0x10..+0x5F] lmb=%d changed=%d:\n  %s",
-            (int)lmbDown, (int)dumpChanged, hexbuf);
-        memcpy(s_prevDump, rawDump, sizeof(rawDump));
-        s_hasPrevDump = true;
-        s_lastDump = tick;
     }
 
     uint8_t isShotRaw = 0;
