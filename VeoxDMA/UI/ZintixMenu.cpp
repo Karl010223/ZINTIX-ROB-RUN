@@ -73,10 +73,6 @@ namespace zx {
     inline float b_esp_health_col[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
     inline bool  b_esp_snap = false;
     inline float b_esp_snap_col[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
-    inline bool  b_chams = false;
-    inline float b_chams_col[4] = { 0.55f, 0.35f, 1.0f, 1.0f };
-    inline float f_chams_alpha = 0.45f;
-    inline bool  b_chams_wall = true;
     inline bool  b_esp_cops = true;
     inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
     inline bool  b_esp_robbers = true;
@@ -509,9 +505,6 @@ namespace zx {
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
           << ' ' << b_pose_smooth << ' ' << f_pose_alpha
           << ' ' << b_status_ring << ' ' << b_head_circle << ' ' << b_low_spec << '\n';
-        f << "chams " << b_chams << ' ' << f_chams_alpha << ' ' << b_chams_wall
-          << ' ' << b_chams_col[0] << ' ' << b_chams_col[1] << ' ' << b_chams_col[2]
-          << ' ' << b_chams_col[3] << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
@@ -614,9 +607,6 @@ namespace zx {
                 Opt(s) >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
                   >> b_status_ring >> b_head_circle >> b_low_spec;
-            } else if (key == "chams") {
-                Opt(s) >> b_chams >> f_chams_alpha >> b_chams_wall
-                  >> b_chams_col[0] >> b_chams_col[1] >> b_chams_col[2] >> b_chams_col[3];
             } else if (key == "groups") {
                 Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
@@ -747,10 +737,6 @@ namespace zx {
         s.distance = b_esp_dist;
         s.health = b_esp_health;
         s.snaplines = b_esp_snap;
-        s.chams = b_chams;
-        s.chamsColor = V4(b_chams_col);
-        s.chamsAlpha = f_chams_alpha;
-        s.chamsWallCheck = b_chams_wall;
         s.boxColor = V4(b_esp_box_col);
         s.skeletonColor = V4(b_esp_skel_col);
         s.colorName = V4(b_esp_name_col);
@@ -971,24 +957,6 @@ namespace zx {
         ImVec2 bmin(minX - pad, hc.y - hr - pad);
         ImVec2 bmax(maxX + pad, maxY + pad*1.4f);
 
-        // Chams: gefuellte, eingefaerbte Silhouette ueber dem Mannequin.
-        // Bei Wallcheck zeigt die Vorschau die Visible-Farbe (sichtbarer Gegner).
-        if (b_esp && b_chams) {
-            const float* cc = b_chams_wall ? col_visible : b_chams_col;
-            const ImU32 chCol = IM_COL32((int)(cc[0]*255), (int)(cc[1]*255),
-                (int)(cc[2]*255), (int)(f_chams_alpha*255));
-            auto fillLimb = [&](const J& a, const J& b, float w) {
-                dl->AddLine(P(a), P(b), chCol, w);
-            };
-            fillLimb(neck, pelvis, s*0.22f);
-            fillLimb(shL, shR, s*0.11f);
-            fillLimb(shL, elbL, s*0.08f); fillLimb(elbL, handL, s*0.07f);
-            fillLimb(shR, elbR, s*0.08f); fillLimb(elbR, handR, s*0.07f);
-            fillLimb(hipL, kneeL, s*0.10f); fillLimb(kneeL, footL, s*0.08f);
-            fillLimb(hipR, kneeR, s*0.10f); fillLimb(kneeR, footR, s*0.08f);
-            dl->AddCircleFilled(hc, hr + 1.0f, chCol, 20);
-        }
-
         // ── ESP-Overlay nach aktuellen Settings ──
         if (b_esp && b_esp_snap) {
             dl->AddLine(ImVec2((p0.x+p1.x)*0.5f, p1.y), ImVec2((bmin.x+bmax.x)*0.5f, bmax.y),
@@ -1186,11 +1154,6 @@ namespace zx {
             CheckColor(T("Distanz", "Distance"), &b_esp_dist, b_esp_dist_col);
             CheckColor("Health-Bar", &b_esp_health, b_esp_health_col);
             CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
-            CheckColor("Chams", &b_chams, b_chams_col);
-            if (b_chams) {
-                Slider<float>(T("Chams-Deckkraft", "Chams opacity"), &f_chams_alpha, 0.1f, 1.0f, "%.2f");
-                Check(T("Chams Wallcheck (Visible/Hidden-Farben)", "Chams wallcheck (visible/hidden colors)"), &b_chams_wall);
-            }
             Check(T("Kopfkreis", "Head circle"), &b_head_circle);
             Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
             Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);

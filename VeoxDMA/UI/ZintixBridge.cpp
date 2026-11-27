@@ -181,15 +181,6 @@ void PushToVeox(const crown::EspSettings& s) {
     p.HealthTextColour = ToD2D(s.colorHealth);
     p.VisibleColour = ToD2D(s.colorVisible);
     p.HiddenColour = ToD2D(s.colorHidden);
-
-    // Chams: gefuellte Silhouette.  Wallcheck nutzt dieselben Visible/Hidden-
-    // Farben wie das uebrige ESP; ohne Wallcheck die einzelne Chams-Farbe.
-    p.Chams = on && s.chams;
-    p.ChamsColour = ToD2D(s.chamsColor);
-    p.ChamsAlpha = s.chamsAlpha;
-    p.ChamsVisCheck = s.chamsWallCheck;
-    p.ChamsVisibleColour = ToD2D(s.colorVisible);
-    p.ChamsHiddenColour = ToD2D(s.colorHidden);
     p.CriminalColour = ToD2D(s.roleColorRobber);
     p.PoliceColour = ToD2D(s.roleColorPolice);
     p.CivilianColour = ToD2D(s.roleColorCivil);
