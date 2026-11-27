@@ -95,12 +95,9 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 
 	// Duenne Kontur: nur die vier Kardinalrichtungen, halbtransparent.  Die
 	// Diagonalen und der versetzte Schatten haben den Rand zu dick gemacht.
-	const ImU32 thin = IM_COL32(0, 0, 0, 130);
+	// Nur noch ein einzelner 1-px-Schatten statt umlaufender Kontur.
 	(void)shadow; (void)edge; (void)corner;
-	dl->AddText(font, size, ImVec2(p.x - 1.f, p.y), thin, text);
-	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y), thin, text);
-	dl->AddText(font, size, ImVec2(p.x, p.y - 1.f), thin, text);
-	dl->AddText(font, size, ImVec2(p.x, p.y + 1.f), thin, text);
+	dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), IM_COL32(0, 0, 0, 160), text);
 	dl->AddText(font, size, p, col, text);
 }
 
@@ -137,7 +134,7 @@ void DrawCornerBox(ImDrawList* dl, const ImVec2& mnIn, const ImVec2& mxIn,
 		if (outline) {
 			const float ot = thickness + 1.f;
 			dl->AddLine(SnapLine(a, ot), SnapLine(b, ot),
-				IM_COL32(0, 0, 0, 255), ot);
+				IM_COL32(0, 0, 0, 90), ot);
 		}
 		dl->AddLine(a, b, col, thickness);
 	};

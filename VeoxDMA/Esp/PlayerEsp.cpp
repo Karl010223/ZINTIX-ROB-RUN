@@ -953,7 +953,7 @@ void DrawPlayers()
 			}
 			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
 			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
-			const float snapThick = std::min(2.f, std::max(1.f, std::floor(pcfg.SkeletonThickness + 0.5f)));
+			const float snapThick = pcfg.SkeletonThickness >= 3.f ? 2.f : 1.f;  // 1 px, erst ab Regler 3 zwei
 			// isLeg: Beinknochen (Huefte/Knie/Fuss) sind weiter vom Root
 			// entfernt als Oberkoerper -- mit dem strengen 2.5-Radius von
 			// IsValidBone fielen Beine weg (halbes Skelett).  Fuer Beine
