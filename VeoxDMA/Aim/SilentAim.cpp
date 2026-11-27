@@ -382,10 +382,24 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
         }
+
+        // Test zeigte: shotInterp.LookDirection landet sauber im Speicher,
+        // aber die Kugel folgt ihr NICHT -- also ist das nicht die Schuss-
+        // quelle.  Naechster Kandidat: PlayerRotationInputModel (Yaw/Pitch).
+        // Das sind die Winkel, die der Client an den Server meldet; der
+        // serverseitige Schuss nimmt sehr wahrscheinlich diese.  Nur im
+        // Schuss-Moment schreiben, damit die Sicht nicht dauerhaft verreisst.
+        if (snap && snap->playerRotationInput > 0x10000 && lmbDown) {
+            TargetProcess.AddScatterWriteRequest(scatter,
+                snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw,
+                &yaw, sizeof(yaw));
+            TargetProcess.AddScatterWriteRequest(scatter,
+                snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch,
+                &pitch, sizeof(pitch));
+        }
         // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
         // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
-        // auf diese Il2Cpp-managed Felder und crasht.  ShotArgsSystem liest
-        // primaer aus ShotInterpolationModel (oben), das genuegt.
+        // auf diese Il2Cpp-managed Felder und crasht.
 
         // READBACK-DIAGNOSE: Nach dem Write (gleicher Scatter) sofort Yaw/Pitch
         // des lastLook-Objekts zuruecklesen.  So sehen wir im Log ob unser
@@ -398,20 +412,30 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         if (g_st.lastLook && rbDue) {
             s_lastRb = rbNow;
             Vector3 rbShotDir{};
+            float rbRotYaw = 0.f, rbRotPitch = 0.f;
             TargetProcess.ExecuteWriteScatter(scatter);  // Write zuerst ausfuehren
-            if (g_st.shotInterp) {
+            {
                 Memory::ScopedScatter rb(TargetProcess);
                 if (rb.handle) {
-                    TargetProcess.AddScatterReadRequest(rb,
-                        g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
-                        &rbShotDir, sizeof(rbShotDir));
+                    if (g_st.shotInterp)
+                        TargetProcess.AddScatterReadRequest(rb,
+                            g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
+                            &rbShotDir, sizeof(rbShotDir));
+                    if (snap && snap->playerRotationInput > 0x10000) {
+                        TargetProcess.AddScatterReadRequest(rb,
+                            snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw,
+                            &rbRotYaw, sizeof(rbRotYaw));
+                        TargetProcess.AddScatterReadRequest(rb,
+                            snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch,
+                            &rbRotPitch, sizeof(rbRotPitch));
+                    }
                     TargetProcess.ExecuteReadScatter(rb);
                 }
             }
-            DLOG("SilentAim::Apply fire=%d(lmb=%d dma=%d) dir=(%.3f,%.3f,%.3f) | shotInterp.LookDir gelesen=(%.3f,%.3f,%.3f) %s",
-                (int)lmbDown, (int)lmbNow, (int)gameFiring, dir.x, dir.y, dir.z,
-                rbShotDir.x, rbShotDir.y, rbShotDir.z,
-                lmbDown ? "<== SCHUSS, shotInterp geschrieben" : "");
+            DLOG("SilentAim::Apply fire=%d(lmb=%d dma=%d) yaw=%.3f pitch=%.3f | shotInterp=(%.3f,%.3f,%.3f) rotIn(yaw=%.3f pitch=%.3f) %s",
+                (int)lmbDown, (int)lmbNow, (int)gameFiring, yaw, pitch,
+                rbShotDir.x, rbShotDir.y, rbShotDir.z, rbRotYaw, rbRotPitch,
+                lmbDown ? "<== SCHUSS geschrieben" : "");
             g_st.wrote = true;
             g_lastApply = GetTickCount64();
             g_st.state = lmbDown ? "Schuss (shotInterp)" : "Richtung (readback)";
