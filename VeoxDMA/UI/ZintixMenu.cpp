@@ -176,6 +176,20 @@ namespace zx {
     inline bool  b_show_fps = false;
     inline int   i_lang = 0;
     inline const char* const i_lang_items[] = { "Deutsch", "English" };
+    inline int   i_theme = 0;  // Akzentfarbe des Menues
+    inline const char* const i_theme_items[] = { "Blau", "Lila", "Rot", "Grün", "Orange", "Pink", "Cyan" };
+    // Akzentfarbe je Theme (RGB normiert).
+    inline ImVec4 ThemeAccent() {
+        switch (i_theme) {
+            case 1: return ImVec4(0.600f, 0.350f, 1.000f, 1.0f); // Lila
+            case 2: return ImVec4(1.000f, 0.330f, 0.330f, 1.0f); // Rot
+            case 3: return ImVec4(0.200f, 0.850f, 0.450f, 1.0f); // Gruen
+            case 4: return ImVec4(1.000f, 0.550f, 0.150f, 1.0f); // Orange
+            case 5: return ImVec4(1.000f, 0.330f, 0.700f, 1.0f); // Pink
+            case 6: return ImVec4(0.200f, 0.850f, 0.950f, 1.0f); // Cyan
+            default: return ImVec4(0.184f, 0.608f, 1.000f, 1.0f); // Blau
+        }
+    }
     inline float col_accent[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
     inline int   i_dma_state = 2; // 0 = rot, 1 = gelb, 2 = grün
     inline int   i_kbd_state = 0; // Keyboard::IsReady() auf dem Spiel-PC
@@ -240,6 +254,15 @@ namespace zx {
         s.WindowPadding = ImVec2(18.0f, 18.0f); s.FramePadding = ImVec2(11.0f, 8.0f);
         s.ItemSpacing = ImVec2(9.0f, 4.0f); s.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
         s.GrabMinSize = 14.0f; s.ScrollbarSize = 10.0f; s.WindowTitleAlign = ImVec2(0.5f, 0.5f);
+        // Akzentfarbe aus dem gewaehlten Theme; acc(a) = Akzent mit Alpha a.
+        const ImVec4 A = ThemeAccent();
+        auto acc = [&](float a) { return ImVec4(A.x, A.y, A.z, a); };
+        // Eigene Widget-Farben an den Akzent koppeln.
+        ColAccent  = IM_COL32((int)(A.x*255), (int)(A.y*255), (int)(A.z*255), 255);
+        ColAccent2 = IM_COL32((int)(A.x*200), (int)(A.y*200), (int)(A.z*215), 255);
+        ColTabOn   = IM_COL32((int)(A.x*255 + 40 > 255 ? 255 : A.x*255 + 40),
+                              (int)(A.y*255 + 40 > 255 ? 255 : A.y*255 + 40),
+                              255, 255);
         ImVec4* c = s.Colors;
         c[ImGuiCol_WindowBg]             = ImVec4(0.027f, 0.051f, 0.102f, 1.0f);
         c[ImGuiCol_ChildBg]              = ImVec4(0.059f, 0.102f, 0.173f, 1.0f);
@@ -257,26 +280,26 @@ namespace zx {
         c[ImGuiCol_ScrollbarBg]          = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_ScrollbarGrab]        = ImVec4(0.169f, 0.267f, 0.4f, 1.0f);
         c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.243f, 0.337f, 0.459f, 1.0f);
-        c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
-        c[ImGuiCol_CheckMark]            = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_ScrollbarGrabActive]  = acc(1.0f);
+        c[ImGuiCol_CheckMark]            = acc(1.0f);
         c[ImGuiCol_SliderGrab]           = ImVec4(0.918f, 0.953f, 1.0f, 1.0f);
-        c[ImGuiCol_SliderGrabActive]     = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_SliderGrabActive]     = acc(1.0f);
         c[ImGuiCol_Button]               = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
         c[ImGuiCol_ButtonHovered]        = ImVec4(0.141f, 0.204f, 0.298f, 1.0f);
-        c[ImGuiCol_ButtonActive]         = ImVec4(0.184f, 0.608f, 1.0f, 0.55f);
-        c[ImGuiCol_Header]               = ImVec4(0.184f, 0.608f, 1.0f, 0.18f);
-        c[ImGuiCol_HeaderHovered]        = ImVec4(0.184f, 0.608f, 1.0f, 0.26f);
-        c[ImGuiCol_HeaderActive]         = ImVec4(0.184f, 0.608f, 1.0f, 0.34f);
+        c[ImGuiCol_ButtonActive]         = acc(0.55f);
+        c[ImGuiCol_Header]               = acc(0.18f);
+        c[ImGuiCol_HeaderHovered]        = acc(0.26f);
+        c[ImGuiCol_HeaderActive]         = acc(0.34f);
         c[ImGuiCol_Separator]            = ImVec4(0.122f, 0.188f, 0.286f, 1.0f);
-        c[ImGuiCol_SeparatorHovered]     = ImVec4(0.184f, 0.608f, 1.0f, 0.6f);
-        c[ImGuiCol_SeparatorActive]      = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
+        c[ImGuiCol_SeparatorHovered]     = acc(0.6f);
+        c[ImGuiCol_SeparatorActive]      = acc(1.0f);
         c[ImGuiCol_Tab]                  = ImVec4(0.043f, 0.078f, 0.137f, 1.0f);
         c[ImGuiCol_TabHovered]           = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
         c[ImGuiCol_TabSelected]          = ImVec4(0.075f, 0.137f, 0.235f, 1.0f);
-        c[ImGuiCol_TabSelectedOverline]  = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
-        c[ImGuiCol_PlotLines]            = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
-        c[ImGuiCol_PlotHistogram]        = ImVec4(0.184f, 0.608f, 1.0f, 1.0f);
-        c[ImGuiCol_TextSelectedBg]       = ImVec4(0.184f, 0.608f, 1.0f, 0.35f);
+        c[ImGuiCol_TabSelectedOverline]  = acc(1.0f);
+        c[ImGuiCol_PlotLines]            = acc(1.0f);
+        c[ImGuiCol_PlotHistogram]        = acc(1.0f);
+        c[ImGuiCol_TextSelectedBg]       = acc(0.35f);
     }
 
     // ── Widgets ─────────────────────────────────────────────────
@@ -538,7 +561,7 @@ namespace zx {
         for (const float* c : cols) f << ' ' << c[0] << ' ' << c[1] << ' ' << c[2] << ' ' << c[3];
         f << '\n';
         f << "ui " << key_menu << ' ' << b_watermark << ' ' << b_show_fps << ' ' << i_lang
-          << ' ' << key_panic << '\n';
+          << ' ' << key_panic << ' ' << i_theme << '\n';
         f << "dma " << i_dma_device << ' ' << b_dma_autoreconnect << ' ' << i_dma_retry << ' '
           << i_dma_rate << ' ' << i_overlay_monitor << ' ' << i_overlay_mode << ' ' << i_fps << ' '
           << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
@@ -641,7 +664,7 @@ namespace zx {
                 for (const float* c : cols) Opt(s) >> const_cast<float&>(c[0]) >> const_cast<float&>(c[1])
                     >> const_cast<float&>(c[2]) >> const_cast<float&>(c[3]);
             } else if (key == "ui") {
-                Opt(s) >> key_menu >> b_watermark >> b_show_fps >> i_lang >> key_panic;
+                Opt(s) >> key_menu >> b_watermark >> b_show_fps >> i_lang >> key_panic >> i_theme;
             } else if (key == "dma") {
                 Opt(s) >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
                   >> i_overlay_monitor >> i_overlay_mode >> i_fps >> b_vsync
@@ -1328,6 +1351,9 @@ namespace zx {
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c3_1_0", T("Sprache & Theme", "Language & theme"));
             Combo(T("Sprache", "Language"), &i_lang, i_lang_items, IM_ARRAYSIZE(i_lang_items));
+            { static int lastTheme = -1;
+              Combo(T("Akzentfarbe", "Accent color"), &i_theme, i_theme_items, IM_ARRAYSIZE(i_theme_items));
+              if (i_theme != lastTheme) { lastTheme = i_theme; ApplyStyle(); } }
             EndCard();
             ImGui::EndTable();
         }
