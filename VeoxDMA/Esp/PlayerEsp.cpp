@@ -718,11 +718,15 @@ void DrawPlayers()
 		// Alter des Snapshots in Sekunden, gedeckelt.  Der Deckel ist die
 		// Sicherung: haengt der Reader einmal, darf das Skelett nicht quer
 		// ueber die Karte geschleudert werden.
-		// 120 ms (statt 60 ms): DMA-Latenz bei vielen Spielern kann 80-150 ms
-		// betragen; der alte Cap war zu kurz und liess das Skelett hinterhaengen.
+		// 220 ms (statt 120 ms): das sichtbare Ruckeln kam daher, dass die Box
+		// bei Snapshot-Luecken >120 ms am Cap EINFROR und beim naechsten
+		// Snapshot sprang.  Mit der Geschwindigkeits-Extrapolation (gedeckelt
+		// auf 15 m/s, bei Teleport genullt) gleitet sie jetzt durch die
+		// typischen Luecken durch, statt stehenzubleiben.  Das ist reine
+		// Vorausberechnung -- es erhoeht die Latenz nicht, sondern senkt sie.
 		const std::uint64_t ageMs = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
 			? (frameNowMs - snapshot->stampMs) : 0;
-		const float leadSec = std::min(ageMs, (std::uint64_t)120) / 1000.0f;
+		const float leadSec = std::min(ageMs, (std::uint64_t)220) / 1000.0f;
 		const LeadScope leadScope(Vector3{
 			ent.velocity.x * leadSec,
 			ent.velocity.y * leadSec,
