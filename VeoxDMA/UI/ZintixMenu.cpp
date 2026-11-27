@@ -928,24 +928,57 @@ namespace zx {
         const J footL  {-0.13f, 0.98f }, footR{ 0.13f, 0.98f };
         auto P = [&](const J& j) { return ImVec2(cx + j.x * s, figTop + j.y * figH); };
 
-        // Mannequin-Koerper: graue Kapseln entlang der Gelenke
-        const ImU32 body = IM_COL32(150, 160, 178, 255);
-        const ImU32 bodyDark = IM_COL32(95, 104, 122, 255);
-        auto limb = [&](const J& a, const J& b, float w) {
-            dl->AddLine(P(a), P(b), bodyDark, w + 3.0f);
-            dl->AddLine(P(a), P(b), body, w);
+        // Sauberer Koerper: runde Kapseln (Linie + gefuellte Endkreise), damit
+        // keine eckigen Linien-Enden oder Luecken an den Gelenken entstehen.
+        const ImU32 body     = IM_COL32(158, 168, 186, 255);
+        const ImU32 bodyDark = IM_COL32(88, 97, 116, 255);
+        auto dot = [&](ImVec2 c, float r, ImU32 col) {
+            dl->AddCircleFilled(c, r, col, 20);
         };
-        limb(neck, pelvis, s*0.20f);               // Torso
-        limb(shL, shR, s*0.10f);                    // Schultern
-        limb(shL, elbL, s*0.07f); limb(elbL, handL, s*0.06f);
-        limb(shR, elbR, s*0.07f); limb(elbR, handR, s*0.06f);
-        limb(hipL, kneeL, s*0.09f); limb(kneeL, footL, s*0.07f);
-        limb(hipR, kneeR, s*0.09f); limb(kneeR, footR, s*0.07f);
-        // Kopf
+        // Eine Kapsel = Linie mit runden Enden, in einer Farbe/Dicke.
+        auto cap = [&](const J& a, const J& b, float w, ImU32 col) {
+            ImVec2 pa = P(a), pb = P(b);
+            dl->AddLine(pa, pb, col, w);
+            dot(pa, w * 0.5f, col); dot(pb, w * 0.5f, col);
+        };
+        // Glieder als Liste (Gelenkpaar + Dicke), zweimal gezeichnet:
+        // erst dunkle Outline, dann hellerer Koerper -> weiche, runde Form.
+        struct Limb { const J* a; const J* b; float w; };
+        const Limb limbs[] = {
+            { &neck, &pelvis, 0.21f },                       // Torso
+            { &shL,  &shR,    0.10f },                        // Schultergurt
+            { &shL,  &elbL,   0.072f }, { &elbL, &handL, 0.060f },
+            { &shR,  &elbR,   0.072f }, { &elbR, &handR, 0.060f },
+            { &hipL, &kneeL,  0.090f }, { &kneeL,&footL, 0.072f },
+            { &hipR, &kneeR,  0.090f }, { &kneeR,&footR, 0.072f },
+        };
+        for (auto& L : limbs) cap(*L.a, *L.b, s * L.w + 3.0f, bodyDark);
+        for (auto& L : limbs) cap(*L.a, *L.b, s * L.w, body);
+        // Gelenk-Kugeln fuer saubere Uebergaenge + Haende/Fuesse abrunden
+        const struct { const J* j; float r; } joints[] = {
+            {&shL,0.055f},{&shR,0.055f},{&elbL,0.040f},{&elbR,0.040f},
+            {&handL,0.038f},{&handR,0.038f},{&pelvis,0.075f},
+            {&hipL,0.050f},{&hipR,0.050f},{&kneeL,0.046f},{&kneeR,0.046f},
+            {&footL,0.045f},{&footR,0.045f},
+        };
+        for (auto& j : joints) dot(P(*j.j), s*j.r, body);
+
+        // Robber-Kopf: Kopf + Mütze (dunkle Kappe oben) + Augen-Maskenband.
         const ImVec2 hc = P(head);
-        const float hr = s*0.065f;
-        dl->AddCircleFilled(hc, hr + 2.0f, bodyDark, 20);
-        dl->AddCircleFilled(hc, hr, body, 20);
+        const float hr = s*0.072f;
+        dl->AddCircleFilled(hc, hr + 2.0f, bodyDark, 24);
+        dl->AddCircleFilled(hc, hr, body, 24);
+        // Mütze: oberer dunkler Bogen
+        const ImU32 beanie = IM_COL32(60, 66, 82, 255);
+        dl->PathClear();
+        dl->PathArcTo(hc, hr + 0.5f, IM_PI * 1.08f, IM_PI * 1.92f, 20);
+        dl->PathStroke(beanie, 0, hr * 0.95f);
+        // Maskenband über den Augen + zwei Augenschlitze
+        const ImU32 mask = IM_COL32(44, 48, 60, 255);
+        dl->AddRectFilled(ImVec2(hc.x - hr*0.92f, hc.y - hr*0.18f),
+                          ImVec2(hc.x + hr*0.92f, hc.y + hr*0.22f), mask, hr*0.2f);
+        dl->AddCircleFilled(ImVec2(hc.x - hr*0.38f, hc.y + hr*0.02f), hr*0.14f, IM_COL32(225,230,240,255), 10);
+        dl->AddCircleFilled(ImVec2(hc.x + hr*0.38f, hc.y + hr*0.02f), hr*0.14f, IM_COL32(225,230,240,255), 10);
 
         // Bounding-Box um die Figur
         float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
