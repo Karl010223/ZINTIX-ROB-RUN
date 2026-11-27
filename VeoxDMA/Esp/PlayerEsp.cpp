@@ -615,7 +615,12 @@ void DrawPlayers()
 	const ImU32 lookCol = Esp::D2DColorToImU32(pcfg.LookingColour);
 	const ImU32 stateCol = Esp::D2DColorToImU32(pcfg.StateColour);
 	const float fontSize = (float)pcfg.FontSize;
-	ImFont* font = ImGui::GetFont();
+	// ESP-Labels im sauberen Inter-Font statt im blockigen Standard-Font
+	// (ProggyClean).  Der Standard-Font wirkt vor allem skaliert pixelig und
+	// laesst das ESP billig aussehen; Inter ist ein echtes TTF und bleibt
+	// gestochen scharf.  Faellt auf den Standard-Font zurueck, falls die
+	// Inter-Fonts (noch) nicht geladen sind.
+	ImFont* font = font::inter_medium_widget ? font::inter_medium_widget : ImGui::GetFont();
 	ImFont* const baseFont = font;  // Basis; pro Gegner ggf. auf Bold gewechselt
 
 	// Stall-Erkennung.  Bleibt der Snapshot stehen, zeichnet das ESP den
@@ -1460,12 +1465,13 @@ void DrawPlayers()
 		std::snprintf(lbl, sizeof(lbl), "%s: %s",
 			(enemyCount == 1 ? "ENEMY" : "ENEMIES"), cnt);
 		const ImVec2 disp = ImGui::GetIO().DisplaySize;
-		const ImVec2 ts = ImGui::CalcTextSize(lbl);
+		const float cfs = baseFont->FontSize;
+		const ImVec2 ts = baseFont->CalcTextSizeA(cfs, FLT_MAX, 0.f, lbl);
 		const ImVec2 pos(disp.x * 0.5f - ts.x * 0.5f, disp.y * 0.035f);
 		const ImU32 col = enemyCount > 0 ? IM_COL32(255, 80, 80, 255)
 										 : IM_COL32(120, 200, 120, 255);
-		dl->AddText(ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 200), lbl);
-		dl->AddText(pos, col, lbl);
+		dl->AddText(baseFont, cfs, ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 200), lbl);
+		dl->AddText(baseFont, cfs, pos, col, lbl);
 	}
 
 	if (pcfg.LookingAlert && !lookingNames.empty())
