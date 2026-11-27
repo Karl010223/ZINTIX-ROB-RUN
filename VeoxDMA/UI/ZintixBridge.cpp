@@ -125,6 +125,8 @@ void PushToVeox(const crown::EspSettings& s) {
 
     p.BoxEsp = on && s.boxes;
     p.Health = on && s.health;
+    p.HealthBoxColor = on && s.healthBoxColor;
+    p.EnemyCounter = on && s.enemyCounter;
     p.Distance = on && s.distance;
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;

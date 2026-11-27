@@ -107,6 +107,8 @@ struct EspSettings {
     bool statusRing = false;
     bool headCircle = true;
     bool lowSpec = false;
+    bool healthBoxColor = false;  // Boxfarbe nach HP
+    bool enemyCounter = false;    // Zaehler sichtbarer Gegner
     bool enabled = true;
 
     // Players

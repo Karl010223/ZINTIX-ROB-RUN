@@ -676,6 +676,7 @@ void DrawPlayers()
 		}
 	}
 
+	int enemyCount = 0;  // sichtbare/gerenderte Gegner fuer den Zaehler
 	for (const auto& ent : snapshot->entities)
 	{
 		if (ent.entityId == localId)
@@ -721,6 +722,7 @@ void DrawPlayers()
 		// gesetzt (sonst bliebe der Bold-Font fuer nachfolgende Gegner haengen).
 		font = (haveLocalPosition && distF > 180.f && font::inter_bold)
 			? font::inter_bold : baseFont;
+		++enemyCount;  // dieser Gegner wird gerendert
 
 		// Eigenen Spieler exakt ueber die ID ausschliessen, sobald sie aufgeloest
 		// ist.  Die alte Distanzregel (< 0.75 m) hat stattdessen jeden
@@ -1019,6 +1021,13 @@ void DrawPlayers()
 				currentBoxCol = ent.visible
 					? Esp::D2DColorToImU32(pcfg.VisibleColour)
 					: Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.HiddenColour), alphaMult);
+			}
+			// Box-Farbe nach HP: gruen (voll) -> gelb -> rot (niedrig).
+			if (pcfg.HealthBoxColor && ent.healthKnown && ent.maxHealth > 0.f) {
+				const float pct = std::clamp(ent.health / ent.maxHealth, 0.f, 1.f);
+				const int r = (int)((1.f - pct) * 255.f);
+				const int g = (int)(pct * 220.f + 35.f);
+				currentBoxCol = Esp::ScaleAlpha(IM_COL32(r, g, 40, 255), alphaMult);
 			}
 			// Teamfarbe zuletzt: wer im eigenen Team ist, soll sich auch dann
 			// abheben, wenn die Sichtpruefung die Farbe schon gesetzt hat.
@@ -1356,6 +1365,23 @@ void DrawPlayers()
 				}
 			}
 		}
+	}
+
+	// Gegner-Zaehler oben mittig: zeigt wie viele Gegner gerade gerendert werden.
+	if (pcfg.EnemyCounter)
+	{
+		char cnt[32];
+		std::snprintf(cnt, sizeof(cnt), "%d", enemyCount);
+		char lbl[48];
+		std::snprintf(lbl, sizeof(lbl), "%s: %s",
+			(enemyCount == 1 ? "ENEMY" : "ENEMIES"), cnt);
+		const ImVec2 disp = ImGui::GetIO().DisplaySize;
+		const ImVec2 ts = ImGui::CalcTextSize(lbl);
+		const ImVec2 pos(disp.x * 0.5f - ts.x * 0.5f, disp.y * 0.035f);
+		const ImU32 col = enemyCount > 0 ? IM_COL32(255, 80, 80, 255)
+										 : IM_COL32(120, 200, 120, 255);
+		dl->AddText(ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 200), lbl);
+		dl->AddText(pos, col, lbl);
 	}
 
 	if (pcfg.LookingAlert && !lookingNames.empty())

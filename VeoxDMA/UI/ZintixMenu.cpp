@@ -73,6 +73,8 @@ namespace zx {
     inline float b_esp_health_col[4] = { 0.29f, 0.871f, 0.502f, 1.0f };
     inline bool  b_esp_snap = false;
     inline float b_esp_snap_col[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
+    inline bool  b_health_boxcol = false;
+    inline bool  b_enemy_count = false;
     inline bool  b_esp_cops = true;
     inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
     inline bool  b_esp_robbers = true;
@@ -705,6 +707,8 @@ namespace zx {
         s.statusRing = b_status_ring;
         s.headCircle = b_head_circle;
         s.lowSpec = b_low_spec;
+        s.healthBoxColor = b_health_boxcol;
+        s.enemyCounter = b_enemy_count;
         s.aim.aimMode = i_aim_mode;
         s.aim.silent = b_silent;
         s.aim.silentBacktrack = b_silent_bt;
@@ -1188,6 +1192,8 @@ namespace zx {
             CheckColor(T("Distanz", "Distance"), &b_esp_dist, b_esp_dist_col);
             CheckColor("Health-Bar", &b_esp_health, b_esp_health_col);
             CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
+            Check(T("Box-Farbe nach HP", "Box color by HP"), &b_health_boxcol);
+            Check(T("Gegner-Zähler", "Enemy counter"), &b_enemy_count);
             Check(T("Kopfkreis", "Head circle"), &b_head_circle);
             Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
             Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);

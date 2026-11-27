@@ -26,6 +26,8 @@ public:
 	bool ShowState = true;         // [KD] [KO] [SUR] [HC] [V] [C] [S]
 	D2D1::ColorF TeamColour = Colour(74, 222, 128);
 	bool Health = true;
+	bool HealthBoxColor = false;   // Boxfarbe nach HP (gruen->rot)
+	bool EnemyCounter = false;     // Zaehler sichtbarer Gegner oben
 	bool Distance = true;
 	int MaxDistance = 1000;
 	bool PrimaryWeapon = true;
@@ -172,6 +174,8 @@ public:
         json j;
         j[ConfigName][LIT("BoxEsp")] = BoxEsp;
         j[ConfigName][LIT("Health")] = Health;
+        j[ConfigName][LIT("HealthBoxColor")] = HealthBoxColor;
+        j[ConfigName][LIT("EnemyCounter")] = EnemyCounter;
         j[ConfigName][LIT("Distance")] = Distance;
         j[ConfigName][LIT("MaxDistance")] = MaxDistance;
         j[ConfigName][LIT("FontSize")] = FontSize;
@@ -261,6 +265,8 @@ public:
             return;
         BoxEsp = j[ConfigName].value(LIT("BoxEsp"), BoxEsp);
         Health = j[ConfigName].value(LIT("Health"), Health);
+        HealthBoxColor = j[ConfigName].value(LIT("HealthBoxColor"), HealthBoxColor);
+        EnemyCounter = j[ConfigName].value(LIT("EnemyCounter"), EnemyCounter);
         Distance = j[ConfigName].value(LIT("Distance"), Distance);
         PrimaryWeapon = j[ConfigName].value(LIT("PrimaryWeapon"), PrimaryWeapon);
         SecondaryWeapon = j[ConfigName].value(LIT("SecondaryWeapon"), SecondaryWeapon);
