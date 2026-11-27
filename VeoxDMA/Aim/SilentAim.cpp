@@ -383,22 +383,15 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                 &dir, sizeof(dir));
         }
 
-        // Test zeigte: shotInterp.LookDirection landet sauber im Speicher,
-        // aber die Kugel folgt ihr NICHT -- also ist das nicht die Schuss-
-        // quelle.  Naechster Kandidat: PlayerRotationInputModel (Yaw/Pitch).
-        // Das sind die Winkel, die der Client an den Server meldet; der
-        // serverseitige Schuss nimmt sehr wahrscheinlich diese.  Nur im
-        // Schuss-Moment schreiben, damit die Sicht nicht dauerhaft verreisst.
-        if (snap && snap->playerRotationInput > 0x10000 && lmbDown) {
-            TargetProcess.AddScatterWriteRequest(scatter,
-                snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw,
-                &yaw, sizeof(yaw));
-            TargetProcess.AddScatterWriteRequest(scatter,
-                snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch,
-                &pitch, sizeof(pitch));
-        }
+        // Bisherige Test-Ergebnisse (Stand: alle NICHT erfolgreich):
+        //  - shotInterp.LookDirection: Write landet, Kugel folgt NICHT.
+        //  - PlayerRotationInput Yaw/Pitch: bewegt die SICHT zum Gegner
+        //    (kameragebunden, kein Silent), trifft trotzdem nicht.
+        //  - BattleCharacterModel::ReplicatedLookDirection (0x78): CRASHT
+        //    das Spiel beim Schuss.  Nicht schreiben.
+        // Es bleibt nur der shotInterp-Write oben (harmlos, landet sauber).
         // BattleCharacterModel::LookDirection / ReplicatedLookDirection werden
-        // NICHT mehr geschrieben: das Spiel klemmt beim gleichzeitigen Write
+        // NICHT geschrieben: das Spiel klemmt beim Write
         // auf diese Il2Cpp-managed Felder und crasht.
 
         // READBACK-DIAGNOSE: Nach dem Write (gleicher Scatter) sofort Yaw/Pitch
