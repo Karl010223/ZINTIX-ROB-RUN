@@ -313,9 +313,37 @@ namespace zx {
     inline void RightAlign(float w) { ImGui::SameLine(); ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - w); }
     inline void Tip(const char* t) { if (t && t[0] && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", t); }
 
+    // Eigene Checkbox: gefuellte Akzent-Flaeche mit Haekchen an, dezenter
+    // Rahmen aus; sieht deutlich hochwertiger aus als die Standard-Checkbox.
+    inline bool CheckBoxRaw(const char* id, bool* v) {
+        const float fh = ImGui::GetFrameHeight();
+        const float sz = fh * 0.84f;
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (fh - sz) * 0.5f);
+        const ImVec2 q = ImGui::GetCursorScreenPos();
+        ImGui::PushID(id);
+        const bool clicked = ImGui::InvisibleButton("##cb", ImVec2(sz, sz));
+        ImGui::PopID();
+        if (clicked) *v = !*v;
+        const bool hov = ImGui::IsItemHovered();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 a = q, b = ImVec2(q.x + sz, q.y + sz);
+        const float rnd = 5.0f;
+        if (*v) {
+            const ImU32 glow = (ColAccent & 0x00FFFFFFu) | (70u << 24);
+            dl->AddRect(ImVec2(a.x - 1.5f, a.y - 1.5f), ImVec2(b.x + 1.5f, b.y + 1.5f), glow, rnd + 1.5f, 0, 2.0f);
+            dl->AddRectFilled(a, b, ColAccent, rnd);
+            dl->AddLine(ImVec2(a.x + sz * 0.24f, a.y + sz * 0.52f), ImVec2(a.x + sz * 0.42f, a.y + sz * 0.70f), ColCheck, 2.2f);
+            dl->AddLine(ImVec2(a.x + sz * 0.42f, a.y + sz * 0.70f), ImVec2(a.x + sz * 0.74f, a.y + sz * 0.30f), ColCheck, 2.2f);
+        } else {
+            dl->AddRectFilled(a, b, hov ? IM_COL32(255, 255, 255, 20) : ColOff, rnd);
+            const ImU32 bd = hov ? ((ColAccent & 0x00FFFFFFu) | (170u << 24)) : IM_COL32(255, 255, 255, 45);
+            dl->AddRect(a, b, bd, rnd, 0, 1.3f);
+        }
+        return clicked;
+    }
     inline bool Check(const char* label, bool* v, const char* tip = nullptr) {
-        Label(label); RightAlign(ImGui::GetFrameHeight());
-        ImGui::PushID(label); const bool r = ImGui::Checkbox("##v", v); ImGui::PopID(); Tip(tip); return r;
+        Label(label); RightAlign(ImGui::GetFrameHeight() * 0.84f);
+        const bool r = CheckBoxRaw(label, v); Tip(tip); return r;
     }
     inline bool Toggle(const char* label, bool* v, const char* tip = nullptr) {
         Label(label);
@@ -352,10 +380,10 @@ namespace zx {
     }
     inline bool CheckColor(const char* label, bool* v, float* col, const char* tip = nullptr) {
         const float fh = ImGui::GetFrameHeight();
-        Label(label); RightAlign(fh * 2.0f + 8.0f); ImGui::PushID(label);
+        Label(label); RightAlign(fh + 8.0f + fh * 0.84f); ImGui::PushID(label);
         ImGui::ColorEdit4("##c", col, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_AlphaPreview);
         ImGui::SameLine(0.0f, 8.0f);
-        const bool r = ImGui::Checkbox("##v", v);
+        const bool r = CheckBoxRaw("cc", v);
         ImGui::PopID(); Tip(tip); return r;
     }
     inline bool Combo(const char* label, int* v, const char* const items[], int n, const char* tip = nullptr) {
@@ -436,7 +464,23 @@ namespace zx {
     }
     inline bool BeginCard(const char* id, const char* title) {
         const bool open = ImGui::BeginChild(id, ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
-        if (title && title[0]) { ImGui::TextUnformatted(title); ImGui::Spacing(); }
+        if (open && title && title[0]) {
+            // Karten-Kopf: Akzent-Balken + Titel im Inter-Bold + weiche
+            // Trennlinie, statt nur schlichtem Text.
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            ImFont* f = font::inter_bold ? font::inter_bold : ImGui::GetFont();
+            const float fs = f->FontSize;
+            dl->AddRectFilled(ImVec2(p.x, p.y + 2.0f), ImVec2(p.x + 3.0f, p.y + fs - 1.0f), ColAccent, 2.0f);
+            dl->AddText(f, fs, ImVec2(p.x + 11.0f, p.y), IM_COL32(236, 243, 252, 255), title);
+            ImGui::Dummy(ImVec2(0.0f, fs + 4.0f));
+            const ImVec2 lp = ImGui::GetCursorScreenPos();
+            const float lw = ImGui::GetContentRegionAvail().x;
+            const ImU32 gl = (ColAccent & 0x00FFFFFFu) | (120u << 24);
+            const ImU32 gr = (ColAccent & 0x00FFFFFFu);
+            dl->AddRectFilledMultiColor(lp, ImVec2(lp.x + lw, lp.y + 1.0f), gl, gr, gr, gl);
+            ImGui::Dummy(ImVec2(0.0f, 7.0f));
+        }
         return open;
     }
     inline void EndCard() { ImGui::EndChild(); }
@@ -1493,6 +1537,15 @@ namespace zx {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float badge = 34.0f;
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
+
+        // Feiner Akzent-Streifen an der Fenster-Oberkante -- rahmt das Menue
+        // und wirkt hochwertiger.  Innerhalb der abgerundeten Ecken.
+        {
+            const ImVec2 wp = ImGui::GetWindowPos();
+            const float ww = ImGui::GetWindowWidth();
+            dl->AddRectFilledMultiColor(ImVec2(wp.x + 16.0f, wp.y), ImVec2(wp.x + ww - 16.0f, wp.y + 2.5f),
+                Acc(0.0f), Acc(0.85f), Acc(0.85f), Acc(0.0f));
+        }
 
         // Logo-Badge "ZT" in Akzentfarbe, mit zartem Glanz von oben.
         dl->AddRectFilled(p0, ImVec2(p0.x + badge, p0.y + badge), Acc(1.0f), 9.0f);
