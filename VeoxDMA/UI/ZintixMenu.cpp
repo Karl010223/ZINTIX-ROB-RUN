@@ -8,6 +8,7 @@
 #include "ZintixMenu.h"
 
 #include "imgui.h"
+#include "imgui_settings.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -254,7 +255,7 @@ namespace zx {
         s.PopupRounding = 7.0f; s.GrabRounding = 7.0f; s.ScrollbarRounding = 12.0f; s.TabRounding = 7.0f;
         s.WindowBorderSize = 1.0f; s.ChildBorderSize = 1.0f; s.FrameBorderSize = 1.0f; s.PopupBorderSize = 1.0f;
         s.WindowPadding = ImVec2(18.0f, 18.0f); s.FramePadding = ImVec2(11.0f, 8.0f);
-        s.ItemSpacing = ImVec2(9.0f, 4.0f); s.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
+        s.ItemSpacing = ImVec2(9.0f, 6.0f); s.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
         s.GrabMinSize = 14.0f; s.ScrollbarSize = 10.0f; s.WindowTitleAlign = ImVec2(0.5f, 0.5f);
         // Akzentfarbe aus dem gewaehlten Theme; acc(a) = Akzent mit Alpha a.
         const ImVec4 A = ThemeAccent();
@@ -269,7 +270,7 @@ namespace zx {
         c[ImGuiCol_WindowBg]             = ImVec4(0.027f, 0.051f, 0.102f, 1.0f);
         c[ImGuiCol_ChildBg]              = ImVec4(0.059f, 0.102f, 0.173f, 1.0f);
         c[ImGuiCol_PopupBg]              = ImVec4(0.059f, 0.102f, 0.173f, 1.0f);
-        c[ImGuiCol_Border]               = ImVec4(0.122f, 0.188f, 0.286f, 1.0f);
+        c[ImGuiCol_Border]               = ImVec4(0.110f, 0.169f, 0.259f, 0.9f);
         c[ImGuiCol_BorderShadow]         = ImVec4(0, 0, 0, 0);
         c[ImGuiCol_Text]                 = ImVec4(0.765f, 0.831f, 0.918f, 1.0f);
         c[ImGuiCol_TextDisabled]         = ImVec4(0.498f, 0.576f, 0.678f, 1.0f);
@@ -451,14 +452,29 @@ namespace zx {
         const bool r = ImGui::Button(t, ImVec2(36.0f, 0.0f));
         ImGui::PopStyleColor(2); return r;
     }
+    // Accent mit Alpha als ImU32 — fuer Pills, Glows und Verlaeufe.
+    inline ImU32 Acc(float a) {
+        const ImVec4 A = ThemeAccent();
+        return IM_COL32((int)(A.x * 255), (int)(A.y * 255), (int)(A.z * 255), (int)(a * 255));
+    }
+    // Pill-Tab: aktiver Tab bekommt eine gefuellte Akzent-Pille mit heller
+    // Schrift, beim Hovern eine zarte Flaeche, sonst nur gedaempfter Text.
     inline bool TabButton(const char* label, bool active, float width = 0.0f) {
-        const ImVec2 sz(width > 0.0f ? width : ImGui::CalcTextSize(label).x + 26.0f, ImGui::GetFrameHeight() + 8.0f);
+        const ImVec2 sz(width > 0.0f ? width : ImGui::CalcTextSize(label).x + 30.0f, ImGui::GetFrameHeight() + 8.0f);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool r = ImGui::InvisibleButton(label, sz);
+        const bool hov = ImGui::IsItemHovered();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (active) dl->AddRectFilled(ImVec2(p.x + 8.0f, p.y + sz.y - 3.0f), ImVec2(p.x + sz.x - 8.0f, p.y + sz.y), ColAccent, 2.0f);
+        const float rnd = sz.y * 0.5f;
+        if (active) {
+            dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), Acc(0.16f), rnd);
+            dl->AddRect(p, ImVec2(p.x + sz.x, p.y + sz.y), Acc(0.55f), rnd, 0, 1.0f);
+        } else if (hov) {
+            dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), IM_COL32(255, 255, 255, 14), rnd);
+        }
         const ImVec2 ts = ImGui::CalcTextSize(label);
-        dl->AddText(ImVec2(p.x + (sz.x - ts.x) * 0.5f, p.y + (sz.y - ts.y) * 0.5f), active ? ColTabOn : ColText3, label);
+        dl->AddText(ImVec2(p.x + (sz.x - ts.x) * 0.5f, p.y + (sz.y - ts.y) * 0.5f),
+                    active ? ColTabOn : (hov ? IM_COL32(200, 214, 235, 255) : ColText3), label);
         return r;
     }
 
@@ -1461,19 +1477,66 @@ namespace zx {
         settings.mouseReconnect = true;
     }
 
+    // ── Kopfzeile: Logo-Badge, Wortmarke, Tab-Pillen, Sprache ───
+    inline void Header(const char* const tabs[], int tabCount, int* tab) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float badge = 34.0f;
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+
+        // Logo-Badge "ZT" in Akzentfarbe, mit zartem Glanz von oben.
+        dl->AddRectFilled(p0, ImVec2(p0.x + badge, p0.y + badge), Acc(1.0f), 9.0f);
+        dl->AddRectFilledMultiColor(p0, ImVec2(p0.x + badge, p0.y + badge),
+            IM_COL32(255, 255, 255, 45), IM_COL32(255, 255, 255, 0),
+            IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 22));
+        ImFont* bf = font::inter_bold ? font::inter_bold : ImGui::GetFont();
+        const ImVec2 ms = bf->CalcTextSizeA(bf->FontSize, FLT_MAX, 0.0f, "ZT");
+        dl->AddText(bf, bf->FontSize, ImVec2(p0.x + (badge - ms.x) * 0.5f, p0.y + (badge - bf->FontSize) * 0.5f), ColCheck, "ZT");
+
+        // Wortmarke + kleine Akzent-Tagline.
+        ImFont* wf = font::inter_medium_big ? font::inter_medium_big : ImGui::GetFont();
+        const float tx = p0.x + badge + 12.0f;
+        dl->AddText(wf, wf->FontSize, ImVec2(tx, p0.y - 2.0f), IM_COL32(237, 244, 252, 255), "ZINTIX");
+        dl->AddText(ImVec2(tx + 2.0f, p0.y + badge - 14.0f), Acc(0.85f), "ROB RUN");
+
+        // Sprache rechts, vertikal auf Badge-Hoehe zentriert.
+        ImGui::Dummy(ImVec2(0.0f, badge));
+        ImGui::SameLine(ImGui::GetWindowWidth() - 92.0f);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (badge - ImGui::GetFrameHeight()) * 0.5f);
+        if (LangButton("DE", g_lang == 0)) i_lang = 0;
+        ImGui::SameLine(0.0f, 4.0f); if (LangButton("EN", g_lang == 1)) i_lang = 1;
+
+        // Tab-Pillen.
+        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+        for (int i = 0; i < tabCount; i++) { if (i) ImGui::SameLine(0.0f, 6.0f); if (TabButton(tabs[i], *tab == i)) *tab = i; }
+
+        // Trennlinie als weicher Akzent-Verlauf statt harter Separator.
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+        const ImVec2 lp = ImGui::GetCursorScreenPos();
+        const float lw = ImGui::GetContentRegionAvail().x;
+        dl->AddRectFilledMultiColor(lp, ImVec2(lp.x + lw, lp.y + 1.5f),
+            Acc(0.0f), Acc(0.55f), Acc(0.55f), Acc(0.0f));
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+    }
+    // Abschnittstitel mit Akzent-Balken statt skaliertem Text.
+    inline void SectionTitle(const char* text) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        ImFont* f = font::inter_medium_big ? font::inter_medium_big : ImGui::GetFont();
+        const float fs = f->FontSize;
+        dl->AddRectFilled(ImVec2(p.x, p.y + 1.0f), ImVec2(p.x + 3.0f, p.y + fs - 1.0f), Acc(1.0f), 2.0f);
+        dl->AddText(f, fs, ImVec2(p.x + 12.0f, p.y), IM_COL32(237, 244, 252, 255), text);
+        ImGui::Dummy(ImVec2(0.0f, fs + 6.0f));
+    }
+
     void Render(crown::EspSettings& settings, const crown::Snapshot& snapshot, bool dmaError) {
         static int tab = 0;
         g_lang = i_lang;
         const char* const tabs[] = { "Aimbot", "Visuals", T("World-ESP", "World ESP"), "Miscellaneous", "DMA", "Configuration" };
         ImGui::SetNextWindowSize(ImVec2(1000.0f, 620.0f), ImGuiCond_FirstUseEver);
         ImGui::Begin("Zintix", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar);
-        ImGui::TextUnformatted("[ZT]  Zintix");
-        for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) { ImGui::SameLine(); if (TabButton(tabs[i], tab == i)) tab = i; }
-        ImGui::SameLine(ImGui::GetWindowWidth() - 92.0f); if (LangButton("DE", g_lang == 0)) i_lang = 0;
-        ImGui::SameLine(0.0f, 4.0f); if (LangButton("EN", g_lang == 1)) i_lang = 1;
-        ImGui::Separator();
+        Header(tabs, IM_ARRAYSIZE(tabs), &tab);
         ImGui::BeginChild("##content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
-        ImGui::SetWindowFontScale(1.5f); ImGui::TextUnformatted(tabs[tab]); ImGui::SetWindowFontScale(1.0f); ImGui::Spacing();
+        SectionTitle(tabs[tab]);
         switch (tab) {
             case 0: Tab0(settings); break;
             case 1: Tab1(); break;
