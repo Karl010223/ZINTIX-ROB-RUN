@@ -9,6 +9,7 @@
 #include "DebugLog.h"
 #include "Diag.h"
 #include "../ImGUI/imgui.h"
+#include "../UI/imgui_settings.h"   // font::inter_bold
 #include <cfloat>
 #include <chrono>
 #include <cmath>
@@ -584,6 +585,7 @@ void DrawPlayers()
 	const ImU32 stateCol = Esp::D2DColorToImU32(pcfg.StateColour);
 	const float fontSize = (float)pcfg.FontSize;
 	ImFont* font = ImGui::GetFont();
+	ImFont* const baseFont = font;  // Basis; pro Gegner ggf. auf Bold gewechselt
 
 	// Stall-Erkennung.  Bleibt der Snapshot stehen, zeichnet das ESP den
 	// letzten Stand weiter: die Boxen stehen und springen beim naechsten
@@ -713,6 +715,12 @@ void DrawPlayers()
 		const float distF = Distance(entPos, localPos);
 		if (haveLocalPosition && (int)distF > pcfg.MaxDistance)
 			continue;
+
+		// Weit entfernte Gegner (>180 m) mit fettem Font hervorheben, damit
+		// sie trotz kleiner Darstellung sofort auffallen.  Pro Gegner neu
+		// gesetzt (sonst bliebe der Bold-Font fuer nachfolgende Gegner haengen).
+		font = (haveLocalPosition && distF > 180.f && font::inter_bold)
+			? font::inter_bold : baseFont;
 
 		// Eigenen Spieler exakt ueber die ID ausschliessen, sobald sie aufgeloest
 		// ist.  Die alte Distanzregel (< 0.75 m) hat stattdessen jeden
