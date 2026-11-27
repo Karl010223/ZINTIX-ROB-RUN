@@ -377,7 +377,17 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         const std::uint64_t lmbTick = GetTickCount64();
         if (lmbNow || gameFiring) s_lastLmb = lmbTick;
         const bool lmbDown = lmbNow || gameFiring || (lmbTick - s_lastLmb < 160);
-        if (g_st.shotInterp && lmbDown) {
+
+        // NEUER ANSATZ: shotInterp.LookDirection DURCHGEHEND vorschreiben,
+        // nicht erst beim erkannten Schuss.  Grund: HasShot kippt erst,
+        // NACHDEM ShotArgsSystem die Richtung schon gelesen hat -- der
+        // schuss-gated Write kam also immer zu spaet.  Zusaetzlich ueber-
+        // schreibt ShotInterpolationSystem das Feld jeden Frame aus der
+        // Kamera.  Indem wir jeden Apply-Tick (6 ms, ~2-3x pro Spiel-Frame)
+        // schreiben, steht unsere Richtung schon drin, wenn der Schuss faellt.
+        // Bewegt die Sicht NICHT (getestet), also silent.
+        // Fuer Dauerbetrieb Aim-Taste auf "Immer" stellen.
+        if (g_st.shotInterp) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
                 &dir, sizeof(dir));
