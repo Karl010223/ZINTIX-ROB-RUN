@@ -11,6 +11,8 @@
 #include "imgui_settings.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <cfloat>
 #include <cstdlib>
 #include <cmath>
@@ -19,9 +21,11 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 #include <Windows.h>
+#include "../Net/WebClient.h"
 
 namespace zx {
 
@@ -84,6 +88,13 @@ namespace zx {
     inline bool  b_text_glow = true;
     inline bool  b_skel_glow = true;
     inline bool  b_clean_colors = true;
+
+    // ── Web-Menü (Live-Sync über Cloudflare Worker) ─────────────
+    inline bool  b_web_enable = false;
+    inline char  b_web_url[256]  = "https://zintix.karlhecht10.workers.dev";
+    inline char  b_web_token[128] = "";
+    inline std::atomic<bool> web_connected{ false };
+    inline const char* web_status = "aus";
     inline bool  b_esp_cops = true;
     inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
     inline bool  b_esp_robbers = true;
@@ -641,6 +652,10 @@ namespace zx {
         f << "silent " << b_silent << ' ' << b_silent_bt << ' ' << i_silent_bt
           << ' ' << i_silent_miss << '\n';
         f << "espstyle " << i_skel_style << ' ' << i_detail_dist << '\n';
+        // Web-Menü: leere Felder als "-" schreiben, sonst verschluckt >> die Spalte.
+        f << "webmenu " << b_web_enable << ' '
+          << (b_web_url[0] ? b_web_url : "-") << ' '
+          << (b_web_token[0] ? b_web_token : "-") << '\n';
         // Formatstempel.  Dateien ohne diese Zeile stammen aus einem Build, in
         // dem LoadConfig neu angehaengte Felder beim Lesen auf 0 gesetzt und
         // beim naechsten Speichern als 0 festgeschrieben hat.  Siehe LoadConfig.
@@ -748,6 +763,11 @@ namespace zx {
                 Opt(s) >> b_silent >> b_silent_bt >> i_silent_bt >> i_silent_miss;
             } else if (key == "espstyle") {
                 Opt(s) >> i_skel_style >> i_detail_dist;
+            } else if (key == "webmenu") {
+                int en = 0; std::string url, tok;
+                if (s >> en) b_web_enable = en != 0;
+                if (s >> url && url != "-") { snprintf(b_web_url, sizeof(b_web_url), "%s", url.c_str()); }
+                if (s >> tok && tok != "-") { snprintf(b_web_token, sizeof(b_web_token), "%s", tok.c_str()); }
             } else if (key == "version") {
                 Opt(s) >> cfgVersion;
             } else if (key == "port") {
@@ -1481,6 +1501,15 @@ namespace zx {
             Check(T("FOV aus dem Spiel", "FOV from the game"), &b_use_game_fov);
             Slider<int>("In-Game FOV", &i_game_fov, 30, 120, "%d °");
             EndCard();
+            BeginCard("##c4_1_2", T("Web-Menü", "Web menu"));
+            { const int ws = !b_web_enable ? 0 : (web_connected.load() ? 2 : 1);
+              Status("Status", ws, web_status); }
+            Check(T("Web-Menü aktiv", "Web menu on"), &b_web_enable,
+                  T("Steuert die Settings live über den Cloudflare Worker (PC/Handy)",
+                    "Controls settings live via the Cloudflare worker (PC/phone)"));
+            Input("URL", b_web_url, sizeof(b_web_url));
+            Input("Token", b_web_token, sizeof(b_web_token));
+            EndCard();
             ImGui::EndTable();
         }
         (void)dmaError;
@@ -1533,6 +1562,113 @@ namespace zx {
     }
 
     // ── Kopfzeile: Logo-Badge, Wortmarke, Tab-Pillen, Sprache ───
+    // ── Web-Menü-Sync: pollt den Worker und spiegelt die Settings ───
+    // Der Poller schreibt direkt die Menü-Variablen (b_*/i_*), damit In-Game-
+    // Menü und Web dieselbe Quelle teilen -> echte Zwei-Wege-Synchronisation.
+    inline bool WebFindBool(const std::string& s, const char* key, bool& out) {
+        const std::string pat = std::string("\"") + key + "\"";
+        size_t p = s.find(pat); if (p == std::string::npos) return false;
+        p = s.find(':', p + pat.size()); if (p == std::string::npos) return false;
+        ++p; while (p < s.size() && s[p] == ' ') ++p;
+        if (s.compare(p, 4, "true") == 0) { out = true; return true; }
+        if (s.compare(p, 5, "false") == 0) { out = false; return true; }
+        return false;
+    }
+    inline bool WebFindInt(const std::string& s, const char* key, long& out) {
+        const std::string pat = std::string("\"") + key + "\"";
+        size_t p = s.find(pat); if (p == std::string::npos) return false;
+        p = s.find(':', p + pat.size()); if (p == std::string::npos) return false;
+        ++p; while (p < s.size() && s[p] == ' ') ++p;
+        bool neg = false; if (p < s.size() && s[p] == '-') { neg = true; ++p; }
+        if (p >= s.size() || !isdigit((unsigned char)s[p])) return false;
+        long v = 0; while (p < s.size() && isdigit((unsigned char)s[p])) { v = v * 10 + (s[p] - '0'); ++p; }
+        out = neg ? -v : v; return true;
+    }
+    // Server-Daten -> Menü-Variablen.
+    inline void WebApply(const std::string& body) {
+        bool b; long n;
+        if (WebFindBool(body, "esp", b))            b_esp = b;
+        if (WebFindBool(body, "box", b))            b_esp_box = b;
+        if (WebFindBool(body, "skeleton", b))       b_esp_skel = b;
+        if (WebFindBool(body, "name", b))           b_esp_name = b;
+        if (WebFindBool(body, "distance", b))       b_esp_dist = b;
+        if (WebFindBool(body, "health", b))         b_esp_health = b;
+        if (WebFindBool(body, "textGlow", b))       b_text_glow = b;
+        if (WebFindBool(body, "skeletonGlow", b))   b_skel_glow = b;
+        if (WebFindBool(body, "cleanColors", b))    b_clean_colors = b;
+        if (WebFindBool(body, "enemyCounter", b))   b_enemy_count = b;
+        if (WebFindBool(body, "offscreenArrows", b))b_offscreen = b;
+        if (WebFindInt(body, "maxDistance", n))     i_espdist = (int)n;
+        if (WebFindBool(body, "aim", b))            b_aimbot = b;
+        if (WebFindBool(body, "silent", b))         b_silent = b;
+        if (WebFindInt(body, "fov", n))             i_aim_fov = (int)n;
+        if (WebFindInt(body, "smooth", n))          i_smooth = (int)n;
+    }
+    // Menü-Variablen -> Kurzfassung zum Vergleich (lokale Änderung erkennen).
+    inline std::string WebSnapshot() {
+        char b[256];
+        snprintf(b, sizeof(b), "%d%d%d%d%d%d%d%d%d%d%d|%d|%d%d|%d|%d",
+            b_esp, b_esp_box, b_esp_skel, b_esp_name, b_esp_dist, b_esp_health,
+            b_text_glow, b_skel_glow, b_clean_colors, b_enemy_count, b_offscreen,
+            i_espdist, b_aimbot, b_silent, i_aim_fov, i_smooth);
+        return b;
+    }
+    // Menü-Variablen -> JSON-Body für PUT.
+    inline std::string WebBuildBody() {
+        auto B = [](bool v) { return v ? "true" : "false"; };
+        char b[600];
+        snprintf(b, sizeof(b),
+            "{\"by\":\"cheat\",\"data\":{\"esp\":%s,\"box\":%s,\"skeleton\":%s,\"name\":%s,"
+            "\"distance\":%s,\"health\":%s,\"textGlow\":%s,\"skeletonGlow\":%s,\"cleanColors\":%s,"
+            "\"enemyCounter\":%s,\"offscreenArrows\":%s,\"maxDistance\":%d,\"aim\":%s,\"silent\":%s,"
+            "\"fov\":%d,\"smooth\":%d}}",
+            B(b_esp), B(b_esp_box), B(b_esp_skel), B(b_esp_name), B(b_esp_dist), B(b_esp_health),
+            B(b_text_glow), B(b_skel_glow), B(b_clean_colors), B(b_enemy_count), B(b_offscreen),
+            i_espdist, B(b_aimbot), B(b_silent), i_aim_fov, i_smooth);
+        return b;
+    }
+    inline std::atomic<bool> web_stop{ false };
+    inline std::thread web_thread;
+    inline void WebLoop() {
+        long lastRev = -1; std::string lastData; bool needInit = true;
+        while (!web_stop.load(std::memory_order_relaxed)) {
+            if (!b_web_enable || b_web_url[0] == 0 || b_web_token[0] == 0) {
+                web_connected = false; web_status = "aus"; needInit = true; lastRev = -1;
+                for (int i = 0; i < 10 && !web_stop.load(std::memory_order_relaxed); ++i) Sleep(100);
+                continue;
+            }
+            std::string url = b_web_url, tok = b_web_token, body;
+            while (!url.empty() && url.back() == '/') url.pop_back();
+            int st = 0;
+            if (needInit) {
+                // Beim Verbinden den lokalen Stand hochladen (Web zeigt dann das Spiel).
+                if (web::Request("PUT", url + "/api/config", tok, WebBuildBody(), body, st) && st == 200) {
+                    long r; if (WebFindInt(body, "rev", r)) lastRev = r;
+                    lastData = WebSnapshot(); needInit = false;
+                    web_connected = true; web_status = "verbunden";
+                } else { web_connected = false; web_status = st == 401 ? "Token falsch" : "keine Verbindung"; }
+            } else if (web::Request("GET", url + "/api/config", tok, "", body, st) && st == 200) {
+                web_connected = true;
+                long r = lastRev; WebFindInt(body, "rev", r);
+                if (r != lastRev) {                 // Server hat sich geändert -> übernehmen
+                    WebApply(body); lastRev = r; lastData = WebSnapshot(); web_status = "aktualisiert";
+                } else {                            // lokale Änderung? -> hochladen
+                    const std::string cur = WebSnapshot();
+                    if (cur != lastData) {
+                        std::string rb; int st2 = 0;
+                        if (web::Request("PUT", url + "/api/config", tok, WebBuildBody(), rb, st2) && st2 == 200) {
+                            long r2 = lastRev; WebFindInt(rb, "rev", r2); lastRev = r2; lastData = cur; web_status = "hochgeladen";
+                        }
+                    } else web_status = "verbunden";
+                }
+            } else { web_connected = false; web_status = st == 401 ? "Token falsch" : "keine Verbindung"; }
+            for (int i = 0; i < 15 && !web_stop.load(std::memory_order_relaxed); ++i) Sleep(100);
+        }
+    }
+    inline void WebStart() {
+        if (!web_thread.joinable()) { web_stop = false; web_thread = std::thread(WebLoop); web_thread.detach(); }
+    }
+
     inline void Header(const char* const tabs[], int tabCount, int* tab) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float badge = 34.0f;
@@ -1594,6 +1730,8 @@ namespace zx {
 
     void Render(crown::EspSettings& settings, const crown::Snapshot& snapshot, bool dmaError) {
         static int tab = 0;
+        static bool webStarted = false;
+        if (!webStarted) { webStarted = true; WebStart(); }
         g_lang = i_lang;
         const char* const tabs[] = { "Aimbot", "Visuals", T("World-ESP", "World ESP"), "Miscellaneous", "DMA", "Configuration" };
         ImGui::SetNextWindowSize(ImVec2(1000.0f, 620.0f), ImGuiCond_FirstUseEver);
