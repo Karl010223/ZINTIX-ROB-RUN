@@ -34,6 +34,7 @@ namespace zx {
     inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift", "Always" };
     inline int   i_aim_fov = 60;
     inline bool  b_draw_fov = true;
+    inline bool  b_target_hl = false;
     inline int   i_smooth_mode = 0;
     inline const char* const i_smooth_mode_items[] = { "Advanced", "Basic", "Aim path" };
     inline float f_curve[25] = {};
@@ -75,6 +76,7 @@ namespace zx {
     inline float b_esp_snap_col[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
     inline bool  b_health_boxcol = false;
     inline bool  b_enemy_count = false;
+    inline bool  b_offscreen = false;
     inline bool  b_esp_cops = true;
     inline float b_esp_cops_col[4] = { 0.231f, 0.51f, 0.965f, 1.0f };
     inline bool  b_esp_robbers = true;
@@ -709,8 +711,10 @@ namespace zx {
         s.lowSpec = b_low_spec;
         s.healthBoxColor = b_health_boxcol;
         s.enemyCounter = b_enemy_count;
+        s.offscreenArrows = b_offscreen;
         s.aim.aimMode = i_aim_mode;
         s.aim.silent = b_silent;
+        s.aim.targetHighlight = b_target_hl;
         s.aim.silentBacktrack = b_silent_bt;
         s.aim.silentBacktrackMs = i_silent_bt;
         s.aim.silentMissChance = i_silent_miss;
@@ -1111,6 +1115,7 @@ namespace zx {
             }
             Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
+            Check(T("Ziel markieren", "Highlight target"), &b_target_hl);
             EndCard();
             BeginCard("##c0_0_1", T("Ziel", "Target"));
             { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP"), T("Fadenkreuz + Distanz", "Crosshair + Distance") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
@@ -1194,6 +1199,7 @@ namespace zx {
             CheckColor("Snaplines", &b_esp_snap, b_esp_snap_col);
             Check(T("Box-Farbe nach HP", "Box color by HP"), &b_health_boxcol);
             Check(T("Gegner-Zähler", "Enemy counter"), &b_enemy_count);
+            Check(T("Off-Screen-Pfeile", "Off-screen arrows"), &b_offscreen);
             Check(T("Kopfkreis", "Head circle"), &b_head_circle);
             Check(T("Statusring (pulsierender Kreis)", "Status ring (pulsing circle)"), &b_status_ring);
             Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);

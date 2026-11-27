@@ -127,6 +127,7 @@ void PushToVeox(const crown::EspSettings& s) {
     p.Health = on && s.health;
     p.HealthBoxColor = on && s.healthBoxColor;
     p.EnemyCounter = on && s.enemyCounter;
+    p.OffscreenArrows = on && s.offscreenArrows;
     p.Distance = on && s.distance;
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;
@@ -215,6 +216,7 @@ void PushToVeox(const crown::EspSettings& s) {
     a.VisibleBonesOnly = s.aim.visibleOnly;
     a.ExpIgnoreTeammates = s.aim.ignoreTeam;
     a.ShowFov = s.fovCircle;
+    a.TargetHighlight = s.aim.targetHighlight;
 
     a.ExpIgnorePolice = !s.aim.aimPolice;
     a.ExpIgnoreCivilian = !s.aim.aimCivil;

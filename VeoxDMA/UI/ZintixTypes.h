@@ -54,6 +54,7 @@ struct AimSettings {
     bool silentBacktrack = false;
     int  silentBacktrackMs = 0;
     int  silentMissChance = 0;
+    bool targetHighlight = false;  // aktuelles Ziel markieren
 
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;
@@ -109,6 +110,7 @@ struct EspSettings {
     bool lowSpec = false;
     bool healthBoxColor = false;  // Boxfarbe nach HP
     bool enemyCounter = false;    // Zaehler sichtbarer Gegner
+    bool offscreenArrows = false; // Pfeile zu Gegnern ausserhalb des Bildes
     bool enabled = true;
 
     // Players

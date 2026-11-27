@@ -1833,32 +1833,48 @@ void TickRecoilSpread()
 void Draw()
 {
     const auto& cfg = ConfigInstance.Aim;
-    if (!cfg.Enabled || !cfg.ShowFov) return;
+    // Weiterzeichnen sobald FOV-Kreis ODER Ziel-Highlight an ist.
+    if (!cfg.Enabled || (!cfg.ShowFov && !cfg.TargetHighlight)) return;
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     if (display.x <= 0.f || display.y <= 0.f) return;
 
-    float verticalFov = 60.f;
-    RobRunCamera::CameraState freshCamera{};
-    if (RobRunReader::GetFreshCamera(freshCamera) && freshCamera.valid)
-        verticalFov = freshCamera.verticalFov;
-    else {
-        const auto snapshot = RobRunReader::GetSnapshot();
-        if (snapshot && snapshot->camera.valid) verticalFov = snapshot->camera.verticalFov;
-    }
-
-    Matrix4x4 viewProjection{};
-    float radius;
-    if (RobRunReader::ResolveViewProjection(viewProjection, (int)display.x, (int)display.y)) {
-        radius = ConeRadiusPixels(viewProjection, static_cast<float>(cfg.Fov),
-            verticalFov, display.y);
-    } else {
-        radius = FovRadiusPixels(static_cast<float>(cfg.Fov), verticalFov, display.y);
-    }
-    radius = (std::min)(radius, std::hypot(display.x * 0.5f, display.y * 0.5f));
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();
     const ImVec2 center(display.x * 0.5f, display.y * 0.5f);
-    drawList->AddCircle(center, radius, IM_COL32(30, 120, 255, 110), 96, 1.5f);
+
+    if (cfg.ShowFov) {
+        float verticalFov = 60.f;
+        RobRunCamera::CameraState freshCamera{};
+        if (RobRunReader::GetFreshCamera(freshCamera) && freshCamera.valid)
+            verticalFov = freshCamera.verticalFov;
+        else {
+            const auto snapshot = RobRunReader::GetSnapshot();
+            if (snapshot && snapshot->camera.valid) verticalFov = snapshot->camera.verticalFov;
+        }
+
+        Matrix4x4 viewProjection{};
+        float radius;
+        if (RobRunReader::ResolveViewProjection(viewProjection, (int)display.x, (int)display.y)) {
+            radius = ConeRadiusPixels(viewProjection, static_cast<float>(cfg.Fov),
+                verticalFov, display.y);
+        } else {
+            radius = FovRadiusPixels(static_cast<float>(cfg.Fov), verticalFov, display.y);
+        }
+        radius = (std::min)(radius, std::hypot(display.x * 0.5f, display.y * 0.5f));
+        drawList->AddCircle(center, radius, IM_COL32(30, 120, 255, 110), 96, 1.5f);
+    }
+
+    // Ziel-Highlight: Ring an der Position des aktuell anvisierten Gegners.
+    // dx/dy aus dem letzten Tick sind der Offset vom Fadenkreuz zum Ziel;
+    // target == -1 heisst "kein Ziel gelockt" (nur waehrend des Aimens gesetzt).
+    if (cfg.TargetHighlight) {
+        const DebugInfo d = GetDebug();
+        if (d.target != -1) {
+            const ImVec2 tgt(center.x + d.dx, center.y + d.dy);
+            drawList->AddCircle(tgt, 15.f, IM_COL32(255, 60, 60, 235), 28, 2.0f);
+            drawList->AddCircleFilled(tgt, 2.5f, IM_COL32(255, 60, 60, 235), 12);
+        }
+    }
 }
 
 void DrawDebug()
