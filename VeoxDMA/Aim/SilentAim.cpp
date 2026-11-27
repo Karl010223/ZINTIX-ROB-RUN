@@ -217,6 +217,50 @@ void Observe(const RobRunReader::Snapshot* snap)
     }
 }
 
+bool IsGameFiring(const RobRunReader::Snapshot* snap)
+{
+    // Ergebnis ~5 ms cachen: Gate und Apply rufen im selben Tick, so wird die
+    // Zeiger-Kette nur einmal gelesen.
+    static std::uint64_t s_lastQuery = 0;
+    static bool s_lastResult = false;
+    const std::uint64_t now = GetTickCount64();
+    if (s_lastQuery != 0 && now - s_lastQuery < 5) return s_lastResult;
+    s_lastQuery = now;
+    s_lastResult = false;
+
+    if (!snap || snap->battleModel <= 0x10000) return false;
+
+    // Client-Zeiger cachen, alle 500 ms neu aufloesen (wie der Recoil-Code):
+    // battleModel -> BattleEntitiesModel -> LocalPlayerEntityModel -> Client.
+    static std::uintptr_t s_client = 0;
+    static std::uint64_t s_lastClientCheck = 0;
+    if (s_client <= 0x10000 || now - s_lastClientCheck > 500) {
+        s_lastClientCheck = now;
+        const auto be = RobRunMemory::ReadPtr(
+            snap->battleModel + rr::BattleModel::BattleEntitiesModel);
+        if (be <= 0x10000) { s_client = 0; return false; }
+        const auto lp = RobRunMemory::ReadPtr(
+            be + rr::BattleEntitiesModel::LocalPlayerEntityModel);
+        if (lp <= 0x10000) { s_client = 0; return false; }
+        s_client = RobRunMemory::ReadPtr(lp + rr::PlayerEntityModel::Client);
+        if (s_client <= 0x10000) { s_client = 0; return false; }
+    }
+
+    const auto fireModel = RobRunMemory::ReadPtr(
+        s_client + rr::CharacterClientModel::FireModel);
+    if (fireModel <= 0x10000) { s_client = 0; return false; }
+
+    // Ungecacht lesen (ReadBytes waere bis 600 ms alt).
+    struct { std::uint8_t isFiring; std::uint8_t hasShot; std::uint8_t pad[2];
+             std::int32_t shotIndex; } fire{};
+    if (!RobRunMemory::ReadBytesFresh(
+            fireModel + rr::CharacterFireModel::IsFiring, &fire, sizeof(fire)))
+        return false;
+
+    s_lastResult = (fire.isFiring != 0) || (fire.hasShot != 0);
+    return s_lastResult;
+}
+
 bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
     float yaw, float pitch, const AimConfig& cfg)
 {
@@ -321,15 +365,18 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
         // JEDEN Apply-Tick waehrend des Haltens, damit wir das Kopiersystem
         // im richtigen Frame ueberbieten.  Ausserhalb des Schusses NICHTS
         // schreiben, sonst verreisst es die Sicht.
-        // Nachlauffenster: Beim schnellen Tap-Fire ist LMB oft schon los,
-        // bevor das Spiel den Schuss-Tick verarbeitet.  Deshalb gilt "Schuss"
-        // nicht nur solange LMB gedrueckt ist, sondern noch 160 ms danach --
-        // so deckt das shotInterp-Write-Fenster auch kurze Klicks sicher ab.
+        // Schuss-Erkennung.  WICHTIG fuer 2-PC-Setups: GetAsyncKeyState liest
+        // die Maus des DMA-PCs und sieht den Klick auf dem Game-PC NIE.
+        // Deshalb primaer der echte Fire-Flag ueber DMA (IsGameFiring); die
+        // lokale Maustaste bleibt als OR fuer Single-PC-Nutzer.  Nachlauf-
+        // fenster 160 ms: beim schnellen Tap ist der Flag schon weg, bevor
+        // das Spiel den Schuss-Tick verarbeitet.
         const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+        const bool gameFiring = IsGameFiring(snap);
         static std::uint64_t s_lastLmb = 0;
         const std::uint64_t lmbTick = GetTickCount64();
-        if (lmbNow) s_lastLmb = lmbTick;
-        const bool lmbDown = lmbNow || (lmbTick - s_lastLmb < 160);
+        if (lmbNow || gameFiring) s_lastLmb = lmbTick;
+        const bool lmbDown = lmbNow || gameFiring || (lmbTick - s_lastLmb < 160);
         if (g_st.shotInterp && lmbDown) {
             TargetProcess.AddScatterWriteRequest(scatter,
                 g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
@@ -361,8 +408,8 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
                     TargetProcess.ExecuteReadScatter(rb);
                 }
             }
-            DLOG("SilentAim::Apply lmb=%d dir=(%.3f,%.3f,%.3f) | shotInterp.LookDir gelesen=(%.3f,%.3f,%.3f) %s",
-                (int)lmbDown, dir.x, dir.y, dir.z,
+            DLOG("SilentAim::Apply fire=%d(lmb=%d dma=%d) dir=(%.3f,%.3f,%.3f) | shotInterp.LookDir gelesen=(%.3f,%.3f,%.3f) %s",
+                (int)lmbDown, (int)lmbNow, (int)gameFiring, dir.x, dir.y, dir.z,
                 rbShotDir.x, rbShotDir.y, rbShotDir.z,
                 lmbDown ? "<== SCHUSS, shotInterp geschrieben" : "");
             g_st.wrote = true;

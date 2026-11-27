@@ -1071,12 +1071,19 @@ void Tick()
     // Nachlauffenster wie in SilentAim::Apply: LMB-Druck plus 160 ms, damit
     // Apply() beim schnellen Tap-Fire auch dann noch laeuft (und den
     // shotInterp-Write setzt), wenn LMB im Schuss-Frame schon los ist.
+    // Snapshot vor dem Trigger holen: fuer 2-PC-Setups ist der echte Fire-
+    // Flag ueber DMA das Schuss-Signal (GetAsyncKeyState sieht den Klick auf
+    // dem Game-PC nie).  So laeuft Apply() auch dann im Schuss-Frame, wenn
+    // keine Aim-Taste gehalten wird.
+    const auto snapshot = RobRunReader::GetSnapshot();
     const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    const bool gameFiring = cfg.SilentAim && snapshot &&
+        SilentAim::IsGameFiring(snapshot.get());
     static std::uint64_t s_lastLmbTrig = 0;
     const std::uint64_t lmbTrigTick = GetTickCount64();
-    if (lmbNow) s_lastLmbTrig = lmbTrigTick;
+    if (lmbNow || gameFiring) s_lastLmbTrig = lmbTrigTick;
     const bool lmbTrigger = cfg.SilentAim &&
-        (lmbNow || lmbTrigTick - s_lastLmbTrig < 160);
+        (lmbNow || gameFiring || lmbTrigTick - s_lastLmbTrig < 160);
     if (!dbg.held && !lmbTrigger) {
         dbg.reason = "aim key not held";
         stopAiming();
@@ -1086,7 +1093,6 @@ void Tick()
         return;
     }
 
-    const auto snapshot = RobRunReader::GetSnapshot();
     if (!snapshot || snapshot->entities.empty()) {
         dbg.reason = "no entities";
         stopAiming();

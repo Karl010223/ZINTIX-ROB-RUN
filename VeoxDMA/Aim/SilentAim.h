@@ -49,6 +49,12 @@ void Observe(const RobRunReader::Snapshot* snap);
 bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
     float yaw, float pitch, const AimConfig& cfg);
 
+// Liest den echten Fire-Status des lokalen Charakters ueber DMA
+// (IsFiring/HasShot).  2-PC-tauglich: unabhaengig davon, auf welchem PC die
+// Maustaste gedrueckt wird.  Ergebnis ist intern ~5 ms gecacht, damit Gate
+// und Apply es im selben Tick ohne Doppel-Read teilen koennen.
+bool IsGameFiring(const RobRunReader::Snapshot* snap);
+
 // Nimmt den Backtrack zurueck, sobald nicht mehr gezielt wird.
 void Release(const RobRunReader::Snapshot* snap, const AimConfig& cfg);
 
