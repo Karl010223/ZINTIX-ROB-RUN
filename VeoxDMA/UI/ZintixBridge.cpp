@@ -141,6 +141,8 @@ void PushToVeox(const crown::EspSettings& s) {
     p.HealthBoxColor = on && s.healthBoxColor;
     p.EnemyCounter = on && s.enemyCounter;
     p.OffscreenArrows = on && s.offscreenArrows;
+    p.VisRing = on && s.visRing;
+    p.VisRingColour = ToD2D(s.visRingColor);
     p.Distance = on && s.distance;
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;

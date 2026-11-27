@@ -112,6 +112,8 @@ struct EspSettings {
     bool healthBoxColor = false;  // Boxfarbe nach HP
     bool enemyCounter = false;    // Zaehler sichtbarer Gegner
     bool offscreenArrows = false; // Pfeile zu Gegnern ausserhalb des Bildes
+    bool visRing = false;         // Bodenkreis unter dem Gegner
+    ImVec4 visRingColor = ImVec4(0.0f, 1.0f, 0.5f, 1.0f);
     bool enabled = true;
 
     // Players
