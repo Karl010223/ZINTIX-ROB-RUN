@@ -788,7 +788,6 @@ void StartAimWorker()
 {
     StopAimWorker();
     StartRecoilWorker();
-    SilentAim::StartWriter();   // dedizierter 0,5ms-Vorschreib-Thread
     g_aimWorkerStop.store(false, std::memory_order_relaxed);
     g_aimWorkerThread = std::thread([] {
         using clock = std::chrono::steady_clock;
@@ -802,8 +801,14 @@ void StartAimWorker()
                 // write path is throttled to 16 ms and the device to 6 ms, so
                 // running the scan faster than that only burns CPU.
                 RobRunReader::RefreshCamera();
-                // Der hochfrequente Silent-Vorschreib laeuft jetzt im eigenen
-                // Thread (SilentAim::StartWriter, ~0,5 ms), nicht mehr hier.
+                // Hochfrequenter Silent-Vorschreib: jede Iteration (~2 ms),
+                // nicht nur im 6-ms-Tick.  Verteilt die shotInterp-Writes
+                // ueber die Zeit -> wir ueberbieten das Kamera-Kopiersystem
+                // oefter -> hoehere Trefferquote.
+                if (ConfigInstance.Aim.SilentAim) {
+                    const auto siSnap = RobRunReader::GetSnapshot();
+                    if (siSnap) SilentAim::WritePreplaced(siSnap.get());
+                }
                 if (now - lastTick >= std::chrono::milliseconds(6)) {
                     lastTick = now;
                     Tick();
@@ -837,7 +842,6 @@ void StartAimWorker()
 void StopAimWorker()
 {
     StopRecoilWorker();
-    SilentAim::StopWriter();   // Vorschreib-Thread sauber beenden
     g_aimWorkerStop.store(true, std::memory_order_relaxed);
     if (g_aimWorkerThread.joinable())
         g_aimWorkerThread.join();
