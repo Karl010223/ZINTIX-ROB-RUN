@@ -13,6 +13,11 @@ namespace {
 
 Status g_st;
 std::uint64_t g_lastLog = 0;
+// Letzte in Apply berechnete Zielrichtung + Zeitstempel.  Observe() schreibt
+// sie zusaetzlich (alle 5 ms), um die Schreibrate von shotInterp zu verdoppeln
+// und das Wettrennen gegen das Kamera-Kopiersystem oefter zu gewinnen.
+Vector3 g_lastDir{};
+std::uint64_t g_lastDirMs = 0;
 bool g_backtrackActive = false;
 int  g_savedSim = 0;
 int  g_savedLook = 0;
@@ -134,6 +139,23 @@ void Observe(const RobRunReader::Snapshot* snap)
     s_lastRead = tick;
 
     Resolve(snap);
+
+    // Zusatz-Schreib aus dem Observe-Loop (alle 5 ms): verdoppelt die effektive
+    // Schreibrate von shotInterp.LookDirection gegenueber nur Apply (~6 ms).
+    // Nur wenn Apply gerade eine frische Zielrichtung berechnet hat (<120 ms),
+    // d.h. Silent Aim aktiv ist und ein Ziel anliegt.  So steht unsere Richtung
+    // noch oefter im Feld, wenn der Schuss faellt.
+    if (g_st.shotInterp && g_lastDirMs != 0 && (tick - g_lastDirMs) < 120 &&
+        Finite3(g_lastDir)) {
+        Memory::ScopedScatter w(TargetProcess);
+        if (w.handle) {
+            TargetProcess.AddScatterWriteRequest(w,
+                g_st.shotInterp + rr::ShotInterpolationModel::LookDirection,
+                &g_lastDir, sizeof(g_lastDir));
+            TargetProcess.ExecuteWriteScatter(w);
+        }
+    }
+
     if (!g_st.inputModel) {
         g_st.state = "kein InputModel";
         return;
@@ -333,6 +355,8 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
     }
 
     Vector3 dir = direction;
+    g_lastDir = dir;                      // fuer den Observe-Zusatzschreib
+    g_lastDirMs = GetTickCount64();
     {
         Memory::ScopedScatter scatter(TargetProcess);
         if (!scatter.handle) return false;
