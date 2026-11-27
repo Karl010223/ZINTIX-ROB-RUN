@@ -6,6 +6,9 @@
 #include "DebugLog.h"
 #include <algorithm>
 #include <cmath>
+#include <thread>
+#include <atomic>
+#include <chrono>
 
 
 namespace SilentAim {
@@ -479,27 +482,46 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
     return true;
 }
 
-void WritePreplaced(const RobRunReader::Snapshot* snap)
+// --- Dedizierter Hochfrequenz-Schreibthread -----------------------------
+static std::thread g_writerThread;
+static std::atomic<bool> g_writerStop{ true };
+
+static void WriterLoop()
 {
-    // Hochfrequenter Vorschreib: schreibt die zuletzt in Apply berechnete
-    // Zielrichtung erneut in shotInterp.LookDirection.  Wird jede Aim-Worker-
-    // Iteration (~2 ms) aufgerufen -- 3x haeufiger als Apply (6 ms) und ueber
-    // die Zeit verteilt, damit unsere Richtung oefter im Feld steht, wenn der
-    // Schuss faellt, und das Kamera-Kopiersystem seltener gewinnt.
-    // Nur wenn eine frische Zielrichtung anliegt (<120 ms), d.h. Silent Aim
-    // aktiv und ein Ziel vorhanden ist.
-    if (!snap) return;
-    const std::uint64_t now = GetTickCount64();
-    const std::uintptr_t si = g_st.shotInterp;
-    if (si <= 0x10000 || g_lastDirMs == 0 || (now - g_lastDirMs) >= 120 ||
-        !Finite3(g_lastDir))
-        return;
-    Vector3 d = g_lastDir;
-    Memory::ScopedScatter w(TargetProcess);
-    if (!w.handle) return;
-    TargetProcess.AddScatterWriteRequest(w,
-        si + rr::ShotInterpolationModel::LookDirection, &d, sizeof(d));
-    TargetProcess.ExecuteWriteScatter(w);
+    while (!g_writerStop.load(std::memory_order_relaxed)) {
+        const std::uint64_t now = GetTickCount64();
+        const std::uintptr_t si = g_st.shotInterp;
+        // Nur schreiben, wenn Apply gerade eine frische Zielrichtung berechnet
+        // hat (<120 ms) -- d.h. Silent Aim aktiv und ein Ziel anliegt.
+        if (si > 0x10000 && g_lastDirMs != 0 && (now - g_lastDirMs) < 120 &&
+            Finite3(g_lastDir)) {
+            Vector3 d = g_lastDir;
+            try {
+                Memory::ScopedScatter w(TargetProcess);
+                if (w.handle) {
+                    TargetProcess.AddScatterWriteRequest(w,
+                        si + rr::ShotInterpolationModel::LookDirection,
+                        &d, sizeof(d));
+                    TargetProcess.ExecuteWriteScatter(w);
+                }
+            } catch (...) {}
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+}
+
+void StartWriter()
+{
+    StopWriter();
+    g_writerStop.store(false, std::memory_order_relaxed);
+    g_writerThread = std::thread(WriterLoop);
+}
+
+void StopWriter()
+{
+    g_writerStop.store(true, std::memory_order_relaxed);
+    if (g_writerThread.joinable())
+        g_writerThread.join();
 }
 
 void Release(const RobRunReader::Snapshot* snap, const AimConfig& cfg)
