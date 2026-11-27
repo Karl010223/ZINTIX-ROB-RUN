@@ -3888,23 +3888,34 @@ static void UpdateInternal()
                     if (rig.lastSampledMs != 0 && now > rig.lastSampledMs) {
                         const float dtSec = (now - rig.lastSampledMs) / 1000.0f;
                         if (dtSec > 0.002f && dtSec < 0.5f) {
-                            const Vector3 raw{
+                            Vector3 raw{
                                 (entity.position.x - rig.lastSampledPos.x) / dtSec,
                                 (entity.position.y - rig.lastSampledPos.y) / dtSec,
                                 (entity.position.z - rig.lastSampledPos.z) / dtSec };
-                            // Ueber 15 m/s ist kein Laufen mehr, sondern ein
-                            // Teleport, ein Respawn oder eine Fehlzuordnung --
-                            // daraus darf nie extrapoliert werden.
                             const float sp2 = raw.x*raw.x + raw.y*raw.y + raw.z*raw.z;
-                            if (sp2 < 225.0f) {
+                            // Nur echte Teleports/Respawns/Fehlzuordnungen (>50 m/s)
+                            // verwerfen.  Die alte Grenze von 15 m/s hat schon
+                            // Sprinten und Fahrzeuge als Teleport behandelt und die
+                            // Extrapolation genullt -- dadurch blieb die Box bei
+                            // schnellen Bewegungen stehen und hing hinterher.
+                            if (sp2 > 2500.0f) {
+                                rig.smoothedVelocity = Vector3{};
+                            } else {
+                                // Statt bei schnellen Moves zu nullen: auf eine
+                                // plausible Hoechstgeschwindigkeit begrenzen, damit
+                                // die Box in der richtigen Richtung weiterlaeuft,
+                                // ohne bei einem Messausreisser ueberzuschiessen.
+                                constexpr float kMaxSpeed = 22.0f;
+                                if (sp2 > kMaxSpeed * kMaxSpeed) {
+                                    const float scale = kMaxSpeed / std::sqrt(sp2);
+                                    raw.x *= scale; raw.y *= scale; raw.z *= scale;
+                                }
                                 // 0.6f statt 0.45f: schnellere Reaktion auf Richtungsaenderungen;
                                 // der Vorhalt passt sich jetzt in ~2-3 Frames statt ~5 an.
                                 constexpr float kA = 0.6f;
                                 rig.smoothedVelocity.x = rig.smoothedVelocity.x * (1.0f - kA) + raw.x * kA;
                                 rig.smoothedVelocity.y = rig.smoothedVelocity.y * (1.0f - kA) + raw.y * kA;
                                 rig.smoothedVelocity.z = rig.smoothedVelocity.z * (1.0f - kA) + raw.z * kA;
-                            } else {
-                                rig.smoothedVelocity = Vector3{};
                             }
                         }
                     }
