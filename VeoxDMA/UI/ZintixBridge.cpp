@@ -162,6 +162,10 @@ void PushToVeox(const crown::EspSettings& s) {
     p.OffscreenRadius = s.offscreenRadius;
     p.WeaponColour = ToD2D(s.weaponColor);
     p.OffscreenColour = ToD2D(s.offscreenColor);
+    p.FiringColour = ToD2D(s.firingColor);
+    p.ReloadColour = ToD2D(s.reloadColor);
+    p.ArmorColour = ToD2D(s.armorColor);
+    p.StaminaColour = ToD2D(s.staminaColor);
     p.Distance = on && s.distance;
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;

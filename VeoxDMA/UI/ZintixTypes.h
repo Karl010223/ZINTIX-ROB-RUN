@@ -134,6 +134,10 @@ struct EspSettings {
     float offscreenRadius = 350.0f;
     ImVec4 weaponColor = ImVec4(1.0f, 0.78f, 0.2f, 1.0f);
     ImVec4 offscreenColor = ImVec4(1.0f, 0.27f, 0.27f, 1.0f);
+    ImVec4 firingColor = ImVec4(1.0f, 0.31f, 0.31f, 1.0f);
+    ImVec4 reloadColor = ImVec4(1.0f, 0.78f, 0.2f, 1.0f);
+    ImVec4 armorColor = ImVec4(0.39f, 0.71f, 1.0f, 1.0f);
+    ImVec4 staminaColor = ImVec4(0.24f, 0.86f, 0.39f, 1.0f);
     bool enabled = true;
 
     // Players

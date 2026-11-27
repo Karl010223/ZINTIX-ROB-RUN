@@ -106,6 +106,10 @@ namespace zx {
     inline float f_offscreen_radius = 350.0f;
     inline float col_weapon[4] = { 1.0f, 0.78f, 0.2f, 1.0f };
     inline float col_offscreen[4] = { 1.0f, 0.27f, 0.27f, 1.0f };
+    inline float col_firing[4] = { 1.0f, 0.31f, 0.31f, 1.0f };
+    inline float col_reload[4] = { 1.0f, 0.78f, 0.2f, 1.0f };
+    inline float col_armor[4] = { 0.39f, 0.71f, 1.0f, 1.0f };
+    inline float col_stamina[4] = { 0.24f, 0.86f, 0.39f, 1.0f };
 
     // ── Web-Menü (Live-Sync über Cloudflare Worker) ─────────────
     inline bool  b_web_enable = false;
@@ -677,6 +681,12 @@ namespace zx {
         for (float v : col_weapon) f << ' ' << v;
         for (float v : col_offscreen) f << ' ' << v;
         f << '\n';
+        f << "espcols";
+        for (float v : col_firing) f << ' ' << v;
+        for (float v : col_reload) f << ' ' << v;
+        for (float v : col_armor) f << ' ' << v;
+        for (float v : col_stamina) f << ' ' << v;
+        f << '\n';
         // Web-Menü: leere Felder als "-" schreiben, sonst verschluckt >> die Spalte.
         f << "webmenu " << b_web_enable << ' '
           << (b_web_url[0] ? b_web_url : "-") << ' '
@@ -795,6 +805,12 @@ namespace zx {
                        >> i_snap_origin >> f_offscreen_radius
                        >> col_weapon[0] >> col_weapon[1] >> col_weapon[2] >> col_weapon[3]
                        >> col_offscreen[0] >> col_offscreen[1] >> col_offscreen[2] >> col_offscreen[3];
+            } else if (key == "espcols") {
+                Opt in(s);
+                for (float& v : col_firing) in >> v;
+                for (float& v : col_reload) in >> v;
+                for (float& v : col_armor) in >> v;
+                for (float& v : col_stamina) in >> v;
             } else if (key == "webmenu") {
                 int en = 0; std::string url, tok;
                 if (s >> en) b_web_enable = en != 0;
@@ -884,6 +900,10 @@ namespace zx {
         s.offscreenRadius = f_offscreen_radius;
         s.weaponColor = V4(col_weapon);
         s.offscreenColor = V4(col_offscreen);
+        s.firingColor = V4(col_firing);
+        s.reloadColor = V4(col_reload);
+        s.armorColor = V4(col_armor);
+        s.staminaColor = V4(col_stamina);
         s.aim.aimMode = i_aim_mode;
         s.aim.silent = b_silent;
         s.aim.targetHighlight = b_target_hl;
@@ -1419,10 +1439,10 @@ namespace zx {
             Slider<float>(T("Deckkraft verdeckter Gegner", "Hidden enemy opacity"), &f_hidden_alpha, 0.05f, 1.0f, "%.2f");
             CheckColor(T("Waffenname", "Weapon name"), &b_weapon_label, col_weapon);
             Check(T("Waffen-Icon", "Weapon icon"), &b_weapon_icon);
-            Check(T("Anzeige: schießt", "Show: firing"), &b_show_firing);
-            Check(T("Anzeige: lädt nach", "Show: reloading"), &b_show_reload);
-            Check(T("Rüstung anzeigen", "Show armor"), &b_show_armor);
-            Check(T("Ausdauer anzeigen", "Show stamina"), &b_show_stamina);
+            CheckColor(T("Anzeige: schießt", "Show: firing"), &b_show_firing, col_firing);
+            CheckColor(T("Anzeige: lädt nach", "Show: reloading"), &b_show_reload, col_reload);
+            CheckColor(T("Rüstung anzeigen", "Show armor"), &b_show_armor, col_armor);
+            CheckColor(T("Ausdauer anzeigen", "Show stamina"), &b_show_stamina, col_stamina);
             Label(T("Snapline-Ursprung", "Snapline origin")); { const char* it[] = { T("Unten", "Bottom"), T("Mitte", "Center"), T("Oben", "Top") }; Segment("##i_snap_origin", &i_snap_origin, it, IM_ARRAYSIZE(it)); }
             Slider<float>(T("Pfeil-Radius (Off-Screen)", "Arrow radius (off-screen)"), &f_offscreen_radius, 100.0f, 600.0f, "%.0f px");
             Color(T("Pfeil-Farbe", "Arrow color"), col_offscreen);

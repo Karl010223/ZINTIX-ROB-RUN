@@ -13,6 +13,7 @@
 #include <cfloat>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <unordered_map>
 
 static CharacterMesh::Mesh g_charMesh;
@@ -55,7 +56,13 @@ struct LeadScope
 // Offset in den LeadScope gegeben, wirkt also gleich auf Box, Skelett und
 // Kopfkreis.  Grosse Spruenge (Teleport/Respawn/Neuerfassung) werden hart
 // gesetzt, damit nichts ueber die Karte schleift.
-struct SmoothState { Vector3 pos{}; std::uint64_t ms = 0; std::uint32_t frame = 0; bool init = false; };
+struct SmoothState {
+	Vector3 pos{}; std::uint64_t ms = 0; std::uint32_t frame = 0; bool init = false;
+	// Letzte vollstaendigste Pose als Versatz zur Spielerposition.  Damit
+	// laesst sich ein Skelett ergaenzen, wenn der Leser gerade nur einen Teil
+	// der Gelenke liefert (halbes Skelett) oder kurz gar keine.
+	Vector3 poseOff[16]{}; std::uint32_t poseMask = 0; int poseN = 0; std::uint64_t poseMs = 0;
+};
 static std::unordered_map<std::int32_t, SmoothState> g_smooth;
 static std::uint32_t g_smoothFrame = 0;
 
@@ -805,7 +812,6 @@ void DrawPlayers()
 		// gesetzt (sonst bliebe der Bold-Font fuer nachfolgende Gegner haengen).
 		font = (haveLocalPosition && distF > 180.f && font::inter_bold)
 			? font::inter_bold : baseFont;
-		++enemyCount;  // dieser Gegner wird gerendert
 
 		// Eigenen Spieler exakt ueber die ID ausschliessen, sobald sie aufgeloest
 		// ist.  Die alte Distanzregel (< 0.75 m) hat stattdessen jeden
@@ -824,6 +830,7 @@ void DrawPlayers()
 			if (camDist < 0.50f)
 				continue;
 		}
+		++enemyCount;  // erst nach allen Filtern, sonst zaehlt man sich selbst mit
 
 		ImVec2 screenPos{};
 		const bool projected = Project(viewProjection, entPos, screenW, screenH, screenPos);
@@ -936,13 +943,82 @@ void DrawPlayers()
 		const bool farAway = haveLocalPosition &&
 			pcfg.DetailDistance > 0 && distF > (float)pcfg.DetailDistance;
 
+		// --- Pose aufbereiten --------------------------------------------
+		// Gelenke werden gegen den Schwerpunkt der Pose geprueft, nicht gegen
+		// die Spielerposition.  Vorher fiel bei einer leicht veralteten Pose
+		// der Oberkoerper aus dem 2.5-m-Radius, waehrend die Beine (5 m) blieben
+		// -- das halbe Skelett.  Haengt die Pose hinter der Position her, wird
+		// sie waagerecht nachgezogen; fehlende Gelenke kommen aus der letzten
+		// vollstaendigen Pose.
+		Vector3 J[16] = {
+			ent.bonePoints.head, ent.bonePoints.neck, ent.bonePoints.chest, ent.bonePoints.pelvis,
+			ent.bonePoints.leftShoulder, ent.bonePoints.leftElbow, ent.bonePoints.leftHand,
+			ent.bonePoints.rightShoulder, ent.bonePoints.rightElbow, ent.bonePoints.rightHand,
+			ent.bonePoints.leftHip, ent.bonePoints.leftKnee, ent.bonePoints.leftFoot,
+			ent.bonePoints.rightHip, ent.bonePoints.rightKnee, ent.bonePoints.rightFoot };
+		bool jOk[16] = {};
+		{
+			bool sane[16]; int n = 0; Vector3 c{};
+			for (int i = 0; i < 16; ++i) {
+				const Vector3& q = J[i];
+				sane[i] = std::isfinite(q.x) && std::isfinite(q.y) && std::isfinite(q.z) &&
+					!(std::abs(q.x) < 0.1f && std::abs(q.y) < 0.1f && std::abs(q.z) < 0.1f) &&
+					Distance(q, entPos) <= 8.0f;
+				if (sane[i]) { c.x += q.x; c.y += q.y; c.z += q.z; ++n; }
+			}
+			int nOk = 0;
+			if (n > 0) {
+				c.x /= n; c.y /= n; c.z /= n;
+				// Zweiter Durchgang ohne Ausreisser, damit ein einzelnes
+				// Muell-Gelenk den Schwerpunkt nicht verzieht.
+				Vector3 c2{}; int n2 = 0;
+				for (int i = 0; i < 16; ++i)
+					if (sane[i] && Distance(J[i], c) <= 2.5f) { c2.x += J[i].x; c2.y += J[i].y; c2.z += J[i].z; ++n2; }
+				if (n2 > 0) { c2.x /= n2; c2.y /= n2; c2.z /= n2; } else c2 = c;
+				for (int i = 0; i < 16; ++i) {
+					jOk[i] = sane[i] && Distance(J[i], c2) <= 2.2f;
+					if (jOk[i]) ++nOk;
+				}
+				if (!ent.inVehicle) {
+					const float dx = c2.x - entPos.x, dz = c2.z - entPos.z;
+					const float d = std::sqrt(dx * dx + dz * dz);
+					if (d > 1.1f) {
+						const float k = (d - 1.1f) / d;
+						for (int i = 0; i < 16; ++i)
+							if (jOk[i]) { J[i].x -= dx * k; J[i].z -= dz * k; }
+					}
+				}
+			}
+			SmoothState& ps = g_smooth[ent.entityId];
+			const bool cacheFresh = ps.poseMs != 0 && frameNowMs - ps.poseMs < 3000;
+			if (nOk >= ps.poseN || !cacheFresh) {
+				if (nOk > 0) {
+					ps.poseMask = 0; ps.poseN = nOk; ps.poseMs = frameNowMs;
+					for (int i = 0; i < 16; ++i) {
+						if (!jOk[i]) continue;
+						ps.poseMask |= (1u << i);
+						ps.poseOff[i] = Vector3{ J[i].x - entPos.x, J[i].y - entPos.y, J[i].z - entPos.z };
+					}
+				} else { ps.poseN = 0; ps.poseMask = 0; ps.poseMs = 0; }
+			} else {
+				// Weniger Gelenke als zuletzt: stark ausgeduennte Pose ganz aus
+				// dem Speicher (stimmig), sonst nur die Luecken fuellen.
+				const bool useAll = nOk < 12;
+				for (int i = 0; i < 16; ++i) {
+					if (!(ps.poseMask & (1u << i))) continue;
+					if (!useAll && jOk[i]) continue;
+					J[i] = Vector3{ entPos.x + ps.poseOff[i].x, entPos.y + ps.poseOff[i].y, entPos.z + ps.poseOff[i].z };
+					jOk[i] = true;
+				}
+			}
+		}
+
 		// Vereinfachtes Strichmaennchen aus den benannten Gelenken statt des
 		// vollen Rigs.  Das Rig zeichnet jeden Wirbel und jeden Finger mit und
 		// wirkt unruhig; hier sind es 13 klare Linien, und die Box wird aus
 		// denselben Punkten gebildet, damit sie eng anliegt.
 		if (pcfg.SkeletonStyle == 1 && pcfg.Skeleton)
 		{
-			const auto& bp = ent.bonePoints;
 			ImU32 segCol = pcfg.SkeletonUseColour
 				? Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.SkeletonColour), alphaMult)
 				: espCol;
@@ -954,28 +1030,14 @@ void DrawPlayers()
 			// Liniendicke auf den naechsten ganzzahligen Wert runden, damit
 			// ImGui keine Subpixel-Antialiasing-Unschaerfe produziert.
 			const float snapThick = std::clamp(pcfg.SkeletonThickness, 0.5f, 5.f);  // direkt vom Regler
-			// isLeg: Beinknochen (Huefte/Knie/Fuss) sind weiter vom Root
-			// entfernt als Oberkoerper -- mit dem strengen 2.5-Radius von
-			// IsValidBone fielen Beine weg (halbes Skelett).  Fuer Beine
-			// den groesseren Leg-Radius (5.0) verwenden.
-			auto bone = [&](const Vector3& A, const Vector3& B, bool isLeg = false) {
-				const bool okA = isLeg ? IsValidLegBone(A, entPos) : IsValidBone(A, entPos);
-				const bool okB = isLeg ? IsValidLegBone(B, entPos) : IsValidBone(B, entPos);
-				if (!okA || !okB) return;
+			auto seg = [&](const Vector3& A, const Vector3& B) {
+				if (Distance(A, B) > 1.7f) return;  // Ausreisser: Linie quer durch den Koerper
 				ImVec2 a{}, b{};
 				if (!Project(viewProjection, A, screenW, screenH, a)) return;
 				if (!Project(viewProjection, B, screenW, screenH, b)) return;
-				// Pixel-snapping: Linie auf ganzzahlige Rasterpositionen setzen,
-				// damit ImGui sie haargenauen Pixeln zuordnet statt sie
-				// weichzuzeichnen.
 				const ImVec2 as = Esp::SnapLine(a, snapThick);
 				const ImVec2 bs = Esp::SnapLine(b, snapThick);
-				// Weicher Schein (Glow) unter dem Knochen -- zwei breitere
-				// Linien in Skelettfarbe mit niedriger Deckkraft ergeben den
-				// "blurred"-Schimmer.  Darueber dann die scharfe Linie.
 				if (pcfg.SkeletonGlow) {
-					// Nur ein hauchduenner Schimmer -- die breiten Durchlaeufe
-					// liessen die Linie aus der Naehe fett und klobig wirken.
 					const unsigned ga = (unsigned)(90.f * std::clamp(pcfg.GlowStrength, 0.f, 1.f));
 					if (ga > 0)
 						dl->AddLine(as, bs, (segCol & 0x00FFFFFFu) | (ga << 24), snapThick + 2.0f);
@@ -987,21 +1049,22 @@ void DrawPlayers()
 				maxY = std::max(maxY, std::max(a.y, b.y));
 				boxValid = true;
 			};
-			bone(bp.head, bp.neck);
-			bone(bp.neck, bp.chest);
-			bone(bp.chest, bp.pelvis);
-			bone(bp.neck, bp.leftShoulder);
-			bone(bp.leftShoulder, bp.leftElbow);
-			bone(bp.leftElbow, bp.leftHand);
-			bone(bp.neck, bp.rightShoulder);
-			bone(bp.rightShoulder, bp.rightElbow);
-			bone(bp.rightElbow, bp.rightHand);
-			bone(bp.pelvis, bp.leftHip, true);
-			bone(bp.leftHip, bp.leftKnee, true);
-			bone(bp.leftKnee, bp.leftFoot, true);
-			bone(bp.pelvis, bp.rightHip, true);
-			bone(bp.rightHip, bp.rightKnee, true);
-			bone(bp.rightKnee, bp.rightFoot, true);
+			// Fehlt ein Zwischengelenk, wird zum naechsten gueltigen Gelenk der
+			// Kette verbunden, statt den Rest des Arms/Beins wegzulassen.
+			auto chain = [&](std::initializer_list<int> idx) {
+				int last = -1;
+				for (int i : idx) {
+					if (!jOk[i]) continue;
+					if (last >= 0) seg(J[last], J[i]);
+					last = i;
+				}
+			};
+			const int armRoot = jOk[1] ? 1 : 2;
+			chain({ 0, 1, 2, 3 });
+			chain({ armRoot, 4, 5, 6 });
+			chain({ armRoot, 7, 8, 9 });
+			chain({ 3, 10, 11, 12 });
+			chain({ 3, 13, 14, 15 });
 		}
 
 		for (const auto& seg : ent.bones)
@@ -1043,12 +1106,10 @@ void DrawPlayers()
 		}
 
 		if (pcfg.HeadCircle && pcfg.Skeleton &&
-			ent.bonePoints.hasHead && ent.bonePoints.hasNeck &&
-			IsValidBone(ent.bonePoints.head, entPos) &&
-			IsValidBone(ent.bonePoints.neck, entPos))
+			jOk[0] && jOk[1])
 		{
-			const Vector3& head = ent.bonePoints.head;
-			const Vector3& neck = ent.bonePoints.neck;
+			const Vector3& head = J[0];
+			const Vector3& neck = J[1];
 			const float headRadius = Distance(head, neck) * 0.5f;
 			const Vector3 center(
 				(head.x + neck.x) * 0.5f,
@@ -1223,8 +1284,8 @@ void DrawPlayers()
 		// --- head dot ---
 		if (pcfg.HeadDot)
 		{
-			Vector3 headPos = ent.bonePoints.hasHead && IsValidBone(ent.bonePoints.head, entPos)
-				? ent.bonePoints.head
+			Vector3 headPos = jOk[0]
+				? J[0]
 				: Vector3(entPos.x, entPos.y + 1.70f, entPos.z);
 
 			ImVec2 headScreen{};
