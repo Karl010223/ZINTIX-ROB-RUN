@@ -1075,7 +1075,7 @@ void DrawPlayers()
 			// oder >0.8 m springen, werden hart neu gesetzt.
 			SmoothState& js = g_smooth[ent.entityId];
 			const bool jFresh = js.jSmMs != 0 && frameNowMs - js.jSmMs < 150;
-			const float ja = jFresh ? SmoothStep(js.dtMs, 35.f) : 1.f;
+			const float ja = jFresh ? SmoothStep(js.dtMs, 30.f) : 1.f;
 			std::uint32_t newMask = 0;
 			for (int i = 0; i < 16; ++i) {
 				if (!jOk[i]) continue;
@@ -1169,7 +1169,7 @@ void DrawPlayers()
 		const bool rigSmooth = ((pcfg.SkeletonStyle == 0 && pcfg.Skeleton) || useRigFallback);
 		const bool rFresh = rigSmooth && rs.segSmMs != 0 && frameNowMs - rs.segSmMs < 150 &&
 			rs.segSm.size() == ent.bones.size() * 2;
-		const float ra = rFresh ? SmoothStep(rs.dtMs, 35.f) : 1.f;
+		const float ra = rFresh ? SmoothStep(rs.dtMs, 30.f) : 1.f;
 		if (rigSmooth && rs.segSm.size() != ent.bones.size() * 2) rs.segSm.assign(ent.bones.size() * 2, Vector3{});
 		if (rigSmooth) rs.segSmMs = frameNowMs;
 		std::size_t segIdx = 0;
