@@ -15,6 +15,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <unordered_map>
+#include <vector>
 
 static CharacterMesh::Mesh g_charMesh;
 static bool g_charMeshLoadAttempted = false;
@@ -69,6 +70,11 @@ struct SmoothState {
 	bool  boxInit = false;
 	float boxHalfW = 0.f, boxHalfH = 0.f;  // geglaettete Boxgroesse (Pixel)
 	float hpShown = -1.f;              // angezeigter Lebensanteil, <0 = unbekannt
+	// Geglättete Gelenk-/Segmentversaetze relativ zur Spielerposition.  Die
+	// Snapshots kommen alle 15-30 ms; ohne Glaettung steht jedes Gelenk bis zum
+	// naechsten Snapshot still und springt dann (wackeliges Skelett).
+	Vector3 jSm[16]{}; std::uint32_t jSmMask = 0; std::uint64_t jSmMs = 0;
+	std::vector<Vector3> segSm; std::uint64_t segSmMs = 0;
 };
 
 // Zeitkonstanten-Glaettung, unabhaengig von der Framerate.
@@ -1049,6 +1055,29 @@ void DrawPlayers()
 		// dann zeichnet das Strichmaennchen nur ein Stueck Koerper.  In dem Fall
 		// wird fuer diesen Gegner das Segment-Skelett gezeichnet -- ein ganzer
 		// Koerper, auch wenn er etwas dichter aussieht.
+		{
+			// Gelenke als Versatz zur Spielerposition ueber die Zeit glaetten
+			// (35 ms, frameunabhaengig).  Die Position selbst wird oben schon
+			// geglaettet; hier folgt nur die Koerperhaltung.  Gelenke, die fehlen
+			// oder >0.8 m springen, werden hart neu gesetzt.
+			SmoothState& js = g_smooth[ent.entityId];
+			const bool jFresh = js.jSmMs != 0 && frameNowMs - js.jSmMs < 150;
+			const float ja = jFresh ? SmoothStep(js.dtMs, 35.f) : 1.f;
+			std::uint32_t newMask = 0;
+			for (int i = 0; i < 16; ++i) {
+				if (!jOk[i]) continue;
+				const Vector3 o{ J[i].x - entPos.x, J[i].y - entPos.y, J[i].z - entPos.z };
+				if (jFresh && (js.jSmMask & (1u << i))) {
+					const float dx = o.x - js.jSm[i].x, dy = o.y - js.jSm[i].y, dz = o.z - js.jSm[i].z;
+					if (dx*dx + dy*dy + dz*dz > 0.64f) js.jSm[i] = o;
+					else { js.jSm[i].x += dx * ja; js.jSm[i].y += dy * ja; js.jSm[i].z += dz * ja; }
+				} else js.jSm[i] = o;
+				newMask |= (1u << i);
+				J[i] = Vector3{ entPos.x + js.jSm[i].x, entPos.y + js.jSm[i].y, entPos.z + js.jSm[i].z };
+			}
+			js.jSmMask = newMask; js.jSmMs = frameNowMs;
+		}
+
 		int jointCount = 0;
 		for (int i = 0; i < 16; ++i) if (jOk[i]) ++jointCount;
 		const bool useRigFallback = pcfg.Skeleton && pcfg.SkeletonStyle == 1 &&
@@ -1123,16 +1152,40 @@ void DrawPlayers()
 			chain({ 3, 13, 14, 15 });
 		}
 
-		for (const auto& seg : ent.bones)
+		SmoothState& rs = g_smooth[ent.entityId];
+		const bool rigSmooth = ((pcfg.SkeletonStyle == 0 && pcfg.Skeleton) || useRigFallback);
+		const bool rFresh = rigSmooth && rs.segSmMs != 0 && frameNowMs - rs.segSmMs < 150 &&
+			rs.segSm.size() == ent.bones.size() * 2;
+		const float ra = rFresh ? SmoothStep(rs.dtMs, 35.f) : 1.f;
+		if (rigSmooth && rs.segSm.size() != ent.bones.size() * 2) rs.segSm.assign(ent.bones.size() * 2, Vector3{});
+		if (rigSmooth) rs.segSmMs = frameNowMs;
+		std::size_t segIdx = 0;
+		for (const auto& segRaw : ent.bones)
 		{
 			// Volles Rig nur im Stil 0; das Skelett gilt in jeder Entfernung.
 			// Die Schleife laeuft trotzdem weiter, wenn die Box noch Grenzen
 			// braucht -- sonst stuende die Beschriftung im Nichts.
-			const bool drawFullRig = (pcfg.SkeletonStyle == 0 && pcfg.Skeleton) || useRigFallback;
+			const bool drawFullRig = rigSmooth;
 			if (!drawFullRig && boxValid) break;
 
-			if (!IsValidBoneSegment(seg.a, seg.b, entPos))
-				continue;
+			if (!IsValidBoneSegment(segRaw.a, segRaw.b, entPos)) { ++segIdx; continue; }
+
+			struct { Vector3 a, b; bool visible; } seg{ segRaw.a, segRaw.b, segRaw.visible };
+			if (rigSmooth) {
+				Vector3* sm = &rs.segSm[segIdx * 2];
+				const Vector3 oa{ segRaw.a.x - entPos.x, segRaw.a.y - entPos.y, segRaw.a.z - entPos.z };
+				const Vector3 ob{ segRaw.b.x - entPos.x, segRaw.b.y - entPos.y, segRaw.b.z - entPos.z };
+				const Vector3 offs[2] = { oa, ob };
+				for (int k = 0; k < 2; ++k) {
+					const Vector3& o = offs[k];
+					const float dx = o.x - sm[k].x, dy = o.y - sm[k].y, dz = o.z - sm[k].z;
+					if (!rFresh || dx*dx + dy*dy + dz*dz > 0.64f) sm[k] = o;
+					else { sm[k].x += dx * ra; sm[k].y += dy * ra; sm[k].z += dz * ra; }
+				}
+				seg.a = Vector3{ entPos.x + sm[0].x, entPos.y + sm[0].y, entPos.z + sm[0].z };
+				seg.b = Vector3{ entPos.x + sm[1].x, entPos.y + sm[1].y, entPos.z + sm[1].z };
+			}
+			++segIdx;
 
 			ImVec2 a{}, b{};
 			if (!Project(viewProjection, seg.a, screenW, screenH, a)) continue;
