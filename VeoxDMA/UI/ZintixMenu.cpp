@@ -153,6 +153,7 @@ namespace zx {
     inline bool  b_radar_map = true, b_radar_rotate = true, b_radar_names = true, b_radar_dist = true,
                  b_radar_veh = true, b_radar_auto = true, b_radar_overlay = true;
     inline int   i_radar_x = 20, i_radar_y = 20;
+    inline bool  b_radar_guide = true;   // nicht gespeichert: Hilfsrahmen beim Ausrichten
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
@@ -1004,6 +1005,7 @@ namespace zx {
         s.radarOverlay = b_radar_overlay;
         s.radarX = i_radar_x;
         s.radarY = i_radar_y;
+        s.radarGuide = b_radar_guide && b_radar_overlay;
 
         // World ESP
         s.worldEsp = b_world;
@@ -1542,11 +1544,25 @@ namespace zx {
             Check("2D-Radar", &b_radar);
             if (b_radar) {
                 Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
-                Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
+                Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 12.0f, "%.1f x");
                 Check(T("Auf Spiel-Minimap legen", "Overlay the in-game minimap"), &b_radar_overlay,
                       T("Zeichnet nur die Gegnerpunkte, ohne Fenster und Kartenbild, genau über die Minimap des Spiels. Größe, Zoom und Position so einstellen, dass die Punkte passen.",
                         "Draws only the enemy dots, with no window or map image, right over the game's own minimap. Set size, zoom and position until the dots line up."));
                 if (b_radar_overlay) {
+                    // Auto: Groesse, Lage und Zoom aus der Bildschirmgroesse abgeleitet.  Das ist
+                    // eine Schaetzung fuer die Minimap oben links, kein Auslesen des Spiels --
+                    // danach mit den Reglern und dem gelben Rahmen feinjustieren.
+                    if (Button(T("Automatisch anpassen", "Auto fit"), 1)) {
+                        const ImVec2 ds = ImGui::GetIO().DisplaySize;
+                        const float h = ds.y > 0.f ? ds.y : 1080.f, w = ds.x > 0.f ? ds.x : 1920.f;
+                        i_radar_size = std::clamp(static_cast<int>(h * 0.20f), 120, 400);
+                        i_radar_x = static_cast<int>(w * 0.012f);
+                        i_radar_y = static_cast<int>(h * 0.085f);
+                        f_radar_zoom = 5.0f;
+                        b_radar_rotate = true;
+                        b_radar_guide = true;
+                    }
+                    Check(T("Ausrichtungsrahmen zeigen", "Show alignment frame"), &b_radar_guide);
                     Slider<int>(T("Position X", "Position X"), &i_radar_x, 0, 3840, "%d px");
                     Slider<int>(T("Position Y", "Position Y"), &i_radar_y, 0, 2160, "%d px");
                 }

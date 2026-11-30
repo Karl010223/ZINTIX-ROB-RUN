@@ -345,6 +345,7 @@ void PushToVeox(const crown::EspSettings& s) {
     r.OverlayMode = s.radarOverlay;
     r.OverlayX = s.radarX;
     r.OverlayY = s.radarY;
+    r.OverlayGuide = s.radarGuide;
 
     w.Enabled = s.worldEsp && !s_panicOff;
     w.MaxDistance = s.worldMaxDistance;

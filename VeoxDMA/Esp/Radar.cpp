@@ -608,6 +608,13 @@ void Draw()
 	const int ringBorderAlpha = std::clamp((int)(op * 120.f + 60.f), 60, 255);
 	if (!overlay)
 		dl->AddCircle(radarCenter, side * 0.5f, IM_COL32(40, 80, 160, ringBorderAlpha), 64, 2.f);
+	else if (cfg.OverlayGuide) {
+		// Ausrichtungshilfe: Rahmen + Kreuz, damit man die Lage gegen die Spiel-Minimap sieht.
+		dl->AddRect(radarMin, radarMax, IM_COL32(255, 220, 60, 200), 0.f, 0, 1.5f);
+		dl->AddCircle(radarCenter, side * 0.5f, IM_COL32(255, 220, 60, 160), 64, 1.2f);
+		dl->AddLine(ImVec2(radarCenter.x - 8.f, radarCenter.y), ImVec2(radarCenter.x + 8.f, radarCenter.y), IM_COL32(255, 220, 60, 220), 1.2f);
+		dl->AddLine(ImVec2(radarCenter.x, radarCenter.y - 8.f), ImVec2(radarCenter.x, radarCenter.y + 8.f), IM_COL32(255, 220, 60, 220), 1.2f);
+	}
 
 	if (haveLocal && snapshot) {
 		if (snapshot->world && snapshot->world->valid) {
@@ -749,7 +756,7 @@ void Draw()
 		float wheel = ImGui::GetIO().MouseWheel;
 		if (wheel != 0.f) {
 			ConfigInstance.Radar.Zoom = std::clamp(
-				ConfigInstance.Radar.Zoom + wheel * 0.1f, 0.2f, 10.f);
+				ConfigInstance.Radar.Zoom + wheel * 0.1f, 0.2f, 12.f);
 		}
 	}
 

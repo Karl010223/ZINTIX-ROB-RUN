@@ -34,6 +34,7 @@ public:
 	bool OverlayMode = false;
 	int OverlayX = 20;
 	int OverlayY = 20;
+	bool OverlayGuide = false;   // Ausrichtungsrahmen
 
 	// Pop-out standalone OS window
 	bool PopoutWindow = true;
