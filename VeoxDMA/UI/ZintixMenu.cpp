@@ -5,6 +5,7 @@
 //  Alle Widgets schreiben direkt in crown::EspSettings (ApplyTo am Ende
 //  jedes Frames), Config/Profile/Buttons wirken auf die Engine.
 // ═══════════════════════════════════════════════════════════════════
+#include "BuildId.h"
 #include "ZintixMenu.h"
 
 #include "imgui.h"
@@ -1694,6 +1695,7 @@ namespace zx {
             if (Button(T("Config speichern", "Save config"), 1)) { SaveConfig(); }
             if (Button(T("Config laden", "Load config"))) { LoadConfig(); }
             ImGui::TextDisabled("%s", "Zintix · Rob Run");
+            ImGui::TextDisabled("Build %s", ZX_BUILD_ID);
             if (Button("Unload", 2)) { settings.requestUnload = true; }
             EndCard();
             ImGui::TableSetColumnIndex(1);

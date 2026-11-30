@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Radar.h"
+#include "DebugLog.h"
 #include "EspDraw.h"
 #include "IconSprites.h"
 #include "ConfigInstance.h"
@@ -446,6 +447,18 @@ void Draw(bool guideOnly)
 	const auto& cfg = ConfigInstance.Radar;
 	const float radarSize = cfg.Size;
 	const bool overlay = cfg.OverlayMode;
+	{
+		// Alle 5 s eine Zeile ins Log: zeigt, ob und wo das Overlay gezeichnet wird.
+		static ULONGLONG s_lastLog = 0;
+		const ULONGLONG nowTick = GetTickCount64();
+		if (nowTick - s_lastLog > 5000) {
+			s_lastLog = nowTick;
+			const ImVec2 ds = ImGui::GetIO().DisplaySize;
+			DLOG("Radar: overlay=%d guide=%d guideOnly=%d pos=%d,%d size=%.0f zoom=%.1f display=%.0fx%.0f",
+				overlay ? 1 : 0, cfg.OverlayGuide ? 1 : 0, guideOnly ? 1 : 0, cfg.OverlayX, cfg.OverlayY,
+				cfg.Size, cfg.Zoom, ds.x, ds.y);
+		}
+	}
 
 	// Restore the last on-screen placement, defaulting to the top-left corner
 	// where the in-game map is situated.
