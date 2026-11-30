@@ -394,8 +394,16 @@ namespace zx {
     template <typename T>
     inline bool Slider(const char* label, T* v, T mn, T mx, const char* fmt, const char* tip = nullptr) {
         char buf[64]; snprintf(buf, sizeof(buf), fmt, *v);
-        Label(label); RightAlign(ImGui::CalcTextSize(buf).x); ImGui::TextDisabled("%s", buf);
-        const float w = ImGui::GetContentRegionAvail().x, h = (Knob > TrackH ? Knob : TrackH) + 6.0f;
+        // Eine Zeile: Name links, Wert und Schiene rechts.  Vorher belegte jeder
+        // Regler zwei Zeilen, und die Karten wirkten leer und lang.
+        const float valW = 64.0f, gap = 8.0f;
+        const float w = ImGui::GetContentRegionAvail().x * 0.46f, h = ImGui::GetFrameHeight();
+        Label(label); RightAlign(valW + gap + w);
+        { const float tw = ImGui::CalcTextSize(buf).x;
+          ImGui::AlignTextToFramePadding();
+          ImGui::SetCursorPosX(ImGui::GetCursorPosX() + valW - tw);
+          ImGui::TextDisabled("%s", buf); }
+        ImGui::SameLine(0.0f, gap);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         ImGui::PushID(label); ImGui::InvisibleButton("##v", ImVec2(w, h)); ImGui::PopID(); Tip(tip);
         bool changed = false;
@@ -1138,16 +1146,16 @@ namespace zx {
         // Rob-Run-Robber: Hoodie, Jeans, Handschuhe, Sneaker, Sturmhaube.
         // Alles aus Polygonen mit Verjuengung statt dicker Linien -- so entstehen
         // Schultern, Taille, Waden und Schuhe statt einer Wurst.
-        const ImU32 outline = IM_COL32(8, 10, 16, 255);
-        const ImU32 hoodie  = IM_COL32(74, 84, 110, 255);
-        const ImU32 hoodieL = IM_COL32(98, 110, 140, 255);   // Licht links
-        const ImU32 jeans   = IM_COL32(52, 62, 88, 255);
-        const ImU32 jeansL  = IM_COL32(70, 82, 112, 255);
-        const ImU32 glove   = IM_COL32(26, 28, 36, 255);
-        const ImU32 shoe    = IM_COL32(214, 218, 228, 255);
-        const ImU32 sole    = IM_COL32(120, 126, 142, 255);
+        const ImU32 outline = IM_COL32(104, 122, 160, 255);   // Randlicht, damit Schwarz auf dunklem Grund sichtbar bleibt
+        const ImU32 hoodie  = IM_COL32(30, 33, 42, 255);
+        const ImU32 hoodieL = IM_COL32(48, 54, 70, 255);   // Licht links
+        const ImU32 jeans   = IM_COL32(26, 29, 38, 255);
+        const ImU32 jeansL  = IM_COL32(40, 45, 60, 255);
+        const ImU32 glove   = IM_COL32(16, 17, 22, 255);
+        const ImU32 shoe    = IM_COL32(52, 56, 70, 255);
+        const ImU32 sole    = IM_COL32(190, 196, 210, 255);
         const ImU32 skin    = IM_COL32(222, 186, 156, 255);
-        const ImU32 balacl  = IM_COL32(36, 40, 52, 255);
+        const ImU32 balacl  = IM_COL32(20, 22, 29, 255);
         auto dot = [&](ImVec2 c, float r, ImU32 col) { dl->AddCircleFilled(c, r, col, 24); };
         // Verjuengtes Glied: Viereck zwischen zwei Gelenken + runde Enden.
         auto taper = [&](ImVec2 pa, ImVec2 pb, float ra, float rb, ImU32 col) {
@@ -1196,7 +1204,7 @@ namespace zx {
         dot(P(handR), s * 0.040f + 1.4f, outline); dot(P(handR), s * 0.040f, glove);
 
         // Torso: breite Schultern -> Taille, Hoodie-Saum unten
-        { const float sx = s * 0.20f, wx = s * 0.150f;
+        { const float sx = s * 0.175f, wx = s * 0.135f;
           const ImVec2 ps = P(neck), pp = P(pelvis);
           const float yT = ps.y + s * 0.025f, yB = pp.y + s * 0.045f;
           ImVec2 t[4] = { ImVec2(cx - sx, yT), ImVec2(cx + sx, yT), ImVec2(cx + wx, yB), ImVec2(cx - wx, yB) };
@@ -1208,9 +1216,20 @@ namespace zx {
           // Licht auf der linken Seite + Kapuzenausschnitt + Tasche
           ImVec2 lt[4] = { t[0], ImVec2(cx - sx * 0.35f, yT), ImVec2(cx - wx * 0.35f, yB), t[3] };
           dl->AddConvexPolyFilled(lt, 4, hoodieL);
-          dl->AddRectFilled(ImVec2(cx - wx, yB - s * 0.035f), ImVec2(cx + wx, yB), IM_COL32(58, 66, 90, 255), 3.0f);
-          dl->AddRectFilled(ImVec2(cx - s * 0.075f, yB - s * 0.115f), ImVec2(cx + s * 0.075f, yB - s * 0.055f), IM_COL32(60, 68, 92, 255), 4.0f);
-          dl->AddTriangleFilled(ImVec2(cx - s * 0.075f, yT), ImVec2(cx + s * 0.075f, yT), ImVec2(cx, yT + s * 0.075f), IM_COL32(40, 46, 62, 255)); }
+          dl->AddRectFilled(ImVec2(cx - wx, yB - s * 0.035f), ImVec2(cx + wx, yB), IM_COL32(44, 49, 64, 255), 3.0f);
+          dl->AddRectFilled(ImVec2(cx - s * 0.075f, yB - s * 0.115f), ImVec2(cx + s * 0.075f, yB - s * 0.055f), IM_COL32(40, 45, 60, 255), 4.0f);
+          dl->AddTriangleFilled(ImVec2(cx - s * 0.075f, yT), ImVec2(cx + s * 0.075f, yT), ImVec2(cx, yT + s * 0.075f), IM_COL32(18, 20, 27, 255)); }
+
+        // Beutesack ueber der Schulter: Riemen quer ueber die Brust, Sack an der Huefte
+        { const ImVec2 sa(cx + s * 0.15f, P(neck).y + s * 0.03f);
+          const ImVec2 sb(cx - s * 0.17f, P(pelvis).y + s * 0.02f);
+          dl->AddLine(sa, sb, outline, s * 0.034f + 1.6f); dl->AddLine(sa, sb, IM_COL32(122, 96, 58, 255), s * 0.030f);
+          const ImVec2 bc(sb.x - s * 0.035f, sb.y + s * 0.075f); const float bw = s * 0.115f, bh = s * 0.135f;
+          dl->AddRectFilled(ImVec2(bc.x - bw - 1.5f, bc.y - bh - 1.5f), ImVec2(bc.x + bw + 1.5f, bc.y + bh + 1.5f), outline, s * 0.05f);
+          dl->AddRectFilled(ImVec2(bc.x - bw, bc.y - bh), ImVec2(bc.x + bw, bc.y + bh), IM_COL32(86, 118, 78, 255), s * 0.05f);
+          dl->AddRectFilled(ImVec2(bc.x - bw, bc.y - bh), ImVec2(bc.x + bw, bc.y - bh * 0.55f), IM_COL32(104, 140, 94, 255), s * 0.05f);
+          ImFont* bf = ImGui::GetFont(); const float fs2 = s * 0.12f; const ImVec2 ts = bf->CalcTextSizeA(fs2, 1e9f, 0.f, "$");
+          dl->AddText(bf, fs2, ImVec2(bc.x - ts.x * 0.5f, bc.y - ts.y * 0.35f), IM_COL32(236, 244, 226, 255), "$"); }
 
         // Vorderer (linker) Arm
         limb(shL, elbL, 0.050f, 0.042f, hoodieL); limb(elbL, handL, 0.042f, 0.036f, hoodie);
@@ -1226,7 +1245,7 @@ namespace zx {
         dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.30f), ImVec2(hc.x + hr * 0.80f, hc.y + hr * 0.26f), skin, hr * 0.22f);
         dot(ImVec2(hc.x - hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
         dot(ImVec2(hc.x + hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
-        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.82f), ImVec2(hc.x + hr * 0.80f, hc.y - hr * 0.40f), IM_COL32(56, 62, 80, 255), hr * 0.3f);
+        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.82f), ImVec2(hc.x + hr * 0.80f, hc.y - hr * 0.40f), IM_COL32(38, 42, 56, 255), hr * 0.3f);
 
         // Bounding-Box um die Figur
         float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
