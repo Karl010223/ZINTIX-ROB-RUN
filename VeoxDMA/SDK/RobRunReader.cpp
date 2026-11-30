@@ -311,6 +311,12 @@ struct RigCacheEntry {
     Skeleton::RigLayout layout;
     std::vector<Skeleton::BoneSegment> bones;
     Skeleton::BonePoints points;
+    // Gelenke aus dem Rueckfall, relativ zur Position beim Abtasten.  Zwischen
+    // zwei Rueckfall-Ergebnissen (alle 200 ms) wandern sie mit dem Gegner mit,
+    // statt auf der alten Stelle stehenzubleiben.
+    Skeleton::BonePoints fbPoints;
+    Vector3 fbAnchor{};
+    bool fbValid = false;
     // Full local TRS of every bone, used to tell whether the animator is
     // still evaluating this character. Unity skeletal animation is driven by
     // local *rotations*; comparing positions alone marks most of the skeleton
@@ -576,6 +582,7 @@ struct Result {
     std::uint64_t stamp = 0;   // fuer die Verdraengung des aeltesten Ergebnisses
     Skeleton::RigLayout layout;
     std::vector<Skeleton::BoneSegment> bones;
+    Skeleton::BonePoints points;   // benannte Gelenke des Rueckfalls (fuer das Strichmaennchen)
 };
 
 static std::mutex g_shopMutex;
@@ -671,6 +678,25 @@ static void Worker() {
                 res.bones = Skeleton::BuildSkeleton(job.game, job.battleModel,
                                                     job.entityId, DmaRead);
                 res.ok = !res.bones.empty();
+                // Der Rueckfall lieferte bisher nur Segmente ohne Namen.  Das
+                // Strichmaennchen (Stil Einfach) zeichnet aber aus den benannten
+                // Gelenken -- ohne sie blieb nur ein Rest aus dem Zwischenspeicher
+                // und damit ein halbes Skelett.  Darum hier zusaetzlich das
+                // namensbasierte Layout abtasten und die Gelenke mitgeben.
+                {
+                    Skeleton::RigLayout named;
+                    if (Skeleton::BuildLayoutByName(job.view, DmaRead, named)) {
+                        std::vector<Skeleton::BoneSegment> namedBones;
+                        Skeleton::BonePoints pts{};
+                        if (Skeleton::SampleLayout(named, DmaRead, namedBones, &pts) && pts.valid) {
+                            res.points = pts;
+                            if (namedBones.size() > res.bones.size()) {
+                                res.bones = std::move(namedBones);
+                                res.ok = true;
+                            }
+                        }
+                    }
+                }
             }
         } catch (...) {
             res.ok = false;
@@ -4051,6 +4077,11 @@ static void UpdateInternal()
                         rig.smoothedValid = false;
                         rig.smoothedWorldMatrices.clear();
                     }
+                    if (done.points.valid) {
+                        rig.fbPoints = done.points;
+                        rig.fbAnchor = entity.position;
+                        rig.fbValid = true;
+                    }
                 }
 
                 rigshop::Job job;
@@ -4074,6 +4105,25 @@ static void UpdateInternal()
                         s_lastReport = now;
                         s_slowCount = 0;
                     }
+                }
+            }
+
+            // Solange nur der Rueckfall laeuft, die benannten Gelenke an die
+            // aktuelle Position setzen.  Nur wenn keine frische Pose vorliegt.
+            if (!rig.layoutValid && !w.needsPose && rig.fbValid && !rig.smoothedValid) {
+                const float ox = entity.position.x - rig.fbAnchor.x;
+                const float oy = entity.position.y - rig.fbAnchor.y;
+                const float oz = entity.position.z - rig.fbAnchor.z;
+                if (std::isfinite(ox) && std::isfinite(oy) && std::isfinite(oz) &&
+                    ox*ox + oy*oy + oz*oz < 100.0f) {
+                    Skeleton::BonePoints moved = rig.fbPoints;
+                    Skeleton::Vec* v[] = { &moved.head, &moved.neck, &moved.chest, &moved.pelvis,
+                        &moved.leftShoulder, &moved.leftElbow, &moved.leftHand,
+                        &moved.rightShoulder, &moved.rightElbow, &moved.rightHand,
+                        &moved.leftHip, &moved.leftKnee, &moved.leftFoot,
+                        &moved.rightHip, &moved.rightKnee, &moved.rightFoot };
+                    for (Skeleton::Vec* p : v) { p->x += ox; p->y += oy; p->z += oz; }
+                    rig.points = moved;
                 }
             }
 

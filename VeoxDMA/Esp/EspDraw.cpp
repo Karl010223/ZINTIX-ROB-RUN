@@ -76,7 +76,6 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 	// Gegner sind zehn Durchlaeufe rund 300 Textdurchgaenge pro Frame.  Ein
 	// kraeftiger Schatten allein traegt die Lesbarkeit fast genauso weit.
 	if (ConfigInstance.Player.LowSpec) {
-		dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), IM_COL32(0, 0, 0, 215), text);
 		dl->AddText(font, size, p, col, text);
 		return;
 	}
@@ -94,28 +93,8 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 		dl->AddText(font, size, ImVec2(p.x - 1.f, p.y + 1.f), g1, text);
 	}
 
-	// Kontur nach Menue-Regler: Dicke in px (0 = aus) und Deckkraft.
+	// Keine Kontur: der Text wird nur mit seiner Farbe (und optional Glow) gezeichnet.
 	(void)shadow; (void)edge; (void)corner;
-	const float ow = std::clamp(ConfigInstance.Player.TextOutline, 0.f, 3.f);
-	const int oa = std::clamp(ConfigInstance.Player.TextOutlineAlpha, 0, 255);
-	if (ow > 0.05f && oa > 0) {
-		const ImU32 oc = IM_COL32(0, 0, 0, oa);
-		if (ow < 0.75f) {
-			dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), oc, text);
-		} else {
-			dl->AddText(font, size, ImVec2(p.x - ow, p.y), oc, text);
-			dl->AddText(font, size, ImVec2(p.x + ow, p.y), oc, text);
-			dl->AddText(font, size, ImVec2(p.x, p.y - ow), oc, text);
-			dl->AddText(font, size, ImVec2(p.x, p.y + ow), oc, text);
-			if (ow >= 1.5f) {
-				const float d = ow * 0.7f;
-				dl->AddText(font, size, ImVec2(p.x - d, p.y - d), oc, text);
-				dl->AddText(font, size, ImVec2(p.x + d, p.y - d), oc, text);
-				dl->AddText(font, size, ImVec2(p.x - d, p.y + d), oc, text);
-				dl->AddText(font, size, ImVec2(p.x + d, p.y + d), oc, text);
-			}
-		}
-	}
 	dl->AddText(font, size, p, col, text);
 }
 
@@ -124,16 +103,7 @@ void DrawFullBox(ImDrawList* dl, const ImVec2& mnIn, const ImVec2& mxIn,
 {
 	const ImVec2 mn = SnapLine(mnIn, thickness);
 	const ImVec2 mx = SnapLine(mxIn, thickness);
-	if (outline) {
-		// Die Kontur ist einen Pixel breiter als die Farblinie, hat also eine
-		// andere Paritaet und braucht ihre eigene Rasterung.  Haengt man sie
-		// einfach bei mn-1 an, landet eine 2 Pixel breite Linie auf x.5 und
-		// wird weichgezeichnet -- dann ist sie das Unscharfe am Bild.
-		const float ot = thickness + 1.f;
-		dl->AddRect(SnapLine(ImVec2(mnIn.x - 1.f, mnIn.y - 1.f), ot),
-			SnapLine(ImVec2(mxIn.x + 1.f, mxIn.y + 1.f), ot),
-			IM_COL32(0, 0, 0, std::clamp(ConfigInstance.Player.BoxOutlineAlpha, 0, 255)), 0.f, 0, ot);
-	}
+	(void)outline;  // Konturen sind abgeschaltet
 	dl->AddRect(mn, mx, col, 0.f, 0, thickness);
 }
 
@@ -148,12 +118,8 @@ void DrawCornerBox(ImDrawList* dl, const ImVec2& mnIn, const ImVec2& mxIn,
 	const float pctClamped = std::clamp(pct, 10.f, 50.f) * 0.01f;
 	// Ganze Pixel, sonst laufen die Linienenden weich aus.
 	const float c = std::floor(std::clamp(side * pctClamped, 2.f, side * 0.5f));
+	(void)outline;  // Konturen sind abgeschaltet
 	auto line = [&](ImVec2 a, ImVec2 b) {
-		if (outline) {
-			const float ot = thickness + 1.f;
-			dl->AddLine(SnapLine(a, ot), SnapLine(b, ot),
-				IM_COL32(0, 0, 0, std::clamp(ConfigInstance.Player.BoxOutlineAlpha, 0, 255)), ot);
-		}
 		dl->AddLine(a, b, col, thickness);
 	};
 	// top-left

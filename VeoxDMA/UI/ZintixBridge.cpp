@@ -362,6 +362,11 @@ void PushToVeox(const crown::EspSettings& s) {
 
     o.FPSEnabled = s.showFps;
     o.StatusPanel = s.showStatus;
+    // Der Aim-Debugtext ("Aim: on / Entities / Delta ...") oben links ist eine
+    // Entwickleranzeige.  Das Zintix-Menue hat dafuer keinen Schalter, eine
+    // alte config.cfg hielt ihn aber auf true -- das war das Wasserzeichen, das
+    // sich nicht abschalten liess.
+    a.ShowDebug = false;
     o.MonitorIndex = s.overlayMonitor;
     // Nicht nur das Config-Feld setzen: Overlay.cpp haelt die Bildratengrenze
     // in einer eigenen Variablen g_frameCap, die ausschliesslich beim Start in

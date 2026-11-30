@@ -1295,8 +1295,6 @@ void DrawPlayers()
 				// hatte bisher nur Spur und Fuellung und stand dadurch je
 				// nach Hintergrund ohne Kante da.
 				const float barR_ = barX + 3.f;
-				dl->AddRectFilled(ImVec2(barX - 1.f, barTop - 1.f),
-					ImVec2(barR_ + 1.f, barBot + 1.f), IM_COL32(0, 0, 0, 215));
 				dl->AddRectFilled(ImVec2(barX, barTop),
 					ImVec2(barR_, barBot), IM_COL32(20, 20, 24, 205));
 				const float fillTop = std::floor(barBot - barH * pct);
@@ -1364,8 +1362,6 @@ void DrawPlayers()
 				const ImVec2 hs = Esp::Snap(headScreen);
 				const int dotSegs = std::max(16, static_cast<int>(pcfg.HeadDotRadius * 3.f));
 				dl->AddCircleFilled(hs, pcfg.HeadDotRadius, headCol, dotSegs);
-				if (pcfg.HeadDotRadius >= 1.f && pcfg.BoxOutlineAlpha > 0)
-					dl->AddCircle(hs, pcfg.HeadDotRadius, IM_COL32(0, 0, 0, std::clamp(pcfg.BoxOutlineAlpha, 0, 255)), dotSegs, 1.0f);
 			}
 		}
 
