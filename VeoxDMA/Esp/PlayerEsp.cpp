@@ -62,7 +62,20 @@ struct SmoothState {
 	// laesst sich ein Skelett ergaenzen, wenn der Leser gerade nur einen Teil
 	// der Gelenke liefert (halbes Skelett) oder kurz gar keine.
 	Vector3 poseOff[16]{}; std::uint32_t poseMask = 0; int poseN = 0; std::uint64_t poseMs = 0;
+	// Darstellung (nur Overlay-Thread): frameunabhaengig geglaettet, damit
+	// Box, Einblendung und Lebensbalken nicht von Pose-Details springen.
+	float dtMs = 16.f;                 // Zeit seit dem letzten gezeichneten Frame
+	float alpha = 0.f;                 // Einblenden / Sichtbar-Verdeckt-Uebergang
+	bool  boxInit = false;
+	float boxHalfW = 0.f, boxHalfH = 0.f;  // geglaettete Boxgroesse (Pixel)
+	float hpShown = -1.f;              // angezeigter Lebensanteil, <0 = unbekannt
 };
+
+// Zeitkonstanten-Glaettung, unabhaengig von der Framerate.
+static inline float SmoothStep(float dtMs, float tauMs)
+{
+	return 1.0f - std::exp(-std::max(dtMs, 0.f) / tauMs);
+}
 static std::unordered_map<std::int32_t, SmoothState> g_smooth;
 static std::uint32_t g_smoothFrame = 0;
 
@@ -789,6 +802,8 @@ void DrawPlayers()
 					st.pos.x += dx * a; st.pos.y += dy * a; st.pos.z += dz * a;
 				}
 			}
+			st.dtMs = (st.ms != 0 && frameNowMs > st.ms)
+				? (float)std::min<std::uint64_t>(frameNowMs - st.ms, 200) : 16.f;
 			st.ms = frameNowMs;
 			st.frame = g_smoothFrame;
 			// Project() addiert g_lead auf die Weltposition; damit die gezeichnete
@@ -855,7 +870,12 @@ void DrawPlayers()
 		}
 
 		// Attenuate colors by HiddenAlpha when entity is occluded (item 5)
-		const float alphaMult = ent.visible ? 1.0f : std::clamp(pcfg.HiddenAlpha, 0.05f, 1.0f);
+		// Weich ein- und ueberblenden: neue Gegner erscheinen nicht schlagartig,
+		// und der Wechsel sichtbar/verdeckt springt nicht mehr in der Helligkeit.
+		SmoothState& vis = g_smooth[ent.entityId];
+		const float alphaTarget = ent.visible ? 1.0f : std::clamp(pcfg.HiddenAlpha, 0.05f, 1.0f);
+		vis.alpha += (alphaTarget - vis.alpha) * SmoothStep(vis.dtMs, 70.f);
+		const float alphaMult = std::clamp(vis.alpha, 0.0f, 1.0f);
 		const ImU32 boxCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.BoxColour), alphaMult);
 		const ImU32 nameCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.NameColour), alphaMult);
 		const ImU32 distCol = Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.DistanceColour), alphaMult);
@@ -1174,6 +1194,31 @@ void DrawPlayers()
 			}
 		}
 
+		// Boxgroesse glaetten.  Die Box wird aus den Gelenken gebildet; schwingende
+		// Haende und Fuesse, ausfallende Gelenke und Sichtwechsel lassen sonst
+		// jede Kante einzeln zucken.  Die Mitte bleibt auf der Rohposition
+		// (kein Nachhaengen), nur die halbe Breite/Hoehe gleitet mit 60 ms.
+		// Grosse Aenderungen (Naeherkommen, neue Pose) werden hart uebernommen.
+		if (boxValid)
+		{
+			const float cx = (minX + maxX) * 0.5f, cy = (minY + maxY) * 0.5f;
+			const float hw = (maxX - minX) * 0.5f, hh = (maxY - minY) * 0.5f;
+			if (hw > 0.f && hh > 0.f) {
+				SmoothState& bs = g_smooth[ent.entityId];
+				const bool jump = !bs.boxInit ||
+					hw > bs.boxHalfW * 1.6f || hw < bs.boxHalfW * 0.6f ||
+					hh > bs.boxHalfH * 1.6f || hh < bs.boxHalfH * 0.6f;
+				if (jump) { bs.boxHalfW = hw; bs.boxHalfH = hh; bs.boxInit = true; }
+				else {
+					const float k = SmoothStep(bs.dtMs, 60.f);
+					bs.boxHalfW += (hw - bs.boxHalfW) * k;
+					bs.boxHalfH += (hh - bs.boxHalfH) * k;
+				}
+				minX = cx - bs.boxHalfW; maxX = cx + bs.boxHalfW;
+				minY = cy - bs.boxHalfH; maxY = cy + bs.boxHalfH;
+			}
+		}
+
 		if (boxValid && pcfg.BoxEsp && !farAway)
 		{
 			ImU32 currentBoxCol = boxCol;
@@ -1211,7 +1256,12 @@ void DrawPlayers()
 
 			if (pcfg.Health && ent.healthKnown && ent.maxHealth > 0.f)
 			{
-				const float pct = std::clamp(ent.health / ent.maxHealth, 0.f, 1.f);
+				const float pctTarget = std::clamp(ent.health / ent.maxHealth, 0.f, 1.f);
+				// Balken gleitet zum neuen Wert statt zu springen (90 ms).
+				SmoothState& hs = g_smooth[ent.entityId];
+				if (hs.hpShown < 0.f) hs.hpShown = pctTarget;
+				else hs.hpShown += (pctTarget - hs.hpShown) * SmoothStep(hs.dtMs, 90.f);
+				const float pct = std::clamp(hs.hpShown, 0.f, 1.f);
 				// Rot und Gruen linear zu mischen ergibt bei der Haelfte ein
 				// schmutziges Oliv (127,127,60) -- genau das sieht billig aus.
 				// Ueber Gelb als Zwischenstufe bleibt die Saettigung auf dem
