@@ -1459,13 +1459,30 @@ void Tick()
             const float gain = 1.f - std::exp(-dtMs / responseMs);
             const float verticalGain = 1.f - std::exp(-dtMs / (responseMs * 0.8f));
 
-            if (!g_smoothInit || g_smoothTarget != bestId) {
-                g_curYaw = targetYaw;
-                g_curPitch = targetPitch;
+            if (!g_smoothInit) {
+                // Start from where the camera looks NOW, not from the target:
+                // starting at the target wrote the full angle in one go and the
+                // view snapped onto the enemy ("kommt so rein", screen shake).
+                // The smoothing below then glides from the current view.
+                const Vector3 fwd = haveFreshCamera ? freshCamera.forward : snapshot->camera.forward;
+                const float fl = std::sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
+                if (Finite(fwd) && fl > 0.5f && fl < 1.5f) {
+                    g_curYaw = std::atan2(fwd.x, fwd.z);
+                    g_curPitch = std::atan2(-fwd.y, std::hypot(fwd.x, fwd.z));
+                } else {
+                    g_curYaw = targetYaw;
+                    g_curPitch = targetPitch;
+                }
                 g_carryYaw = g_carryPitch = 0.f;
                 g_smoothInit = true;
                 g_smoothTarget = bestId;
             } else {
+                // Target switch: keep the current angles and glide over to the
+                // new target instead of jumping.
+                if (g_smoothTarget != bestId) {
+                    g_smoothTarget = bestId;
+                    g_carryYaw = g_carryPitch = 0.f;
+                }
                 float dYaw = targetYaw - g_curYaw;
                 while (dYaw > kPi) dYaw -= 2.f * kPi;
                 while (dYaw < -kPi) dYaw += 2.f * kPi;
