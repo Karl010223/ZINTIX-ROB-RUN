@@ -45,8 +45,8 @@ namespace zx {
     inline int   i_smooth_mode = 0;
     inline const char* const i_smooth_mode_items[] = { "Advanced", "Basic", "Aim path" };
     inline float f_curve[25] = {};
-    inline int   i_aimspeed = 65;
-    inline int   i_smooth = 35;
+    inline int   i_aimspeed = 80;
+    inline int   i_smooth = 25;
     inline int   i_priority = 0;
     inline const char* const i_priority_items[] = { "Closest to crosshair", "Closest distance", "Lowest HP", "Crosshair + Distance" };
     // Kopf vorausgewaehlt: AimBone() faellt ohne Auswahl ohnehin auf 0 zurueck,
@@ -1339,9 +1339,9 @@ namespace zx {
             Slider<int>(T("Aim-Stärke", "Aim strength"), &i_aimspeed, 0, 100, "%d%%");
             Slider<int>(T("Glättung", "Smoothness"), &i_smooth, 1, 100, "%d%%");
             {
-                // Antwortzeit wie Aim::ResponseForSmoothness: 12 + 8 * (1 + s*9) ms.
+                // Antwortzeit wie Aim::ResponseForSmoothness: 6 + 5 * (1 + s*9) ms.
                 const float sm = std::clamp((static_cast<float>(i_smooth) - 1.f) / 99.f, 0.f, 1.f);
-                ImGui::TextDisabled("%s %.0f ms", T("Antwortzeit", "Response time"), 12.f + 8.f * (1.f + sm * 9.f));
+                ImGui::TextDisabled("%s %.0f ms", T("Antwortzeit", "Response time"), 6.f + 5.f * (1.f + sm * 9.f));
             }
             if (i_aimdev == 5)
                 ImGui::TextDisabled("%s", T("Controller-FW: die Stärke bestimmt die Stick-Auslenkung.",

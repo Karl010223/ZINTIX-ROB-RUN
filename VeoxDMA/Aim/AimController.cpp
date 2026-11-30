@@ -330,7 +330,9 @@ float ResponseForSmoothness(int smoothness)
 {
     const float s = std::clamp((static_cast<float>(smoothness) - 1.f) / 99.f, 0.f, 1.f);
     const float step = 1.f + s * 9.f; // 1..10, matches the reference mapping
-    return 12.f + 8.f * step;
+    // Staerkerer Lock: 11..56 ms statt 20..92 ms.  Die Kamera holt den Zielpunkt
+    // damit in rund der Haelfte der Zeit ein und bleibt beim Verfolgen enger dran.
+    return 6.f + 5.f * step;
 }
 
 // Writes the camera orientation, look quaternion and orthonormal basis in one

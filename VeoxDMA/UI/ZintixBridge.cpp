@@ -248,9 +248,10 @@ void PushToVeox(const crown::EspSettings& s) {
         // ausloest.  Bei 3.0 schiesst die Regelschleife ueber, sieht im
         // naechsten Bild den Fehler umgekehrt und schiesst zurueck -- die
         // Kamera zittert.  65 ergibt weiter 1.0 (Veox' Standard), das Maximum
-        // jetzt 1.5 statt 3.0.
+        // ist 2.0 (bei Aim-Staerke 100) -- zusammen mit der kuerzeren Antwortzeit
+        // ein deutlich festerer Lock; bei Zittern die Staerke senken.
         a.HardwareGain = (sp <= 65.0f) ? (0.25f + (sp / 65.0f) * 0.75f)
-                                       : (1.0f + ((sp - 65.0f) / 35.0f) * 0.5f);
+                                       : (1.0f + ((sp - 65.0f) / 35.0f) * 1.0f);
     }
     a.TargetBone = s.aim.bone;
     a.TargetPriority = s.aim.priority;

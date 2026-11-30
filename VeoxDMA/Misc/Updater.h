@@ -50,7 +50,7 @@ static std::string HttpGet(const wchar_t* host, const wchar_t* path) {
     }
 
     WinHttpAddRequestHeaders(request,
-        L"User-Agent: CrownDMA-Updater/1.0\r\nAccept: application/vnd.github+json\r\n",
+        L"User-Agent: ZintixRobRun-Updater/1.0\r\nAccept: application/vnd.github+json\r\n",
         (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
 
     if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0,
@@ -90,7 +90,7 @@ static bool HttpDownload(const wchar_t* host, const wchar_t* path, const std::st
         WinHttpCloseHandle(connect); WinHttpCloseHandle(session); return false;
     }
     WinHttpAddRequestHeaders(request,
-        L"User-Agent: CrownDMA-Updater/1.0\r\n",
+        L"User-Agent: ZintixRobRun-Updater/1.0\r\n",
         (DWORD)-1, WINHTTP_ADDREQ_FLAG_ADD);
 
     bool ok = false;
