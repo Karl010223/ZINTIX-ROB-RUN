@@ -194,6 +194,8 @@ struct EspSettings {
     bool  radarNames = true;
     bool  radarDistances = true;
     bool  radarVehicles = true;
+    bool  radarOverlay = true;       // Punkte direkt auf die Spiel-Minimap legen
+    int   radarX = 20, radarY = 20;
     bool  radarAutoMap = true;       // Karte nach Spielort waehlen
 
     // World ESP

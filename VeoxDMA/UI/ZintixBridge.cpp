@@ -342,6 +342,9 @@ void PushToVeox(const crown::EspSettings& s) {
     r.ShowPlayerDistances = s.radarDistances;
     r.ShowVehicles = s.radarVehicles;
     r.AutoMapSelect = s.radarAutoMap;
+    r.OverlayMode = s.radarOverlay;
+    r.OverlayX = s.radarX;
+    r.OverlayY = s.radarY;
 
     w.Enabled = s.worldEsp && !s_panicOff;
     w.MaxDistance = s.worldMaxDistance;

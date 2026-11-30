@@ -28,6 +28,13 @@ public:
 	bool RotateWithCamera = false;
 	bool ShowMap = true;
 
+	// Ueberlagerung der Spiel-Minimap: nur die Punkte, ohne Fenster, Hintergrund
+	// und Karte, fest an einer Bildschirmposition.  Nicht in der JSON-Config, das
+	// Zintix-Menue speichert diese Werte selbst.
+	bool OverlayMode = false;
+	int OverlayX = 20;
+	int OverlayY = 20;
+
 	// Pop-out standalone OS window
 	bool PopoutWindow = true;
 	int PopoutX = 80;

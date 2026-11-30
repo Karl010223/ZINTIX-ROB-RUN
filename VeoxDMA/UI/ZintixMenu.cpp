@@ -151,7 +151,8 @@ namespace zx {
     inline float f_radar_zoom = 1.5f;
     inline float f_radar_opacity = 0.85f;
     inline bool  b_radar_map = true, b_radar_rotate = true, b_radar_names = true, b_radar_dist = true,
-                 b_radar_veh = true, b_radar_auto = true;
+                 b_radar_veh = true, b_radar_auto = true, b_radar_overlay = true;
+    inline int   i_radar_x = 20, i_radar_y = 20;
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
@@ -654,7 +655,7 @@ namespace zx {
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
         f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << ' ' << f_radar_opacity << ' '
           << b_radar_map << ' ' << b_radar_rotate << ' ' << b_radar_names << ' ' << b_radar_dist << ' '
-          << b_radar_veh << ' ' << b_radar_auto << '\n';
+          << b_radar_veh << ' ' << b_radar_auto << ' ' << b_radar_overlay << ' ' << i_radar_x << ' ' << i_radar_y << '\n';
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
           << ' ' << b_instant_loot << ' ' << b_instant_unlock
@@ -780,7 +781,7 @@ namespace zx {
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
             } else if (key == "radar") {
                 Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom >> f_radar_opacity >> b_radar_map >> b_radar_rotate
-                  >> b_radar_names >> b_radar_dist >> b_radar_veh >> b_radar_auto;
+                  >> b_radar_names >> b_radar_dist >> b_radar_veh >> b_radar_auto >> b_radar_overlay >> i_radar_x >> i_radar_y;
             } else if (key == "world") {
                 Opt(s) >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
                   >> b_instant_loot >> b_instant_unlock >> b_battle_mode
@@ -1000,6 +1001,9 @@ namespace zx {
         s.radarDistances = b_radar_dist;
         s.radarVehicles = b_radar_veh;
         s.radarAutoMap = b_radar_auto;
+        s.radarOverlay = b_radar_overlay;
+        s.radarX = i_radar_x;
+        s.radarY = i_radar_y;
 
         // World ESP
         s.worldEsp = b_world;
@@ -1539,6 +1543,13 @@ namespace zx {
             if (b_radar) {
                 Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
                 Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
+                Check(T("Auf Spiel-Minimap legen", "Overlay the in-game minimap"), &b_radar_overlay,
+                      T("Zeichnet nur die Gegnerpunkte, ohne Fenster und Kartenbild, genau über die Minimap des Spiels. Größe, Zoom und Position so einstellen, dass die Punkte passen.",
+                        "Draws only the enemy dots, with no window or map image, right over the game's own minimap. Set size, zoom and position until the dots line up."));
+                if (b_radar_overlay) {
+                    Slider<int>(T("Position X", "Position X"), &i_radar_x, 0, 3840, "%d px");
+                    Slider<int>(T("Position Y", "Position Y"), &i_radar_y, 0, 2160, "%d px");
+                }
                 Slider<float>(T("Deckkraft", "Opacity"), &f_radar_opacity, 0.2f, 1.0f, "%.2f");
                 Check(T("Kartenbild als Hintergrund", "Map image background"), &b_radar_map);
                 Check(T("Mit Blickrichtung drehen (Minimap)", "Rotate with view (minimap)"), &b_radar_rotate);

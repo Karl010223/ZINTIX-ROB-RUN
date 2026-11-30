@@ -444,6 +444,7 @@ void Draw()
 
 	const auto& cfg = ConfigInstance.Radar;
 	const float radarSize = cfg.Size;
+	const bool overlay = cfg.OverlayMode;
 
 	// Restore the last on-screen placement, defaulting to the top-left corner
 	// where the in-game map is situated.
@@ -468,6 +469,11 @@ void Draw()
 	if (s_lastSizeSetting >= 0.f && s_lastSizeSetting != cfg.Size)
 		ImGui::SetNextWindowSize(ImVec2(radarSize + 16.f, radarSize + 36.f), ImGuiCond_Always);
 	s_lastSizeSetting = cfg.Size;
+	if (overlay) {
+		// Feste Lage genau ueber der Spiel-Minimap; Fenstergroesse = Radargroesse + Padding.
+		ImGui::SetNextWindowPos(ImVec2(static_cast<float>(cfg.OverlayX), static_cast<float>(cfg.OverlayY)), ImGuiCond_Always);
+		ImGui::SetNextWindowSize(ImVec2(radarSize + 8.f, radarSize + 8.f), ImGuiCond_Always);
+	}
 
 	const float op = std::clamp(cfg.Opacity, 0.0f, 1.0f);
 	const int bgAlpha = (int)(op * 220.f);
@@ -484,9 +490,13 @@ void Draw()
 	ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(18, 20, 30, titleAlpha));
 	ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(30, 120, 255, titleActiveAlpha));
 
-	if (!ImGui::Begin("Radar", &ConfigInstance.Radar.Enabled,
-		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-		ImGuiWindowFlags_NoCollapse))
+	ImGuiWindowFlags radarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+		ImGuiWindowFlags_NoCollapse;
+	if (overlay)
+		radarFlags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+			ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
+			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
+	if (!ImGui::Begin("Radar", &ConfigInstance.Radar.Enabled, radarFlags))
 	{
 		ImGui::End();
 		ImGui::PopStyleColor(4);
@@ -495,7 +505,7 @@ void Draw()
 	}
 
 	// Track the live placement so it is saved with the rest of the config.
-	{
+	if (!overlay) {
 		WindowPlacement& place = ConfigInstance.Overlay.RadarWindow;
 		const ImVec2 wp = ImGui::GetWindowPos();
 		const ImVec2 ws = ImGui::GetWindowSize();
@@ -518,7 +528,7 @@ void Draw()
 	ImDrawList* dl = ImGui::GetWindowDrawList();
 	dl->PushClipRect(radarMin, radarMax, true);
 
-	const bool drawMapTexture = (g_mapSRV != nullptr) && cfg.ShowMap;
+	const bool drawMapTexture = (g_mapSRV != nullptr) && cfg.ShowMap && !overlay;
 	if (drawMapTexture) {
 		if (cfg.RotateWithCamera && haveLocal) {
 			float worldW = cfg.WorldMaxX - cfg.WorldMinX;
@@ -579,7 +589,7 @@ void Draw()
 			}
 		}
 	}
-	else {
+	else if (!overlay) {
 		// Clean transparent/dark backing with range rings so the radar functions
 		// seamlessly whether overlaid on the in-game minimap or running standalone.
 		const int circleBgAlpha = (int)(op * 180.f);
@@ -596,7 +606,8 @@ void Draw()
 	}
 
 	const int ringBorderAlpha = std::clamp((int)(op * 120.f + 60.f), 60, 255);
-	dl->AddCircle(radarCenter, side * 0.5f, IM_COL32(40, 80, 160, ringBorderAlpha), 64, 2.f);
+	if (!overlay)
+		dl->AddCircle(radarCenter, side * 0.5f, IM_COL32(40, 80, 160, ringBorderAlpha), 64, 2.f);
 
 	if (haveLocal && snapshot) {
 		if (snapshot->world && snapshot->world->valid) {
@@ -693,7 +704,8 @@ void Draw()
 			}
 		}
 
-		// Local character center dot
+		// Local character center dot (die Spiel-Minimap zeichnet den eigenen Marker selbst)
+		if (!overlay) {
 		dl->AddCircleFilled(radarCenter, 5.f, IM_COL32(50, 220, 100, 255));
 		dl->AddCircle(radarCenter, 5.f, IM_COL32(0, 0, 0, 220), 0, 1.5f);
 
@@ -728,6 +740,7 @@ void Draw()
 		dl->AddTriangleFilled(tip, leftWing, rightWing, IM_COL32(50, 255, 120, 255));
 		dl->AddTriangle(tip, leftWing, rightWing, IM_COL32(0, 0, 0, 220), 1.5f);
 		dl->AddLine(radarCenter, tip, IM_COL32(50, 255, 120, 255), 2.0f);
+		}
 	}
 
 	dl->PopClipRect();
