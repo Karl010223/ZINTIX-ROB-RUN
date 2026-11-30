@@ -1325,8 +1325,7 @@ namespace zx {
             Slider<int>(T("Max. Distanz", "Max distance"), &i_maxdist, 0, 1000, "%d m");
             Check(T("Nur sichtbare Ziele", "Visible targets only"), &b_vischeck);
             Check(T("Teammates ignorieren", "Ignore teammates"), &b_ignore_team);
-            EndCard();
-            BeginCard("##c0_0_2", T("Ziel-Rollen", "Target roles"));
+            Label(T("Ziel-Rollen", "Target roles"));
             Check("Robber", &b_aim_robber);
             Check("Cops", &b_aim_police);
             Check(T("Zivilisten", "Civilians"), &b_aim_civil);
@@ -1351,18 +1350,8 @@ namespace zx {
             BeginCard("##c0_1_1", T("Status", "Status"));
             { const char* tx[] = { T("Nicht verbunden", "Not connected"), T("Verbinde…", "Connecting…"), T("Verbunden", "Connected") };
               Status("Aim-Device", settings.mouseOk ? 2 : 0, tx[settings.mouseOk ? 2 : 0]); }
-            if (!settings.mouseStatus.empty()) {
-                ImGui::TextDisabled("%s", settings.mouseStatus.c_str());
-            }
-            Label(T("Aim-Taste", "Aim key"));
-            RightAlign(ImGui::CalcTextSize(settings.aimKeyDown ? T("gedrückt", "held") : T("los", "idle")).x);
-            ImGui::TextDisabled("%s", settings.aimKeyDown ? T("gedrückt", "held") : T("los", "idle"));
-            Label(T("Ziel", "Target"));
-            char target[64];
-            if (settings.aimActive) snprintf(target, sizeof(target), "ID %d", settings.aimTargetId);
-            else snprintf(target, sizeof(target), "%s", T("keins", "none"));
-            RightAlign(ImGui::CalcTextSize(target).x);
-            ImGui::TextDisabled("%s", target);
+            if (!settings.mouseStatus.empty()) ImGui::TextDisabled("%s", settings.mouseStatus.c_str());
+            Status(T("Aim-Taste", "Aim key"), settings.aimKeyDown ? 2 : 0, settings.aimKeyDown ? T("gedrückt", "held") : T("los", "idle"));
             EndCard();
             ImGui::EndTable();
         }
@@ -1428,15 +1417,15 @@ namespace zx {
             }
             Check(T("Sparmodus (schwacher PC)", "Low-spec mode"), &b_low_spec);
             EndCard();
-            BeginCard("##c1_1_arrows", T("Snaplines & Pfeile", "Snaplines & arrows"));
+            BeginCard("##c1_1_1", T("Radar & Pfeile", "Radar & arrows"));
+            Check("2D-Radar", &b_radar);
+            if (b_radar) {
+                Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
+                Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
+            }
             Label(T("Snapline-Ursprung", "Snapline origin")); { const char* it[] = { T("Unten", "Bottom"), T("Mitte", "Center"), T("Oben", "Top") }; Segment("##i_snap_origin", &i_snap_origin, it, IM_ARRAYSIZE(it)); }
             Slider<float>(T("Pfeil-Radius", "Arrow radius"), &f_offscreen_radius, 100.0f, 600.0f, "%.0f px");
             Color(T("Pfeil-Farbe", "Arrow color"), col_offscreen);
-            EndCard();
-            BeginCard("##c1_1_1", "Radar");
-            Check("2D-Radar", &b_radar);
-            Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
-            Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
             EndCard();
             ImGui::EndTable();
         }
@@ -1510,32 +1499,11 @@ namespace zx {
         }
     }
 
-    // ── Tab: Miscellaneous ─────────────────────────────────────
-    inline void Tab3() {
-        if (ImGui::BeginTable("##cols3", 2, ImGuiTableFlags_None)) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            BeginCard("##c3_0_0", "Interface");
-            Keybind(T("Menü-Taste", "Menu key"), &key_menu);
-            Keybind(T("Panic-Taste (alles an/aus)", "Panic key (toggle all)"), &key_panic);
-            Check("Watermark", &b_watermark);
-            Check(T("FPS-Anzeige", "FPS counter"), &b_show_fps);
-            EndCard();
-            ImGui::TableSetColumnIndex(1);
-            BeginCard("##c3_1_0", T("Sprache & Theme", "Language & theme"));
-            Combo(T("Sprache", "Language"), &i_lang, i_lang_items, IM_ARRAYSIZE(i_lang_items));
-            { static int lastTheme = -1;
-              Combo(T("Akzentfarbe", "Accent color"), &i_theme, i_theme_items, IM_ARRAYSIZE(i_theme_items));
-              if (i_theme != lastTheme) { lastTheme = i_theme; ApplyStyle(); } }
-            EndCard();
-            ImGui::EndTable();
-        }
-    }
-
-    // ── Tab: DMA ───────────────────────────────────────────────
-    inline void Tab4(crown::EspSettings& settings, bool dmaError) {
+    // ── Tab: System (DMA, Overlay, Device, Config) ────────────
+    inline void Tab3(crown::EspSettings& settings, bool dmaError) {
         static int lastDmaDevice = -1;
-        if (ImGui::BeginTable("##cols4", 2, ImGuiTableFlags_None)) {
+        static int lastProfile = 0;
+        if (ImGui::BeginTable("##cols3", 2, ImGuiTableFlags_None)) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
             BeginCard("##c4_0_0", T("DMA-Verbindung", "DMA connection"));
@@ -1552,14 +1520,6 @@ namespace zx {
             Slider<int>("Update-Rate", &i_dma_rate, 30, 500, "%d Hz");
             if (Button(T("DMA neu verbinden", "Reconnect DMA"), 1)) { settings.requestDmaReconnect = true; }
             EndCard();
-            BeginCard("##c4_0_1", "Overlay");
-            Combo(T("Bildschirm", "Monitor"), &i_overlay_monitor, i_monitor_items, i_monitor_count);
-            Label(T("Overlay-Modus", "Overlay mode")); { const char* it[] = { "Fuser", "2. Monitor", T("Fenster", "Window") }; Segment("##i_overlay_mode", &i_overlay_mode, it, IM_ARRAYSIZE(it)); }
-            Slider<int>("Overlay FPS", &i_fps, 30, 360, "%d");
-            Check("VSync", &b_vsync);
-            Check("Streamproof", &b_overlay_streamproof);
-            EndCard();
-            ImGui::TableSetColumnIndex(1);
             BeginCard("##c4_1_0", T("Aim-Device", "Aim device"));
             { const char* tx[] = { T("Nicht gefunden", "Not found"), T("Verbindet…", "Connecting…"), T("Verbunden", "Connected") }; Status("Device Status", i_aimdev_state, tx[i_aimdev_state < 0 ? 0 : (i_aimdev_state > 2 ? 2 : i_aimdev_state)]); }
             { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", T("Keins", "None"), "Makcu Controller-FW" };
@@ -1576,6 +1536,33 @@ namespace zx {
             Check(T("FOV aus dem Spiel", "FOV from the game"), &b_use_game_fov);
             Slider<int>("In-Game FOV", &i_game_fov, 30, 120, "%d °");
             EndCard();
+            BeginCard("##c5_0_0", T("Profil & Config", "Profile & config"));
+            Combo("Profil", &i_profile, i_profile_items, IM_ARRAYSIZE(i_profile_items));
+            if (i_profile != lastProfile) { lastProfile = i_profile; ApplyProfile(i_profile); }
+            Input(T("Config-Name", "Config name"), s_cfgname, sizeof(s_cfgname));
+            if (Button(T("Config speichern", "Save config"), 1)) { SaveConfig(); }
+            if (Button(T("Config laden", "Load config"))) { LoadConfig(); }
+            ImGui::TextDisabled("%s", "Zintix · Rob Run");
+            if (Button("Unload", 2)) { settings.requestUnload = true; }
+            EndCard();
+            ImGui::TableSetColumnIndex(1);
+            BeginCard("##c4_0_1", "Overlay");
+            Combo(T("Bildschirm", "Monitor"), &i_overlay_monitor, i_monitor_items, i_monitor_count);
+            Label(T("Overlay-Modus", "Overlay mode")); { const char* it[] = { "Fuser", "2. Monitor", T("Fenster", "Window") }; Segment("##i_overlay_mode", &i_overlay_mode, it, IM_ARRAYSIZE(it)); }
+            Slider<int>("Overlay FPS", &i_fps, 30, 360, "%d");
+            Check("VSync", &b_vsync);
+            Check("Streamproof", &b_overlay_streamproof);
+            EndCard();
+            BeginCard("##c3_0_0", T("Oberfläche", "Interface"));
+            Keybind(T("Menü-Taste", "Menu key"), &key_menu);
+            Keybind(T("Panic-Taste (alles an/aus)", "Panic key (toggle all)"), &key_panic);
+            Check("Watermark", &b_watermark);
+            Check(T("FPS-Anzeige", "FPS counter"), &b_show_fps);
+            Combo(T("Sprache", "Language"), &i_lang, i_lang_items, IM_ARRAYSIZE(i_lang_items));
+            { static int lastTheme = -1;
+              Combo(T("Akzentfarbe", "Accent color"), &i_theme, i_theme_items, IM_ARRAYSIZE(i_theme_items));
+              if (i_theme != lastTheme) { lastTheme = i_theme; ApplyStyle(); } }
+            EndCard();
             BeginCard("##c4_1_2", T("Web-Menü", "Web menu"));
             { const int ws = !b_web_enable ? 0 : (web_connected.load() ? 2 : 1);
               Status("Status", ws, web_status); }
@@ -1588,28 +1575,6 @@ namespace zx {
             ImGui::EndTable();
         }
         (void)dmaError;
-    }
-
-    // ── Tab: Configuration ─────────────────────────────────────
-    inline void Tab5(crown::EspSettings& settings) {
-        static int lastProfile = 0;
-        if (ImGui::BeginTable("##cols5", 2, ImGuiTableFlags_None)) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            BeginCard("##c5_0_0", "Profile");
-            Combo("Profil", &i_profile, i_profile_items, IM_ARRAYSIZE(i_profile_items));
-            if (i_profile != lastProfile) { lastProfile = i_profile; ApplyProfile(i_profile); }
-            Input(T("Config-Name", "Config name"), s_cfgname, sizeof(s_cfgname));
-            if (Button(T("Config speichern", "Save config"), 1)) { SaveConfig(); }
-            if (Button(T("Config laden", "Load config"))) { LoadConfig(); }
-            EndCard();
-            ImGui::TableSetColumnIndex(1);
-            BeginCard("##c5_1_0", "Info");
-            ImGui::TextDisabled("%s", "Zintix · Rob Run");
-            if (Button("Unload", 2)) { settings.requestUnload = true; }
-            EndCard();
-            ImGui::EndTable();
-        }
     }
 
     // ── Menü ────────────────────────────────────────────────────
@@ -1807,7 +1772,7 @@ namespace zx {
         static bool webStarted = false;
         if (!webStarted) { webStarted = true; WebStart(); }
         g_lang = i_lang;
-        const char* const tabs[] = { "Aimbot", "Visuals", T("World-ESP", "World ESP"), "Miscellaneous", "DMA", "Configuration" };
+        const char* const tabs[] = { "Aimbot", "Visuals", T("World-ESP", "World ESP"), "System" };
         ImGui::SetNextWindowSize(ImVec2(1000.0f, 620.0f), ImGuiCond_FirstUseEver);
         ImGui::Begin("Zintix", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar);
         Header(tabs, IM_ARRAYSIZE(tabs), &tab);
@@ -1817,9 +1782,7 @@ namespace zx {
             case 0: Tab0(settings); break;
             case 1: Tab1(); break;
             case 2: Tab2(); break;
-            case 3: Tab3(); break;
-            case 4: Tab4(settings, dmaError); break;
-            case 5: Tab5(settings); break;
+            case 3: Tab3(settings, dmaError); break;
         }
         ImGui::EndChild();
         ImGui::End();
