@@ -3905,7 +3905,11 @@ static void UpdateInternal()
                                 // plausible Hoechstgeschwindigkeit begrenzen, damit
                                 // die Box in der richtigen Richtung weiterlaeuft,
                                 // ohne bei einem Messausreisser ueberzuschiessen.
-                                constexpr float kMaxSpeed = 22.0f;
+                                // Zu Fuss reichen 22 m/s; im Fahrzeug (bis zur
+                                // Teleport-Grenze von 50 m/s oben) wuerde die Kappe
+                                // die Geschwindigkeit schon bei ~80 km/h abschneiden
+                                // und das ESP hinge dem Auto hinterher.
+                                const float kMaxSpeed = entity.inVehicle ? 48.0f : 22.0f;
                                 if (sp2 > kMaxSpeed * kMaxSpeed) {
                                     const float scale = kMaxSpeed / std::sqrt(sp2);
                                     raw.x *= scale; raw.y *= scale; raw.z *= scale;
