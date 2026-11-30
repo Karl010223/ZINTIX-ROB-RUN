@@ -1045,11 +1045,35 @@ void DrawPlayers()
 			}
 		}
 
+		// Zu wenige benannte Gelenke (Layout ungueltig, nur Rueckfall-Segmente):
+		// dann zeichnet das Strichmaennchen nur ein Stueck Koerper.  In dem Fall
+		// wird fuer diesen Gegner das Segment-Skelett gezeichnet -- ein ganzer
+		// Koerper, auch wenn er etwas dichter aussieht.
+		int jointCount = 0;
+		for (int i = 0; i < 16; ++i) if (jOk[i]) ++jointCount;
+		const bool useRigFallback = pcfg.Skeleton && pcfg.SkeletonStyle == 1 &&
+			jointCount < 8 && ent.bones.size() >= 20;
+		{
+			static std::uint64_t s_dLog = 0;
+			static int s_n = 0, s_h[4] = {}, s_rig = 0, s_veh = 0, s_vehLow = 0;
+			++s_n;
+			++s_h[jointCount >= 16 ? 3 : (jointCount >= 12 ? 2 : (jointCount >= 8 ? 1 : 0))];
+			if (useRigFallback) ++s_rig;
+			if (ent.inVehicle) { ++s_veh; if (jointCount < 12) ++s_vehLow; }
+			if (s_dLog == 0) s_dLog = frameNowMs;
+			if (frameNowMs - s_dLog >= 1000) {
+				DLOG("ESP-Skelett/s: %d Zeichnungen | Gelenke 16:%d 12-15:%d 8-11:%d <8:%d | Segment-Ersatz:%d | im Fahrzeug:%d (davon <12 Gelenke:%d)",
+					s_n, s_h[3], s_h[2], s_h[1], s_h[0], s_rig, s_veh, s_vehLow);
+				s_dLog = frameNowMs; s_n = s_rig = s_veh = s_vehLow = 0;
+				for (int& h : s_h) h = 0;
+			}
+		}
+
 		// Vereinfachtes Strichmaennchen aus den benannten Gelenken statt des
 		// vollen Rigs.  Das Rig zeichnet jeden Wirbel und jeden Finger mit und
 		// wirkt unruhig; hier sind es 13 klare Linien, und die Box wird aus
 		// denselben Punkten gebildet, damit sie eng anliegt.
-		if (pcfg.SkeletonStyle == 1 && pcfg.Skeleton)
+		if (pcfg.SkeletonStyle == 1 && pcfg.Skeleton && !useRigFallback)
 		{
 			ImU32 segCol = pcfg.SkeletonUseColour
 				? Esp::ScaleAlpha(Esp::D2DColorToImU32(pcfg.SkeletonColour), alphaMult)
@@ -1104,7 +1128,7 @@ void DrawPlayers()
 			// Volles Rig nur im Stil 0; das Skelett gilt in jeder Entfernung.
 			// Die Schleife laeuft trotzdem weiter, wenn die Box noch Grenzen
 			// braucht -- sonst stuende die Beschriftung im Nichts.
-			const bool drawFullRig = pcfg.SkeletonStyle == 0 && pcfg.Skeleton;
+			const bool drawFullRig = (pcfg.SkeletonStyle == 0 && pcfg.Skeleton) || useRigFallback;
 			if (!drawFullRig && boxValid) break;
 
 			if (!IsValidBoneSegment(seg.a, seg.b, entPos))
