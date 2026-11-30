@@ -849,9 +849,37 @@ bool BuildLayoutFromView(U view, const Read& read, RigLayout& out)
 
 static bool BuildPoseOutput(const RigLayout& layout, std::vector<TRS>& local,
     std::vector<BoneSegment>& out, BonePoints* points, BoneLocal* localOut,
-    Matrix4x4* worldMatricesOut = nullptr, PoseStats* stats = nullptr)
+    Matrix4x4* worldMatricesOut = nullptr, PoseStats* stats = nullptr,
+    const BoneLocal* prevLocal = nullptr)
 {
     const int count = layout.count;
+
+    // Ein einzelner kaputt gelesener Knochen (DMA-Lesefehler mitten im Frame)
+    // wuerde sonst alle Kinder mitreissen: die Kette bricht ab, und es bleibt
+    // ein halbes Skelett.  Statt den Teilbaum zu verwerfen, wird so ein Knochen
+    // durch seinen Wert aus der letzten guten Pose ersetzt -- ein Frame alter
+    // Wert ist unsichtbar, ein fehlender Arm oder Oberkoerper nicht.  Nur bei
+    // wenigen Ausfaellen (<= 25 %); bricht mehr weg, ist der Puffer als Ganzes
+    // unbrauchbar und wird wie bisher behandelt.
+    if (prevLocal) {
+        auto bad = [](const TRS& t) {
+            const float n = t.q.x*t.q.x+t.q.y*t.q.y+t.q.z*t.q.z+t.q.w*t.q.w;
+            return !Finite(t.p) || !Finite(t.s) || !std::isfinite(n) || n < 0.5f || n > 1.5f;
+        };
+        int nBad = 0;
+        for (int b = 0; b < count; ++b) if (bad(local[b])) ++nBad;
+        if (nBad > 0 && nBad * 4 <= count) {
+            for (int b = 0; b < count; ++b) {
+                if (!bad(local[b])) continue;
+                const BoneLocal& pl = prevLocal[b];
+                TRS t{};
+                t.p = pl.position; t.s = pl.scale;
+                t.q = { pl.rotation[0], pl.rotation[1], pl.rotation[2], pl.rotation[3] };
+                if (!bad(t)) local[b] = t;
+            }
+        }
+    }
+
     std::vector<unsigned char> boneValid(static_cast<std::size_t>(count), 0);
     for (int b = 0; b < count; ++b) {
         auto& t = local[b];
@@ -1089,7 +1117,7 @@ bool ProcessPoseData(const RigLayout& layout, const void* poseData,
     std::size_t poseSize, std::vector<BoneSegment>& out,
     BonePoints* points, BoneLocal* localOut,
     Matrix4x4* worldMatricesOut,
-    PoseStats* stats)
+    PoseStats* stats, const BoneLocal* prevLocal)
 {
     const int count = layout.count;
     if (!poseData || count < 2 ||
@@ -1101,7 +1129,7 @@ bool ProcessPoseData(const RigLayout& layout, const void* poseData,
 
     std::vector<TRS> local(static_cast<std::size_t>(count));
     std::memcpy(local.data(), poseData, static_cast<std::size_t>(count) * sizeof(TRS));
-    return BuildPoseOutput(layout, local, out, points, localOut, worldMatricesOut, stats);
+    return BuildPoseOutput(layout, local, out, points, localOut, worldMatricesOut, stats, prevLocal);
 }
 
 std::vector<BoneSegment> BuildFromView(U view, const Read& read)

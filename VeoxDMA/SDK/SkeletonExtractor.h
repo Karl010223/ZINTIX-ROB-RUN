@@ -132,7 +132,8 @@ bool ProcessPoseData(const RigLayout& layout, const void* poseData,
     std::size_t poseSize, std::vector<BoneSegment>& out,
     BonePoints* points = nullptr, BoneLocal* localOut = nullptr,
     Matrix4x4* worldMatricesOut = nullptr,
-    PoseStats* stats = nullptr);
+    PoseStats* stats = nullptr,
+    const BoneLocal* prevLocal = nullptr);  // letzte gute Pose: ersetzt einzelne kaputt gelesene Knochen
 
 // Returns the byte size of the pose buffer needed for a layout.
 inline std::size_t PoseDataSize(const RigLayout& layout) {

@@ -3776,7 +3776,9 @@ static void UpdateInternal()
                 bool sampled = Skeleton::ProcessPoseData(rig.layout,
                     poseBuf.data() + w.poseOffset, w.poseSize,
                     tmpBones, &tmpPoints, tmpLocal.data(),
-                    tmpWorld.data(), &pst);
+                    tmpWorld.data(), &pst,
+                    (rig.prevLocalValid && rig.prevLocal.size() == tmpLocal.size())
+                        ? rig.prevLocal.data() : nullptr);
 
                 if (sampled) {
                     ++poseScatterOkAcc;
