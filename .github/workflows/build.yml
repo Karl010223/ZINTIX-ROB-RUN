@@ -1,13 +1,8 @@
 name: Build & Post to Discord
 
 on:
-  push:
-    branches: [master, main]
-    paths:
-      - 'VeoxDMA/**'
-      - 'OrbitResources/**'
-      - 'VeoxDMA.sln'
-      - 'publish.ps1'
+  # Push-Trigger entfernt: zintix-build.yml baut und postet bei jedem Push.
+  # Zwei Workflows auf denselben Push haben zwei EXEs in Discord erzeugt.
   workflow_dispatch:
     inputs:
       note:
