@@ -52,6 +52,9 @@ static void SetStage(const char* stage)
 	g_stage.store(stage, std::memory_order_release);
 }
 
+// Fuer Dateien, die DebugLog.h nicht einbinden koennen (UI/ZintixBridge.cpp).
+void ZxLogLine(const char* line) { DLOG("%s", line); }
+
 void VeoxSetStage(const char* stage)
 {
 	SetStage(stage);

@@ -15,7 +15,6 @@
 // among them NativeEspCamera and PoseSmoothing, which is what keeps the
 // projection stable while turning.
 
-#include "DebugLog.h"
 #include "ZintixMenu.h"
 // Backdrop.h zieht ein nacktes <Windows.h> herein; zusammen mit winsock2 aus
 // anderen Headern gibt das C2011 auf sockaddr, weil diese Datei ohne den
@@ -48,6 +47,8 @@ void SetMonitor(int index);
 namespace Keyboard { bool IsReady(); }
 // Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
 #include "Aim/SilentAim.h"
+// In Main.cpp definiert (DebugLog.h baut hier ohne vorkompilierten Header nicht).
+void ZxLogLine(const char* line);
 namespace RobRunReader { int WriteCapableState(); }
 
 void RequestReattach();
@@ -441,7 +442,9 @@ void RefreshStatus(crown::EspSettings& s) {
         static int lastState = -1; static std::string lastErr;
         if (static_cast<int>(st.state) != lastState || st.error != lastErr) {
             lastState = static_cast<int>(st.state); lastErr = st.error;
-            DLOG("Aim-Geraet: Zustand=%d Endpunkt='%s' Fehler='%s'", lastState, st.endpoint.c_str(), st.error.c_str());
+            char buf[512];
+            snprintf(buf, sizeof(buf), "Aim-Geraet: Zustand=%d Endpunkt='%s' Fehler='%s'", lastState, st.endpoint.c_str(), st.error.c_str());
+            ZxLogLine(buf);
         }
     }
     switch (st.state) {
