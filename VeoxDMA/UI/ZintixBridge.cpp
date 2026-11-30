@@ -253,6 +253,7 @@ void PushToVeox(const crown::EspSettings& s) {
         a.HardwareGain = (sp <= 65.0f) ? (0.25f + (sp / 65.0f) * 0.75f)
                                        : (1.0f + ((sp - 65.0f) / 35.0f) * 1.0f);
     }
+    a.HardLock = s.aim.hardLock;
     a.TargetBone = s.aim.bone;
     a.TargetPriority = s.aim.priority;
     a.MaxDistance = s.aim.maxDistance;

@@ -1273,7 +1273,7 @@ void Tick()
                     : 0.f;
                 float extra = 0.f;
                 if (cfg.Prediction) {
-                    extra = std::min(0.065f, responseMs * 0.001f);
+                    extra = std::min(ent.inVehicle ? 0.09f : 0.065f, responseMs * (ent.inVehicle ? 1.5f : 1.f) * 0.001f);   // Fahrzeuge: mehr Vorhalt
                     extra = std::min(extra, (ent.inVehicle ? 1.5f : 0.55f) / sp);
                     extra *= std::clamp(static_cast<float>(cfg.PredictionStrength) / 100.f, 0.f, 2.f);
                 }
@@ -1336,7 +1336,9 @@ void Tick()
             if (!std::isfinite(score)) score = 9999.f;
         }
 
-        if (ent.entityId == g_lastTarget) score *= 0.75f;
+        // Das aktuelle Ziel behaelt seinen Vorsprung: normal 25 %, bei "Ziel halten"
+        // 45 %.  So springt die Kamera nicht zwischen zwei nahen Gegnern.
+        if (ent.entityId == g_lastTarget) score *= cfg.HardLock ? 0.55f : 0.75f;
         if (!found || score < bestScore) {
             found = true;
             bestId = ent.entityId;

@@ -56,6 +56,7 @@ struct AimSettings {
     int  silentMissChance = 0;
     bool targetHighlight = false;  // aktuelles Ziel markieren
     bool crosshair = false;        // eigenes Fadenkreuz in der Mitte
+    bool hardLock = false;         // Ziel halten, auch ausserhalb des FOV
 
     int key = 0x05;  // VK_XBUTTON1 (mouse 4)
     bool toggle = false;

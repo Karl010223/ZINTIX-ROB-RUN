@@ -45,6 +45,7 @@ namespace zx {
     inline int   i_smooth_mode = 0;
     inline const char* const i_smooth_mode_items[] = { "Advanced", "Basic", "Aim path" };
     inline float f_curve[25] = {};
+    inline bool  b_hardlock = false;
     inline int   i_aimspeed = 80;
     inline int   i_smooth = 25;
     inline int   i_priority = 0;
@@ -636,7 +637,7 @@ namespace zx {
           << i_maxdist << ' ' << b_vischeck << ' ' << b_ignore_team << ' '
           << b_aim_robber << ' ' << b_aim_civil << ' ' << b_aim_police << ' '
           << b_aim_prisoner << ' ' << b_aim_unknown
-          << ' ' << i_aim_mode << ' ' << b_target_hl << ' ' << b_crosshair << '\n';
+          << ' ' << i_aim_mode << ' ' << b_target_hl << ' ' << b_crosshair << ' ' << b_hardlock << '\n';
         f << "esp " << b_esp << ' ' << b_esp_box << ' ' << b_esp_skel << ' ' << b_esp_name
           << ' ' << b_esp_dist << ' ' << b_esp_health << ' ' << b_esp_snap
           << ' ' << b_pose_smooth << ' ' << f_pose_alpha
@@ -760,7 +761,7 @@ namespace zx {
                   >> i_smooth >> i_priority >> b_bones[0] >> b_bones[1] >> b_bones[2] >> b_bones[3]
                   >> i_maxdist >> b_vischeck >> b_ignore_team
                   >> b_aim_robber >> b_aim_civil >> b_aim_police
-                  >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode >> b_target_hl >> b_crosshair;
+                  >> b_aim_prisoner >> b_aim_unknown >> i_aim_mode >> b_target_hl >> b_crosshair >> b_hardlock;
             } else if (key == "esp") {
                 Opt(s) >> b_esp >> b_esp_box >> b_esp_skel >> b_esp_name >> b_esp_dist >> b_esp_health
                   >> b_esp_snap >> b_pose_smooth >> f_pose_alpha
@@ -939,6 +940,7 @@ namespace zx {
         s.aim.aimUnknown = b_aim_unknown;
         s.aim.speed = i_aimspeed;
         s.aim.smoothness = i_smooth;
+        s.aim.hardLock = b_hardlock;
         s.aim.smoothMode = i_smooth_mode;  // ohne Control, nur fuer das Config-Format
         s.fovCircle = b_draw_fov;
 
@@ -1425,8 +1427,21 @@ namespace zx {
             // Aim-Staerke ist countsPerPixel: wie stark ein Pixel Zielfehler
             // ausschlaegt (Mauszaehler bzw. Stickauslenkung beim Controller-FW).
             // Zu hoch heisst Ueberschwingen und zitternde Kamera.  65 % = 1.0.
+            { // Lock-Profil: setzt Staerke, Glaettung, FOV und "Ziel halten" auf einmal.
+              const char* it[] = { T("Profil wählen…", "Pick a profile…"), "Legit", "Normal", T("Hart", "Hard") };
+              int sel = 0;
+              if (Combo(T("Lock-Profil", "Lock profile"), &sel, it, IM_ARRAYSIZE(it),
+                        T("Legit: sanft und klein. Normal: ausgewogen. Hart: schnell, enger FOV-Bonus und Ziel wird gehalten.",
+                          "Legit: soft and small. Normal: balanced. Hard: fast, wider FOV and the target is held.")) && sel > 0) {
+                  if (sel == 1)      { i_aimspeed = 45;  i_smooth = 45; i_aim_fov = 20; b_hardlock = false; }
+                  else if (sel == 2) { i_aimspeed = 80;  i_smooth = 25; i_aim_fov = 35; b_hardlock = false; }
+                  else               { i_aimspeed = 100; i_smooth = 8;  i_aim_fov = 50; b_hardlock = true; }
+              } }
             Slider<int>(T("Aim-Stärke", "Aim strength"), &i_aimspeed, 0, 100, "%d%%");
             Slider<int>(T("Glättung", "Smoothness"), &i_smooth, 1, 100, "%d%%");
+            Check(T("Ziel halten", "Hold target"), &b_hardlock,
+                  T("Bleibt am Gegner, auch wenn er kurz aus dem FOV läuft, und wechselt nicht zu einem anderen.",
+                    "Stays on the enemy even if they briefly leave the FOV and does not switch targets."));
             {
                 // Antwortzeit wie Aim::ResponseForSmoothness: 6 + 5 * (1 + s*9) ms.
                 const float sm = std::clamp((static_cast<float>(i_smooth) - 1.f) / 99.f, 0.f, 1.f);
