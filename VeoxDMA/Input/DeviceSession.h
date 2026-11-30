@@ -10,7 +10,7 @@
 
 namespace Base::Hardware {
 using Clock = std::chrono::steady_clock;
-enum class DeviceKind : int { Off = 0, KmboxUsb = 3, KmboxNet = 4, Makcu = 5, Controller = 6, Ferrum = 7, Medius = 8, KmboxNbPro = 9 };
+enum class DeviceKind : int { Off = 0, KmboxUsb = 3, KmboxNet = 4, Makcu = 5, Controller = 6, Ferrum = 7, Medius = 8, KmboxNbPro = 9, MakcuPad = 10 };
 inline constexpr bool IsNetworkDevice(DeviceKind kind) {
     return kind == DeviceKind::KmboxNet || kind == DeviceKind::KmboxNbPro;
 }
@@ -28,8 +28,15 @@ struct DeviceConfig {
     bool ferrumController = false;
     bool operator==(const DeviceConfig&) const = default;
 };
+// Makcu mit der Community-Controller-Firmware (km.move wird dort zum rechten
+// Stick).  Teilt sich mit dem Controller-Modus den Stick-Pfad der Session,
+// aber nicht dessen Protokoll.
+inline bool IsMakcuPad(DeviceKind kind) { return kind == DeviceKind::MakcuPad; }
 inline bool UsesController(const DeviceConfig& c) {
     return c.kind == DeviceKind::Controller || (c.kind == DeviceKind::Ferrum && c.ferrumController);
+}
+inline bool UsesStick(const DeviceConfig& c) {
+    return UsesController(c) || c.kind == DeviceKind::MakcuPad;
 }
 struct PortInfo { std::string port, name, identity; };
 struct PhysicalInput {
@@ -104,6 +111,9 @@ private:
     std::unique_ptr<Impl> impl;
 };
 DeviceSession& Session();
+// Art des zuletzt verbundenen Geraets, ohne Sperre und ohne Statuskopie
+// (wird vom Aim-Thread im Takt abgefragt).
+DeviceKind ActiveKind();
 bool Ready(int device = -1);
 bool MouseDown(int vk, bool& down);
 const char* StateLabel(LinkState);

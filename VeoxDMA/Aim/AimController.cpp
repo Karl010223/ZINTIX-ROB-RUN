@@ -47,7 +47,11 @@ const int kKeys[] = {
     'Q',             // 15: Q
     'X',             // 16: X
     'Z',             // 17: Z
-    0                // 18: Always
+    0x100C,          // 18: Controller LB (CTL_VK_LB)
+    0x100D,          // 19: Controller RB (CTL_VK_RB)
+    0x1009,          // 20: Controller L3 (CTL_VK_L3)
+    0x100A,          // 21: Controller R3 (CTL_VK_R3)
+    0                // 22: Always
 };
 const char* const kKeyNames[] = {
     "Right Mouse",
@@ -68,6 +72,10 @@ const char* const kKeyNames[] = {
     "Q",
     "X",
     "Z",
+    "Controller LB",
+    "Controller RB",
+    "Controller L3",
+    "Controller R3",
     "Always"
 };
 constexpr int kKeyCount = static_cast<int>(sizeof(kKeys) / sizeof(kKeys[0]));
@@ -130,7 +138,9 @@ bool Held(int keyIndex, const char** source)
     // keyboard was hiding a working device/host input: IsReady() only proves
     // the bitmap address was readable once, not that it points at this
     // session, so IsKeyDown() can legitimately stay false forever.
-    if (Keyboard::IsReady() &&
+    // Controller-Tasten (0x1001..) gibt es nur beim Aim-Geraet.
+    const bool controllerKey = vk >= 0x1000;
+    if (!controllerKey && Keyboard::IsReady() &&
         Keyboard::IsKeyDown(static_cast<std::uint32_t>(vk))) {
         if (source) *source = "DMA keyboard";
         return true;
@@ -150,7 +160,7 @@ bool Held(int keyIndex, const char** source)
         return false;
     };
 
-    if (isHostDown(vk)) {
+    if (!controllerKey && isHostDown(vk)) {
         if (source) *source = "host keyboard";
         return true;
     }
@@ -1591,13 +1601,27 @@ void Tick()
         std::clamp(cfg.HardwareGain, 0.25f, 5.f);
     settings.maxCountsPerSecond = 24000.f;
 
+    // Makcu mit Controller-Firmware: Das Geraet bekommt keine Mauszaehler,
+    // sondern eine Stickauslenkung (+-32767), die das Spiel als Drehgeschwindigkeit
+    // liest.  Die Regelschleife bleibt dieselbe (Pixelfehler -> Antwortzeit), nur
+    // die Einheit ist eine andere: Stickeinheiten je Pixel Fehler.  1200 ergibt bei
+    // typischen 5-60 px Fehler einen Ausschlag von etwa 5-40 %; HardwareGain
+    // ("Aim-Staerke") skaliert das.  Der Deckel wird von der Session auf +-32767
+    // gesetzt, daher hier kein eigener Zaehlerdeckel.
+    const bool pad = Base::Hardware::ActiveKind() == Base::Hardware::DeviceKind::MakcuPad;
+    if (pad) {
+        settings.countsPerPixelX = settings.countsPerPixelY =
+            1200.f * std::clamp(cfg.HardwareGain, 0.25f, 5.f);
+        settings.maxCountsPerSecond = 1.0e7f;
+    }
+
     Base::Hardware::MotionIntent intent;
     intent.value = { dx, dy };
     intent.settings = settings;
     intent.target = static_cast<std::uint64_t>(bestId);
     intent.observation = ++g_observation;
     intent.error = true;
-    intent.intervalMs = 6;
+    intent.intervalMs = pad ? 8 : 6;
     intent.expires = Base::Hardware::Clock::now() + std::chrono::milliseconds(50);
     if (Base::Hardware::Session().Submit(Base::Hardware::Source::Aim, intent)) {
         g_wasAiming = true;

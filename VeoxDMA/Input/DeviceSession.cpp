@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "DeviceSession.h"
+#include "CtlState.h"
 #include <array>
 #include <atomic>
 #include <condition_variable>
@@ -24,7 +25,7 @@ bool ValidIpv4(const std::string& value) {
 }
 std::string Validate(const DeviceConfig& c) {
     const int kind = int(c.kind);
-    if (kind < 3 || kind > 9) return "Choose a hardware device.";
+    if (kind < 3 || kind > 10) return "Choose a hardware device.";
     if (IsNetworkDevice(c.kind)) {
         if (!ValidIpv4(c.ip) || c.mac.empty() || c.mac.size() > 8
             || c.mac.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
@@ -181,8 +182,8 @@ struct DeviceSession::Impl {
                 if (ok && outputCurrent()) ok = backend->SetControl(release);
             if (ok && haveControl && outputCurrent()) ok = backend->SetControl(control);
             if (ok && test && outputCurrent()) {
-                ok = backend->Neutralize() && backend->TestMove(UsesController(c) ? 5000 : 25, 0, UsesController(c));
-                if (ok && UsesController(c)) ok = backend->Move(0, 0, true);
+                ok = backend->Neutralize() && backend->TestMove(UsesStick(c) ? 5000 : 25, 0, UsesStick(c));
+                if (ok && UsesStick(c)) ok = backend->Move(0, 0, true);
                 std::lock_guard lock(mutex);
                 if (outputCurrent() && status.test == OutputResult::Accepted)
                     status.test = !ok ? OutputResult::Failed
@@ -201,7 +202,7 @@ struct DeviceSession::Impl {
             const int exclusive = local[size_t(Source::Preview)].active ? int(Source::Preview)
                 : local[size_t(Source::Mortar)].active ? int(Source::Mortar) : -1;
             AimMotion::Vec2 sum{};
-            const bool stick = UsesController(c);
+            const bool stick = UsesStick(c);
             unsigned activeSources = 0;
             bool axes = false, any = false;
             std::array<AimMotion::Vec2, sourceCount> contributions{};
@@ -291,8 +292,11 @@ struct DeviceSession::Impl {
 };
 DeviceSession::DeviceSession(std::unique_ptr<DeviceBackend> b) : impl(std::make_unique<Impl>(std::move(b))) {}
 DeviceSession::~DeviceSession() { Shutdown(); }
+static std::atomic<int> g_activeKind{0};
+DeviceKind ActiveKind() { return DeviceKind(g_activeKind.load(std::memory_order_relaxed)); }
 bool DeviceSession::Connect(const DeviceConfig& c) {
     const auto error = Validate(c);
+    g_activeKind.store(error.empty() ? int(c.kind) : 0, std::memory_order_relaxed);
     std::lock_guard lock(impl->mutex);
     if (error.empty() && impl->wanted && impl->config == c) return true;
     impl->ClearOutput(); impl->config = c; impl->wanted = error.empty();
@@ -301,6 +305,7 @@ bool DeviceSession::Connect(const DeviceConfig& c) {
     impl->status.error = error; impl->Start(); impl->wake.notify_all(); return error.empty();
 }
 void DeviceSession::Disconnect() {
+    g_activeKind.store(0, std::memory_order_relaxed);
     std::lock_guard lock(impl->mutex);
     impl->wanted = false; impl->ClearOutput(); ++impl->generation;
     impl->status = {}; impl->status.generation = impl->generation; impl->wake.notify_all();
@@ -360,6 +365,12 @@ DeviceSession& Session() { static DeviceSession session(MakeDeviceBackend()); re
 bool Ready(int device) { const auto s = Session().GetStatus(); return s.state == LinkState::Ready && (device < 0 || int(s.kind) == device); }
 bool MouseDown(int vk, bool& down) {
     const auto s = Session().GetStatus();
+    if (IsCtlVk(vk)) {
+        // Controller-Taste (LB/RB/L3/R3 ...) aus dem Geraete-Status.
+        if (s.state != LinkState::Ready || !s.input.controllerValid) return false;
+        down = (CtlInputBits(s.input.controllerButtons, s.input.lt, s.input.rt) & CtlVkBit(vk)) != 0;
+        return true;
+    }
     const int bit = vk == 1 ? 0 : vk == 2 ? 1 : vk == 4 ? 2 : vk == 5 ? 3 : vk == 6 ? 4 : -1;
     if (s.state != LinkState::Ready || !s.input.valid || bit < 0) return false;
     down = (s.input.down & (1u << bit)) != 0; return true;
@@ -372,6 +383,7 @@ const char* DeviceLabel(DeviceKind d) {
     switch (d) { case DeviceKind::KmboxUsb: return "Kmbox USB"; case DeviceKind::KmboxNet: return "Kmbox Net";
     case DeviceKind::KmboxNbPro: return "Kmbox NB Pro";
     case DeviceKind::Makcu: return "Macku"; case DeviceKind::Controller: return "Macku Controller";
+    case DeviceKind::MakcuPad: return "Makcu Controller-FW";
     case DeviceKind::Ferrum: return "Ferrum"; case DeviceKind::Medius: return "Macku Medius"; default: return "Off"; }
 }
 }

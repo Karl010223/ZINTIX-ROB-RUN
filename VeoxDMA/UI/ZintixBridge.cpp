@@ -107,6 +107,10 @@ int AimKeyIndexFromVk(int vk) {
         case 'Q':         return 15;
         case 'X':         return 16;
         case 'Z':         return 17;
+        case 0x100C:      return 18;  // Controller LB
+        case 0x100D:      return 19;  // Controller RB
+        case 0x1009:      return 20;  // Controller L3
+        case 0x100A:      return 21;  // Controller R3
         default:          return -1;
     }
 }
@@ -312,7 +316,8 @@ void PushToVeox(const crown::EspSettings& s) {
         a.NetPort = netPort;
     }
     // Veox device table: 0 Off, 1 Kmbox USB, 2 Kmbox Net, 3 Makcu,
-    // 4 Makcu Controller, 5 Ferrum, 6 Makcu Medius, 7 Kmbox NB Pro.
+    // 4 Makcu Controller, 5 Ferrum, 6 Makcu Medius, 7 Kmbox NB Pro,
+    // 8 Makcu mit Controller-Firmware (Menue-Wahl 5).
     // Gemappt wird die rohe Menuewahl, nicht der Backend-Enum: der kennt nur
     // drei Treiber, weshalb "KMBox B+" sonst beim Makcu-Protokoll landete
     // statt beim eigenen Kmbox-USB-Treiber.
@@ -320,6 +325,7 @@ void PushToVeox(const crown::EspSettings& s) {
         case 1:  a.DeviceIndex = 1; break;   // KMBox B+  -> Kmbox USB
         case 2:  a.DeviceIndex = 2; break;   // KMBox Net -> Kmbox Net
         case 3:  a.DeviceIndex = 3; break;   // Makcu     -> Makcu
+        case 5:  a.DeviceIndex = 8; break;   // Makcu Controller-FW
         case 0:  a.DeviceIndex = 3; break;   // Auto      -> serieller Makcu
         default: a.DeviceIndex = 0; break;   // None
     }
@@ -434,7 +440,8 @@ void ConnectAimDevice() {
     using namespace Base::Hardware;
     static constexpr DeviceKind kKinds[] = {
         DeviceKind::Off, DeviceKind::KmboxUsb, DeviceKind::KmboxNet, DeviceKind::Makcu,
-        DeviceKind::Controller, DeviceKind::Ferrum, DeviceKind::Medius, DeviceKind::KmboxNbPro };
+        DeviceKind::Controller, DeviceKind::Ferrum, DeviceKind::Medius, DeviceKind::KmboxNbPro,
+        DeviceKind::MakcuPad };
     static constexpr int kBaud[] = { 115200, 921600, 1500000, 2000000, 3000000, 4000000 };
 
     const auto& saved = ConfigInstance.Aim;

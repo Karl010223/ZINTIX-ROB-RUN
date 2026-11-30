@@ -9,7 +9,10 @@
 #include <windows.h>
 #include <setupapi.h>
 #include <devguid.h>
+#include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <thread>
@@ -47,6 +50,68 @@ class Backend final : public DeviceBackend {
     soft_keyboard_t keyboard{};
     Clock::time_point lastReply{}, heartbeat{}, controllerPoll{}, controllerReply{};
     bool netHandshake = false, testAcknowledged = false;
+    // --- Makcu mit Controller-Firmware (km.move -> rechter Stick) ------------
+    // Die Firmware summiert km.move alle 8 ms und macht daraus
+    //   Stick = 5046 * |Summe|^0.40   (auf +-32767 begrenzt),
+    // danach geht der Stick sofort zurueck auf Null.  Eine Auslenkung muss
+    // also alle 8 ms neu gesendet werden.  Die Session liefert Stickwerte
+    // (+-32767); hier werden sie ueber die Umkehrkurve in Zaehler umgerechnet.
+    // Die kleinste Stufe ist ein Zaehler (= 5046, 15 %); feinere Werte entstehen
+    // ueber Fehlerrueckfuehrung (Sigma-Delta), indem Stufen im Wechsel
+    // gesendet werden.
+    static constexpr float kPadC = 5046.f, kPadP = 0.40f;
+    float padTx = 0.f, padTy = 0.f, padAx = 0.f, padAy = 0.f;
+    Clock::time_point padStamp{}, padNext{};
+    bool padSeenVersion = false;
+    static float PadLevel(int n) {
+        return n <= 0 ? 0.f : (std::min)(32767.f, kPadC * std::pow(float(n), kPadP));
+    }
+    // Wunsch (Stickeinheiten) auf ganze Zaehler abbilden, Rest wird mitgefuehrt.
+    static int PadCount(float& acc, float want) {
+        acc = std::clamp(acc + want, -40000.f, 40000.f);
+        const float mag = std::fabs(acc);
+        if (mag < 0.5f * PadLevel(1)) return 0;
+        const int lo = int(std::floor(std::pow(mag / kPadC, 1.f / kPadP)));
+        const int hi = lo + 1;
+        int n = std::fabs(mag - PadLevel(lo)) <= std::fabs(mag - PadLevel(hi)) ? lo : hi;
+        n = std::clamp(n, 0, 127);
+        const float sign = acc < 0.f ? -1.f : 1.f;
+        acc -= sign * PadLevel(n);
+        return int(sign) * n;
+    }
+    bool PadPump() {
+        const auto now = Clock::now();
+        if (now < padNext) return true;
+        padNext = (padNext == Clock::time_point{} || now - padNext > std::chrono::milliseconds(32))
+            ? now + std::chrono::milliseconds(8) : padNext + std::chrono::milliseconds(8);
+        const bool fresh = padStamp != Clock::time_point{} && now - padStamp < std::chrono::milliseconds(80);
+        const float tx = fresh ? padTx : 0.f, ty = fresh ? padTy : 0.f;
+        if (tx == 0.f && ty == 0.f) { padAx = padAy = 0.f; return true; }
+        const int ax = PadCount(padAx, tx), ay = PadCount(padAy, ty);
+        if (!ax && !ay) return true;
+        char text[48]; snprintf(text, sizeof(text), "km.move(%d,%d)\r\n", ax, ay);
+        return Text(text);
+    }
+    void PadLine() {
+        // Antworten der Firmware: "kmbox: ..." (Version) und "KMS lx=.. b=XXXX ..."
+        // (Telemetrie, ~60 Hz, nur mit km.telem(1)).
+        if (line.rfind("KMS ", 0) == 0) {
+            const auto at = line.find(" b=");
+            if (at == std::string::npos) return;
+            const unsigned raw = unsigned(std::strtoul(line.c_str() + at + 3, nullptr, 16));
+            uint16_t buttons = 0;
+            const struct { unsigned bit; uint16_t ctl; } map[] = {
+                {0x0010, CTL_BTN_A}, {0x0020, CTL_BTN_B}, {0x0040, CTL_BTN_X}, {0x0080, CTL_BTN_Y},
+                {0x1000, CTL_BTN_LB}, {0x2000, CTL_BTN_RB}, {0x0008, CTL_BTN_BACK}, {0x0004, CTL_BTN_START},
+                {0x4000, CTL_BTN_L3}, {0x8000, CTL_BTN_R3}, {0x0100, CTL_BTN_DPAD_UP}, {0x0200, CTL_BTN_DPAD_DOWN},
+                {0x0400, CTL_BTN_DPAD_LEFT}, {0x0800, CTL_BTN_DPAD_RIGHT} };
+            for (const auto& m : map) if (raw & m.bit) buttons |= m.ctl;
+            ControllerSample(buttons, 0, 0);
+            controllerReply = lastReply = Clock::now();
+        } else if (line.find("kmbox") != std::string::npos) {
+            padSeenVersion = true; lastReply = Clock::now();
+        }
+    }
     bool Fail(const char* reason, unsigned code = 0) {
         error = reason;
         if (code) error += " (OS error " + std::to_string(code) + ")";
@@ -222,6 +287,10 @@ class Backend final : public DeviceBackend {
                         }
                         Buttons(mask);
                     }
+                } else if (config.kind == DeviceKind::MakcuPad) {
+                    if (bytes[i] == '\r' || bytes[i] == '\n') { if (!line.empty()) PadLine(); line.clear(); }
+                    else if (line.size() < 200) line.push_back(char(bytes[i]));
+                    else line.clear();
                 } else if (config.kind == DeviceKind::Ferrum && config.ferrumController) {
                     if (bytes[i] == '\r' || bytes[i] == '\n') {
                         Ferrum::State state;
@@ -309,6 +378,23 @@ class Backend final : public DeviceBackend {
                 return Fail(reason.c_str());
             }
             verified = true;
+        } else if (config.kind == DeviceKind::MakcuPad) {
+            const int rates[] = {config.baud, 4000000, 115200};
+            bool found = false;
+            for (size_t i = 0; i < std::size(rates) && !found && !cancelled(); ++i) {
+                bool duplicate = false; for (size_t j = 0; j < i; ++j) duplicate |= rates[j] == rates[i];
+                if (duplicate) continue;
+                if (!Configure(rates[i])) return false;
+                PurgeComm(serial, PURGE_RXCLEAR); lastReply = {}; line.clear(); padSeenVersion = false;
+                if (!Text("km.version()\r\n")) return false;
+                const auto until = Clock::now() + std::chrono::milliseconds(400);
+                while (!cancelled() && Clock::now() < until && !padSeenVersion)
+                    if (!ReadSerial() || !Pause(2)) return false;
+                found = padSeenVersion;
+            }
+            if (!found) return Fail("No reply from the Makcu controller firmware; check the COM port and that BOTH boards run the controller firmware (4000000 baud)");
+            verified = true;
+            if (!Text("km.telem(1)\r\n")) return false;   // Controller-Tasten fuer die Aim-Taste
         } else if (!Configure(config.baud)) return false;
         if (config.kind == DeviceKind::Controller) {
             if (!Text("km.controller_physical()\r\n")) return false;
@@ -426,6 +512,8 @@ public:
     void Close() override {
         if (initialized) Neutralize();
         if (initialized && config.kind == DeviceKind::Controller) Text("km.controller(0)\r\n");
+        if (initialized && config.kind == DeviceKind::MakcuPad) Text("km.telem(0)\r\n");
+        padTx = padTy = padAx = padAy = 0.f; padStamp = padNext = {}; padSeenVersion = false;
         if (serial != INVALID_HANDLE_VALUE) { CloseHandle(serial); serial = INVALID_HANDLE_VALUE; }
         if (socket != INVALID_SOCKET) { closesocket(socket); socket = INVALID_SOCKET; }
         if (winsock) { WSACleanup(); winsock = false; }
@@ -447,6 +535,12 @@ public:
             return true;
         }
         if (!ReadSerial()) return false;
+        if (config.kind == DeviceKind::MakcuPad) {
+            // Tastenstatus verfaellt, wenn die Telemetrie ausbleibt, damit keine
+            // Taste "haengen" bleibt.
+            if (input.controllerValid && now - controllerReply > std::chrono::milliseconds(400)) InvalidateController();
+            return PadPump();
+        }
         if ((IsMakcu(config.kind) || config.kind == DeviceKind::Medius)
             && now - lastReply > std::chrono::seconds(25)) return Fail("Device health reply timed out");
         if (UsesController(config)) {
@@ -491,6 +585,11 @@ public:
             const uint8_t payload[] = {0, uint8_t(x), uint8_t(x >> 8), uint8_t(y), uint8_t(y >> 8), 0};
             return Frame(Medius::kTypeMove, payload, sizeof(payload));
         }
+        if (config.kind == DeviceKind::MakcuPad) {
+            padTx = float(x); padTy = float(y); padStamp = Clock::now();
+            if (!x && !y) padAx = padAy = 0.f;
+            return true;
+        }
         char text[80];
         if (stick && config.kind == DeviceKind::Ferrum && config.ferrumController)
             return Text(Ferrum::Stick(x, y).c_str());
@@ -504,6 +603,11 @@ public:
     }
     bool TestMove(int x, int y, bool stick) override {
         testAcknowledged = false;
+        if (config.kind == DeviceKind::MakcuPad) {
+            // Kurzer, deutlicher Stickausschlag (Zaehler 3 ~ 40 %) nach rechts.
+            for (int i = 0; i < 8; ++i) { if (!Text("km.move(3,0)\r\n") || !Pause(8)) return false; }
+            testAcknowledged = true; return true;
+        }
         if (config.kind == DeviceKind::Controller && !input.controllerValid)
             return Fail("MAKCU physical controller input is unavailable; reconnect the controller before testing movement");
         if (!Move(x, y, stick)) return false;
@@ -545,6 +649,14 @@ public:
             return complete(NetSend(cmd_keyboard_all, &keyboard, sizeof(keyboard)));
         }
         char text[80];
+        if (config.kind == DeviceKind::MakcuPad) {
+            // Maus-Tasten der Firmware: links = RT (Feuer), rechts = LT (Zielen),
+            // Mitte = X.  Seitentasten und Tastatur gibt es dort nicht.
+            if (c.keyboard || c.id > 2) return true;
+            const char* names[] = {"left", "right", "middle"};
+            snprintf(text, sizeof(text), "km.%s(%d)\r\n", names[c.id], c.down ? 1 : 0);
+            return Text(text);
+        }
         if (config.kind == DeviceKind::Controller && !c.keyboard) {
             if (c.id >= 5) return Fail("Unsupported controller output control");
             if (c.down && !input.controllerValid) return true;
@@ -585,6 +697,10 @@ public:
     }
     bool Neutralize() override {
         if (!initialized) return true;
+        if (config.kind == DeviceKind::MakcuPad) {
+            padTx = padTy = padAx = padAy = 0.f;
+            return Text("km.left(0)\r\nkm.right(0)\r\nkm.middle(0)\r\n");
+        }
         if (config.kind == DeviceKind::Controller) {
             controllerOutput = {};
             if (!ControllerOutput() || !AxisLock(false)) return false;

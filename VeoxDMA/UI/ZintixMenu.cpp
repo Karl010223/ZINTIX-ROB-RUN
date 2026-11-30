@@ -36,7 +36,8 @@ namespace zx {
     // ── Einstellungen ───────────────────────────────────────────
     inline bool  b_aimbot = true;
     inline int   i_aimkey = 0;
-    inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift", "Always" };
+    inline const char* const i_aimkey_items[] = { "Right mouse", "Left mouse", "Mouse 4", "Mouse 5", "Shift", "Always",
+                                                  "Controller LB", "Controller RB", "Controller L3", "Controller R3" };
     inline int   i_aim_fov = 60;
     inline bool  b_draw_fov = true;
     inline bool  b_target_hl = false;
@@ -242,7 +243,7 @@ namespace zx {
     inline int   i_aimdev = 0;
     // "Arduino (Serial)" entfernt: dafuer gibt es im Backend keinen Treiber,
     // die Wahl landete unbemerkt auf dem Makcu-Protokoll.
-    inline const char* const i_aimdev_items[] = { "Auto (detect)", "KMBox B+", "KMBox Net", "Makcu", "None" };
+    inline const char* const i_aimdev_items[] = { "Auto (detect)", "KMBox B+", "KMBox Net", "Makcu", "None", "Makcu Controller-FW" };
     inline char  s_aimdev_port[64] = "";
     inline int   i_aimdev_baud = 0;
     // Nur Raten, die der Veox-Treiber wirklich kennt.  9600 stand hier frueher
@@ -853,6 +854,10 @@ namespace zx {
             case 1: return 0x01;
             case 2: return 0x05;
             case 3: return 0x06;
+            case 6: return 0x100C;   // Controller LB
+            case 7: return 0x100D;   // Controller RB
+            case 8: return 0x1009;   // Controller L3
+            case 9: return 0x100A;   // Controller R3
             case 5: return -1;   // "Immer" -- kein VK, die Bruecke mappt auf Aim::kKeys[18] = 0
             default: return 0x10;
         }
@@ -1010,7 +1015,7 @@ namespace zx {
                 default: cfg.backend = crown::MouseBackend::None; break;      // None
             }
             cfg.deviceChoice = i_aimdev;
-            cfg.makcuBaud = i_aimdev_baud == 1 ? 4000000 : 115200;
+            cfg.makcuBaud = (i_aimdev == 5 || i_aimdev_baud == 1) ? 4000000 : 115200;   // Controller-FW laeuft immer mit 4 Mbaud
             // "COM port / IP": COMx selects the serial device, an IPv4 address
             // (optionally ip:port) selects KMBox Net.
             const std::string endpoint = s_aimdev_port;
@@ -1278,11 +1283,25 @@ namespace zx {
         if (ImGui::BeginTable("##cols0", 2, ImGuiTableFlags_None)) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            BeginCard("##c0_0_0", T("Aktivierung", "Activation"));
+            BeginCard("##c0_0_0", T("Aimbot", "Aimbot"));
             Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
             { const char* it[] = { T("Memory (DMA-Schreibzugriff)", "Memory (DMA write)"),
-                                   T("Hardware (KMBox / Makcu)", "Hardware (KMBox / Makcu)") };
+                                   T("Hardware (KMBox / Makcu / Controller)", "Hardware (KMBox / Makcu / controller)") };
               Combo(T("Aim-Modus", "Aim mode"), &i_aim_mode, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift",
+                                   T("Immer (ohne Taste)", "Always (no key)"), "Controller LB", "Controller RB", "Controller L3", "Controller R3" };
+              Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it),
+                    T("Controller-Tasten funktionieren mit dem Makcu Controller-FW (LT/RT meldet die Firmware nicht).",
+                      "Controller buttons need the Makcu controller firmware (it does not report LT/RT).")); }
+            if (i_aimkey < 5) {
+                // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
+                // gedrueckt" und der Aimbot laeuft nie an.
+                const char* tk[] = { T("Fehlt - Taste auf \"Immer\"", "Missing - set key to \"Always\""),
+                                     T("DMA-Keyboard aktiv", "DMA keyboard active") };
+                Status(T("Tastenerkennung", "Key source"), i_kbd_state ? 2 : 0, tk[i_kbd_state ? 1 : 0]);
+            }
+            Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
+            Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
             Toggle(T("Silent Aim", "Silent Aim"), &b_silent);
             if (b_silent) {
                 Slider<int>(T("Miss Chance", "Miss Chance"), &i_silent_miss, 0, 100, "%d%%");
@@ -1299,18 +1318,6 @@ namespace zx {
                                 "not measured yet - fire a few shots first"));
                 }
             }
-            { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift", T("Immer (ohne Taste)", "Always (no key)") }; Combo(T("Aim-Taste", "Aim key"), &i_aimkey, it, IM_ARRAYSIZE(it)); }
-            if (i_aimkey != 5) {
-                // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
-                // gedrueckt" und der Aimbot laeuft nie an.
-                const char* tk[] = { T("Fehlt - Taste auf \"Immer\"", "Missing - set key to \"Always\""),
-                                     T("DMA-Keyboard aktiv", "DMA keyboard active") };
-                Status(T("Tastenerkennung", "Key source"), i_kbd_state ? 2 : 0, tk[i_kbd_state ? 1 : 0]);
-            }
-            Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
-            Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
-            Check(T("Ziel markieren", "Highlight target"), &b_target_hl);
-            Check(T("Fadenkreuz", "Crosshair"), &b_crosshair);
             EndCard();
             BeginCard("##c0_0_1", T("Ziel", "Target"));
             { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP"), T("Fadenkreuz + Distanz", "Crosshair + Distance") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
@@ -1326,35 +1333,20 @@ namespace zx {
             Check(T("Unbekannt", "Unknown"), &b_aim_unknown);
             EndCard();
             ImGui::TableSetColumnIndex(1);
-            BeginCard("##c0_1_0", "Smoothing");
-            // Der frueher hier stehende Umschalter "Advanced / Basic / Aim path"
-            // hatte in Veox kein Gegenstueck -- Veox kennt nur Smoothness und
-            // eine daraus abgeleitete Antwortzeit.  Entfernt statt erfunden.
-            //
-            // f_curve war ein Nullarray und wurde nie beschrieben, die Vorschau
-            // also eine flache Linie.  Jetzt die echte Annaeherungskurve mit
-            // derselben Zuordnung wie Aim::ResponseForSmoothness:
-            // response = 12 + 8 * (1 + s*9) ms, s = (Smoothness-1)/99.
+            BeginCard("##c0_1_0", T("Stärke & Glättung", "Strength & smoothing"));
+            // Aim-Staerke ist countsPerPixel: wie stark ein Pixel Zielfehler
+            // ausschlaegt (Mauszaehler bzw. Stickauslenkung beim Controller-FW).
+            // Zu hoch heisst Ueberschwingen und zitternde Kamera.  65 % = 1.0.
+            Slider<int>(T("Aim-Stärke", "Aim strength"), &i_aimspeed, 0, 100, "%d%%");
+            Slider<int>(T("Glättung", "Smoothness"), &i_smooth, 1, 100, "%d%%");
             {
-                const float s = std::clamp((static_cast<float>(i_smooth) - 1.f) / 99.f, 0.f, 1.f);
-                const float responseMs = 12.f + 8.f * (1.f + s * 9.f);   // 20..92 ms
-                const float spanMs = 250.f;
-                for (int i = 0; i < IM_ARRAYSIZE(f_curve); ++i) {
-                    const float t = spanMs * static_cast<float>(i) /
-                                    static_cast<float>(IM_ARRAYSIZE(f_curve) - 1);
-                    f_curve[i] = 1.f - std::exp(-t / responseMs);
-                }
-                char overlay[48];
-                snprintf(overlay, sizeof(overlay), "Antwortzeit %.0f ms", responseMs);
-                ImGui::TextDisabled("%s", T("Annaeherung ueber 250 ms", "Approach over 250 ms"));
-                ImGui::PlotLines("##f_curve", f_curve, IM_ARRAYSIZE(f_curve), 0, overlay,
-                                 0.0f, 1.0f, ImVec2(-FLT_MIN, 92.0f));
+                // Antwortzeit wie Aim::ResponseForSmoothness: 12 + 8 * (1 + s*9) ms.
+                const float sm = std::clamp((static_cast<float>(i_smooth) - 1.f) / 99.f, 0.f, 1.f);
+                ImGui::TextDisabled("%s %.0f ms", T("Antwortzeit", "Response time"), 12.f + 8.f * (1.f + sm * 9.f));
             }
-            // Der Regler ist keine Geschwindigkeit, sondern countsPerPixel:
-            // wie viele Geraete-Counts ein Pixel Zielfehler ausloest.  Zu hoch
-            // heisst Ueberschwingen und zitternde Kamera.  65 % = 1.0.
-            Slider<int>(T("Aim-Staerke (Gain)", "Aim strength (gain)"), &i_aimspeed, 0, 100, "%d%%");
-            Slider<int>("Smoothness", &i_smooth, 1, 100, "%d%%");
+            if (i_aimdev == 5)
+                ImGui::TextDisabled("%s", T("Controller-FW: die Stärke bestimmt die Stick-Auslenkung.",
+                                            "Controller FW: strength sets the stick deflection."));
             EndCard();
             BeginCard("##c0_1_1", T("Status", "Status"));
             { const char* tx[] = { T("Nicht verbunden", "Not connected"), T("Verbinde…", "Connecting…"), T("Verbunden", "Connected") };
@@ -1371,9 +1363,6 @@ namespace zx {
             else snprintf(target, sizeof(target), "%s", T("keins", "none"));
             RightAlign(ImGui::CalcTextSize(target).x);
             ImGui::TextDisabled("%s", target);
-            Label("ESP / World");
-            RightAlign(ImGui::CalcTextSize(settings.enabled ? "on" : "off").x);
-            ImGui::TextDisabled("%s / %s", settings.enabled ? "on" : "off", settings.worldEsp ? "on" : "off");
             EndCard();
             ImGui::EndTable();
         }
@@ -1573,9 +1562,13 @@ namespace zx {
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c4_1_0", T("Aim-Device", "Aim device"));
             { const char* tx[] = { T("Nicht gefunden", "Not found"), T("Verbindet…", "Connecting…"), T("Verbunden", "Connected") }; Status("Device Status", i_aimdev_state, tx[i_aimdev_state < 0 ? 0 : (i_aimdev_state > 2 ? 2 : i_aimdev_state)]); }
-            { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", T("Keins", "None") }; Combo("Aim Device", &i_aimdev, it, IM_ARRAYSIZE(it)); }
+            { const char* it[] = { T("Auto (erkennen)", "Auto (detect)"), "KMBox B+", "KMBox Net", "Makcu", T("Keins", "None"), "Makcu Controller-FW" };
+              Combo("Aim Device", &i_aimdev, it, IM_ARRAYSIZE(it),
+                    T("Makcu Controller-FW: Makcu mit der Controller-Firmware (km.move wird zum rechten Stick). Controller in den Makcu stecken, Aim-Modus auf Hardware.",
+                      "Makcu Controller-FW: Makcu with the controller firmware (km.move becomes the right stick). Plug the controller into the Makcu and set aim mode to Hardware.")); }
             Input(T("COM-Port / IP", "COM port / IP"), s_aimdev_port, sizeof(s_aimdev_port));
-            Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
+            if (i_aimdev != 5)
+                Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
             if (Button(T("Device verbinden", "Connect device"))) { settings.mouseReconnect = true; }
             EndCard();
             BeginCard("##c4_1_1", T("Spiel-Auflösung", "Game resolution"));
@@ -1612,8 +1605,7 @@ namespace zx {
             EndCard();
             ImGui::TableSetColumnIndex(1);
             BeginCard("##c5_1_0", "Info");
-            ImGui::TextDisabled("%s", "Zintix · Rob Run · Build 1.0");
-            Label(T("Lizenz", "License")); ImGui::ProgressBar(0.72f, ImVec2(-FLT_MIN, 6.0f), "");
+            ImGui::TextDisabled("%s", "Zintix · Rob Run");
             if (Button("Unload", 2)) { settings.requestUnload = true; }
             EndCard();
             ImGui::EndTable();

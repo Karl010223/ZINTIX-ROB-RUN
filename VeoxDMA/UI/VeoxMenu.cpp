@@ -2133,10 +2133,10 @@ void DrawAim()
 	}
 
 	static const char* deviceNames[] = { "Off", "Kmbox USB", "Kmbox Net", "Makcu", "Makcu Controller",
-		"Ferrum", "Makcu Medius", "Kmbox NB Pro" };
+		"Ferrum", "Makcu Medius", "Kmbox NB Pro", "Makcu Controller-FW" };
 	static const DeviceKind deviceKinds[] = { DeviceKind::Off, DeviceKind::KmboxUsb, DeviceKind::KmboxNet,
 		DeviceKind::Makcu, DeviceKind::Controller, DeviceKind::Ferrum, DeviceKind::Medius,
-		DeviceKind::KmboxNbPro };
+		DeviceKind::KmboxNbPro, DeviceKind::MakcuPad };
 	static const int baudRates[] = { 115200, 921600, 1500000, 2000000, 3000000, 4000000 };
 	static const char* baudLabels[] = { "115200", "921600", "1500000", "2000000", "3000000", "4000000" };
 

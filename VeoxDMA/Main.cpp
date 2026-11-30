@@ -346,7 +346,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		using Base::Hardware::DeviceKind;
 		constexpr DeviceKind deviceKinds[] = { DeviceKind::Off, DeviceKind::KmboxUsb, DeviceKind::KmboxNet,
 			DeviceKind::Makcu, DeviceKind::Controller, DeviceKind::Ferrum, DeviceKind::Medius,
-			DeviceKind::KmboxNbPro };
+			DeviceKind::KmboxNbPro, DeviceKind::MakcuPad };
 		constexpr int baudRates[] = { 115200, 921600, 1500000, 2000000, 3000000, 4000000 };
 		const auto& saved = ConfigInstance.Aim;
 		if (saved.DeviceIndex > 0 && static_cast<unsigned>(saved.DeviceIndex) < std::size(deviceKinds)
