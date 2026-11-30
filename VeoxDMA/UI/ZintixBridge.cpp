@@ -15,6 +15,7 @@
 // among them NativeEspCamera and PoseSmoothing, which is what keeps the
 // projection stable while turning.
 
+#include "DebugLog.h"
 #include "ZintixMenu.h"
 // Backdrop.h zieht ein nacktes <Windows.h> herein; zusammen mit winsock2 aus
 // anderen Headern gibt das C2011 auf sockaddr, weil diese Datei ohne den
@@ -434,6 +435,15 @@ void RefreshStatus(crown::EspSettings& s) {
 
     const Status st = Session().GetStatus();
     s.mouseOk = st.state == LinkState::Ready;
+    {
+        // Zustandswechsel des Aim-Geraets ins Log: bei Verbindungsproblemen steht dort
+        // der genaue Grund (Port, Baud, Antwort), nicht nur "Nicht gefunden".
+        static int lastState = -1; static std::string lastErr;
+        if (static_cast<int>(st.state) != lastState || st.error != lastErr) {
+            lastState = static_cast<int>(st.state); lastErr = st.error;
+            DLOG("Aim-Geraet: Zustand=%d Endpunkt='%s' Fehler='%s'", lastState, st.endpoint.c_str(), st.error.c_str());
+        }
+    }
     switch (st.state) {
         case LinkState::Ready:
             s.mouseStatus = st.endpoint.empty() ? std::string("ready") : st.endpoint;

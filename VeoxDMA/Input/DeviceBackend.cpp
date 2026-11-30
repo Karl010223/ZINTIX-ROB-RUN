@@ -333,6 +333,22 @@ class Backend final : public DeviceBackend {
             if (lastKind == config.kind && !lastIdentity.empty())
                 for (const auto& p : candidates) if (p.identity == lastIdentity) selected = p.port;
             if (selected.empty() && candidates.size() == 1) selected = candidates[0].port;
+            // Mehrere passende Ports (z.B. zwei CH343-Schnittstellen am Makcu, oder zusaetzlich
+            // ein anderes USB-Seriell-Geraet): statt abzubrechen jeden Port kurz anfragen und
+            // den nehmen, der auf km.version() antwortet.
+            if (selected.empty() && candidates.size() > 1 && IsMakcu(config.kind)) {
+                for (const auto& c : candidates) {
+                    HANDLE h = CreateFileA(("\\\\.\\" + c.port).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (h == INVALID_HANDLE_VALUE) continue;
+                    serial = h;
+                    COMMTIMEOUTS t{}; t.ReadIntervalTimeout = MAXDWORD; t.WriteTotalTimeoutConstant = 250;
+                    const bool ok = SetupComm(serial, 32768, 4096) && SetCommTimeouts(serial, &t) &&
+                        (ProbeMakcu(config.baud) || ProbeMakcu(115200) || ProbeMakcu(4000000));
+                    CloseHandle(serial); serial = INVALID_HANDLE_VALUE;
+                    if (ok) { selected = c.port; break; }
+                }
+            }
             if (selected.empty()) return Fail(candidates.empty() ? "No matching serial device found" : "Several serial devices match; select a COM port explicitly");
         }
         endpoint = selected;

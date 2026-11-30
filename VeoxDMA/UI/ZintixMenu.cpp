@@ -1686,6 +1686,8 @@ namespace zx {
             Input(T("COM-Port / IP", "COM port / IP"), s_aimdev_port, sizeof(s_aimdev_port));
             if (i_aimdev != 5)
                 Combo("Baudrate", &i_aimdev_baud, i_aimdev_baud_items, IM_ARRAYSIZE(i_aimdev_baud_items));
+            if (!settings.mouseOk && !settings.mouseStatus.empty())
+                ImGui::TextColored(ImVec4(0.96f, 0.45f, 0.40f, 1.0f), "%s", settings.mouseStatus.c_str());
             if (Button(T("Device verbinden", "Connect device"))) { settings.mouseReconnect = true; }
             EndCard();
             BeginCard("##c4_1_1", T("Spiel-Auflösung", "Game resolution"));
