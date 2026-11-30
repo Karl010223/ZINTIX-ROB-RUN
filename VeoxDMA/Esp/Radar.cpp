@@ -470,11 +470,6 @@ void Draw(bool guideOnly)
 	if (s_lastSizeSetting >= 0.f && s_lastSizeSetting != cfg.Size)
 		ImGui::SetNextWindowSize(ImVec2(radarSize + 16.f, radarSize + 36.f), ImGuiCond_Always);
 	s_lastSizeSetting = cfg.Size;
-	if (overlay) {
-		// Feste Lage genau ueber der Spiel-Minimap; Fenstergroesse = Radargroesse + Padding.
-		ImGui::SetNextWindowPos(ImVec2(static_cast<float>(cfg.OverlayX), static_cast<float>(cfg.OverlayY)), ImGuiCond_Always);
-		ImGui::SetNextWindowSize(ImVec2(radarSize + 8.f, radarSize + 8.f), ImGuiCond_Always);
-	}
 
 	const float op = std::clamp(cfg.Opacity, 0.0f, 1.0f);
 	const int bgAlpha = (int)(op * 220.f);
@@ -482,27 +477,30 @@ void Draw(bool guideOnly)
 	const int titleAlpha = std::clamp((int)(op * 200.f + 55.f), 20, 255);
 	const int titleActiveAlpha = std::clamp((int)(op * 220.f + 35.f), 30, 255);
 
-	ImGui::SetNextWindowBgAlpha(op);
+	if (!overlay) {
+		ImGui::SetNextWindowBgAlpha(op);
 
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.f, 4.f));
-	ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(12, 12, 18, bgAlpha));
-	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(40, 80, 160, borderAlpha));
-	ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(18, 20, 30, titleAlpha));
-	ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(30, 120, 255, titleActiveAlpha));
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
+		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(4.f, 4.f));
+		ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(12, 12, 18, bgAlpha));
+		ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(40, 80, 160, borderAlpha));
+		ImGui::PushStyleColor(ImGuiCol_TitleBg, IM_COL32(18, 20, 30, titleAlpha));
+		ImGui::PushStyleColor(ImGuiCol_TitleBgActive, IM_COL32(30, 120, 255, titleActiveAlpha));
+	}
 
 	ImGuiWindowFlags radarFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
 		ImGuiWindowFlags_NoCollapse;
-	if (overlay)
-		radarFlags |= ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-			ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
-	if (!ImGui::Begin("Radar", &ConfigInstance.Radar.Enabled, radarFlags))
-	{
-		ImGui::End();
-		ImGui::PopStyleColor(4);
-		ImGui::PopStyleVar(2);
-		return;
+	// Minimap-Ueberlagerung: kein ImGui-Fenster, sondern direkt auf die
+	// Hintergrundzeichenliste an fester Bildschirmposition -- wie das ESP.  Ein
+	// eigenes Fenster war hier die Fehlerquelle: es erschien nicht.
+	if (!overlay) {
+		if (!ImGui::Begin("Radar", &ConfigInstance.Radar.Enabled, radarFlags))
+		{
+			ImGui::End();
+			ImGui::PopStyleColor(4);
+			ImGui::PopStyleVar(2);
+			return;
+		}
 	}
 
 	// Track the live placement so it is saved with the rest of the config.
@@ -517,8 +515,9 @@ void Draw(bool guideOnly)
 		place.Height = ws.y;
 	}
 
-	ImVec2 contentPos = ImGui::GetCursorScreenPos();
-	ImVec2 contentSize = ImGui::GetContentRegionAvail();
+	ImVec2 contentPos = overlay ? ImVec2(static_cast<float>(cfg.OverlayX), static_cast<float>(cfg.OverlayY))
+	                            : ImGui::GetCursorScreenPos();
+	ImVec2 contentSize = overlay ? ImVec2(radarSize, radarSize) : ImGui::GetContentRegionAvail();
 	float side = std::min(contentSize.x, contentSize.y);
 	if (side < 50.f) side = 50.f;
 
@@ -526,7 +525,7 @@ void Draw(bool guideOnly)
 	ImVec2 radarMax = ImVec2(contentPos.x + side, contentPos.y + side);
 	ImVec2 radarCenter = ImVec2(contentPos.x + side * 0.5f, contentPos.y + side * 0.5f);
 
-	ImDrawList* dl = ImGui::GetWindowDrawList();
+	ImDrawList* dl = overlay ? ImGui::GetBackgroundDrawList() : ImGui::GetWindowDrawList();
 	dl->PushClipRect(radarMin, radarMax, true);
 
 	const bool drawMapTexture = (g_mapSRV != nullptr) && cfg.ShowMap && !overlay;
@@ -753,17 +752,19 @@ void Draw(bool guideOnly)
 
 	dl->PopClipRect();
 
-	if (ImGui::IsWindowHovered()) {
-		float wheel = ImGui::GetIO().MouseWheel;
-		if (wheel != 0.f) {
-			ConfigInstance.Radar.Zoom = std::clamp(
-				ConfigInstance.Radar.Zoom + wheel * 0.1f, 0.2f, 12.f);
+	if (!overlay) {
+		if (ImGui::IsWindowHovered()) {
+			float wheel = ImGui::GetIO().MouseWheel;
+			if (wheel != 0.f) {
+				ConfigInstance.Radar.Zoom = std::clamp(
+					ConfigInstance.Radar.Zoom + wheel * 0.1f, 0.2f, 12.f);
+			}
 		}
-	}
 
-	ImGui::End();
-	ImGui::PopStyleColor(4);
-	ImGui::PopStyleVar(2);
+		ImGui::End();
+		ImGui::PopStyleColor(4);
+		ImGui::PopStyleVar(2);
+	}
 }
 
 const char* MapFileForLocation(const std::string& id)
