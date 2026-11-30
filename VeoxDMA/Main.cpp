@@ -424,6 +424,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 					Radar::DrawFullMap();
 				}
 			}
+			// Ausrichtungsrahmen der Minimap-Ueberlagerung soll auch ohne DMA-Verbindung
+			// und im Battle Mode sichtbar sein, sonst "ist nichts zu sehen".
+			if ((!g_attached.load(std::memory_order_acquire) || ConfigInstance.Overlay.BattleMode) &&
+				ConfigInstance.Radar.Enabled && ConfigInstance.Radar.OverlayMode && ConfigInstance.Radar.OverlayGuide) {
+				Radar::Draw(true);
+			}
 			// Einmal nach ein paar Sekunden die Einstellungen protokollieren, die
 			// das Verhalten bestimmen.  Erst hier, weil die Bruecke sie vorher in
 			// ConfigInstance schiebt, und per DLOG, damit sie in derselben

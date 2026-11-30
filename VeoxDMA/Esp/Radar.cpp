@@ -416,11 +416,12 @@ static bool EvaluateLootEntity(const RobRunWorld::Entity& ent, const Vector3& lo
 	return true;
 }
 
-void Draw()
+void Draw(bool guideOnly)
 {
 	if (!ConfigInstance.Radar.Enabled) return;
 
-	const auto snapshot = RobRunReader::GetSnapshot();
+	// guideOnly: nur Rahmen zum Ausrichten, ohne Spieldaten (auch ohne DMA-Verbindung).
+	const auto snapshot = guideOnly ? decltype(RobRunReader::GetSnapshot()){} : RobRunReader::GetSnapshot();
 	const Vector3 localPos = snapshot ? snapshot->localPosition : Vector3{};
 	const bool haveLocal = snapshot && !localPos.IsZero();
 

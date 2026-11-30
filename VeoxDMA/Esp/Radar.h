@@ -6,7 +6,7 @@
 namespace Radar {
 
 void Init();
-void Draw();
+void Draw(bool guideOnly = false);
 void DrawFullMap();
 void Shutdown();
 
