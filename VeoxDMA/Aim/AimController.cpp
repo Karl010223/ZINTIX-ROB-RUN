@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <chrono>
 #include "AimController.h"
 #include "ConfigInstance.h"
 #include "RobRunReader.h"
@@ -1250,8 +1251,13 @@ void Tick()
             const float sp = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
             if (std::isfinite(sp) && sp >= 0.35f && sp <= 48.f) {
                 const float yScale = std::clamp(static_cast<float>(cfg.PredictionYScale) / 100.f, 0.f, 1.f);
-                const float ageSec = (snapshot->stampMs != 0 && nowMs > snapshot->stampMs)
-                    ? static_cast<float>(std::min<std::uint64_t>(nowMs - snapshot->stampMs, 120)) * 0.001f
+                // Mikrosekunden-Uhr: GetTickCount64 tickt nur alle ~15 ms, das
+                // Alter (und damit der Zielpunkt) sprang bei 500 Hz stufenweise.
+                const std::uint64_t nowUs = static_cast<std::uint64_t>(
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count());
+                const float ageSec = (snapshot->stampUs != 0 && nowUs > snapshot->stampUs)
+                    ? static_cast<float>(std::min<std::uint64_t>(nowUs - snapshot->stampUs, 120000)) * 1e-6f
                     : 0.f;
                 float extra = 0.f;
                 if (cfg.Prediction) {

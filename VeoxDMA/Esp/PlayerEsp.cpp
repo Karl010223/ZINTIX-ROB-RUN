@@ -58,7 +58,7 @@ struct LeadScope
 // Kopfkreis.  Grosse Spruenge (Teleport/Respawn/Neuerfassung) werden hart
 // gesetzt, damit nichts ueber die Karte schleift.
 struct SmoothState {
-	Vector3 pos{}; std::uint64_t ms = 0; std::uint32_t frame = 0; bool init = false;
+	Vector3 pos{}; std::uint64_t us = 0; std::uint64_t ms = 0; std::uint32_t frame = 0; bool init = false;
 	// Letzte vollstaendigste Pose als Versatz zur Spielerposition.  Damit
 	// laesst sich ein Skelett ergaenzen, wenn der Leser gerade nur einen Teil
 	// der Gelenke liefert (halbes Skelett) oder kurz gar keine.
@@ -81,6 +81,15 @@ struct SmoothState {
 static inline float SmoothStep(float dtMs, float tauMs)
 {
 	return 1.0f - std::exp(-std::max(dtMs, 0.f) / tauMs);
+}
+// Hochaufloesende Uhr.  GetTickCount64 tickt nur alle ~15.6 ms: Snapshot-Alter
+// und Frame-Zeit waren damit gestuft, der Vorhalt sprang um bis zu
+// Geschwindigkeit * 15 ms (bei 30 m/s im Auto fast ein halber Meter) und die
+// Glaettung stand in Frames mit dt = 0 still.
+static inline std::uint64_t SteadyUs()
+{
+	return (std::uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(
+		std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 static std::unordered_map<std::int32_t, SmoothState> g_smooth;
 static std::uint32_t g_smoothFrame = 0;
@@ -710,7 +719,8 @@ void DrawPlayers()
 
 	// Einmal pro Frame, nicht pro Gegner: alle Gegner teilen denselben
 	// Snapshot und damit dasselbe Alter.
-	const std::uint64_t frameNowMs = GetTickCount64();
+	const std::uint64_t frameNowUs = SteadyUs();
+	const std::uint64_t frameNowMs = frameNowUs / 1000;
 
 	// Wirkung des Vorhalts messbar machen.  Ohne diese Zeile waere "liegt es
 	// jetzt genauer auf dem Gegner" wieder nur Gefuehlssache -- und genau das
@@ -719,8 +729,8 @@ void DrawPlayers()
 		static std::uint64_t s_logMs = 0;
 		static std::uint64_t s_ageSum = 0; static int s_ageN = 0;
 		static float s_leadSum = 0.f; static int s_leadN = 0;
-		const std::uint64_t age = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
-			? (frameNowMs - snapshot->stampMs) : 0;
+		const std::uint64_t age = (snapshot->stampUs != 0 && frameNowUs > snapshot->stampUs)
+			? (frameNowUs - snapshot->stampUs) / 1000 : 0;
 		s_ageSum += age; ++s_ageN;
 		for (const auto& e : snapshot->entities) {
 			const float sp = std::sqrt(e.velocity.x*e.velocity.x +
@@ -741,7 +751,9 @@ void DrawPlayers()
 	// seit ein paar Frames nicht mehr gezeichnet wurden (verlassen, gefiltert).
 	++g_smoothFrame;
 	for (auto it = g_smooth.begin(); it != g_smooth.end(); ) {
-		if (g_smoothFrame - it->second.frame > 3) it = g_smooth.erase(it);
+		// Zeitbasiert statt nach 3 Frames: bei 200+ fps waeren das 15 ms, ein
+		// einzelner fehlender Snapshot wuerde Glaettung und Pose-Cache loeschen.
+		if (it->second.ms != 0 && frameNowMs - it->second.ms > 1500) it = g_smooth.erase(it);
 		else ++it;
 	}
 
@@ -773,9 +785,9 @@ void DrawPlayers()
 		// auf 15 m/s, bei Teleport genullt) gleitet sie jetzt durch die
 		// typischen Luecken durch, statt stehenzubleiben.  Das ist reine
 		// Vorausberechnung -- es erhoeht die Latenz nicht, sondern senkt sie.
-		const std::uint64_t ageMs = (snapshot->stampMs != 0 && frameNowMs > snapshot->stampMs)
-			? (frameNowMs - snapshot->stampMs) : 0;
-		const float leadSec = std::min(ageMs, (std::uint64_t)220) / 1000.0f;
+		const std::uint64_t ageUs = (snapshot->stampUs != 0 && frameNowUs > snapshot->stampUs)
+			? (frameNowUs - snapshot->stampUs) : 0;
+		const float leadSec = (float)std::min<std::uint64_t>(ageUs, 220000) * 1e-6f;
 
 		// Sanfte Nachfuehrung fuer saubere Bewegung.  Geglaettet wird die
 		// bereits vorausberechnete Zielposition (Messung + Vorhalt), nicht die
@@ -800,10 +812,10 @@ void DrawPlayers()
 				// konstanter Geschwindigkeit immer v * Zeitkonstante hinterher
 				// (5 m/s * 55 ms = 27 cm); mit Vorschub korrigiert er nur noch
 				// den Rest-Fehler und liegt in der Bewegung auf dem Ziel.
-				if (st.ms != 0 && frameNowMs > st.ms &&
+				if (st.us != 0 && frameNowUs > st.us &&
 					std::isfinite(ent.velocity.x) && std::isfinite(ent.velocity.y) && std::isfinite(ent.velocity.z))
 				{
-					const float adv = (float)std::min<std::uint64_t>(frameNowMs - st.ms, 200) / 1000.0f;
+					const float adv = (float)std::min<std::uint64_t>(frameNowUs - st.us, 200000) * 1e-6f;
 					st.pos.x += ent.velocity.x * adv;
 					st.pos.y += ent.velocity.y * adv;
 					st.pos.z += ent.velocity.z * adv;
@@ -814,14 +826,15 @@ void DrawPlayers()
 				if (dx*dx + dy*dy + dz*dz > 36.0f) {
 					st.pos = target;  // harter Sprung (Teleport/Respawn)
 				} else {
-					float dtMs = (st.ms != 0 && frameNowMs > st.ms) ? (float)(frameNowMs - st.ms) : 16.0f;
+					float dtMs = (st.us != 0 && frameNowUs > st.us) ? (float)(frameNowUs - st.us) * 1e-3f : 16.0f;
 					if (dtMs > 200.0f) dtMs = 200.0f;
 					const float a = 1.0f - std::exp(-dtMs / 55.0f);
 					st.pos.x += dx * a; st.pos.y += dy * a; st.pos.z += dz * a;
 				}
 			}
-			st.dtMs = (st.ms != 0 && frameNowMs > st.ms)
-				? (float)std::min<std::uint64_t>(frameNowMs - st.ms, 200) : 16.f;
+			st.dtMs = (st.us != 0 && frameNowUs > st.us)
+				? std::min((float)(frameNowUs - st.us) * 1e-3f, 200.f) : 16.f;
+			st.us = frameNowUs;
 			st.ms = frameNowMs;
 			st.frame = g_smoothFrame;
 			// Project() addiert g_lead auf die Weltposition; damit die gezeichnete
