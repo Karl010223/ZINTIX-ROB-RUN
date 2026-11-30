@@ -3249,6 +3249,23 @@ static void UpdateInternal()
             if (!rig.layoutValid && viewPtr > 0x10000) {
                 rigshop::Result done;
                 if (rigshop::Take(w.entityId, rigshop::Kind::Layout, viewPtr, done)) {
+                    // Nur vollstaendige Layouts annehmen.  Im Log kamen Layouts
+                    // mit 112 (78/94 Namen, keine Beine) und 12 Knochen (3/94)
+                    // vor -- das sind Waffen-/IK-Views, nicht der Koerper.  Wurden
+                    // sie angenommen, blieb ein halbes Skelett oder ein einzelner
+                    // Arm, bis das Layout 1,5 s spaeter verworfen wurde.  Fehlt ein
+                    // benanntes Gelenk, bleibt der Rueckfall (benannte Gelenke).
+                    if (done.ok) {
+                        const auto& L = done.layout;
+                        const std::int32_t joints[] = {
+                            L.head, L.neck, L.chest, L.pelvis,
+                            L.leftShoulder, L.leftElbow, L.leftHand,
+                            L.rightShoulder, L.rightElbow, L.rightHand,
+                            L.leftHip, L.leftKnee, L.leftFoot,
+                            L.rightHip, L.rightKnee, L.rightFoot };
+                        for (std::int32_t j : joints)
+                            if (j < 0 || j >= L.count) { done.ok = false; break; }
+                    }
                     if (done.ok) {
                         rig.layout = std::move(done.layout);
                         rig.layoutValid = true;

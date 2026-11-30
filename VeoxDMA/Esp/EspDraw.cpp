@@ -85,7 +85,7 @@ void DrawOutlinedText(ImDrawList* dl, const ImVec2& pos, ImU32 col,
 	// gezeichnet, das ergibt einen farbigen Schimmer, ueber den dann der
 	// normale Rand und die Glyphe gelegt werden.
 	const float glowK = std::clamp(ConfigInstance.Player.GlowStrength, 0.f, 1.f);
-	if (ConfigInstance.Player.TextGlow && glowK > 0.01f) {
+	if (false && ConfigInstance.Player.TextGlow && glowK > 0.01f) {  // Glow aus: wirkt wie eine Kontur
 		const ImU32 g1 = (col & 0x00FFFFFFu) | ((unsigned)(70.f * glowK) << 24);
 		dl->AddText(font, size, ImVec2(p.x + 1.f, p.y + 1.f), g1, text);
 		dl->AddText(font, size, ImVec2(p.x - 1.f, p.y - 1.f), g1, text);
@@ -218,9 +218,6 @@ void DrawStackedBar(ImDrawList* dl, LabelStack& st, int side,
 	else
 		mx = ImVec2(mn.x + std::max(8.f, st.boxR - st.boxL), mn.y + kBar);
 
-	dl->AddRectFilled(ImVec2(mn.x - 1.f, mn.y - 1.f),
-		ImVec2(mx.x + 1.f, mx.y + 1.f),
-		IM_COL32(0, 0, 0, 220));
 	if (vertical)
 		dl->AddRectFilled(ImVec2(mn.x, mx.y - (mx.y - mn.y) * f), mx, col);
 	else

@@ -551,7 +551,6 @@ static void DrawOffscreenArrow(ImDrawList* dl, int screenW, int screenH,
 	const ImVec2 right(baseCenter.x - normal.x * arrowWidth * 0.5f, baseCenter.y - normal.y * arrowWidth * 0.5f);
 
 	dl->AddTriangleFilled(tip, left, right, color);
-	dl->AddTriangle(tip, left, right, IM_COL32(0, 0, 0, 200), 1.2f);
 
 	char distBuf[16];
 	std::snprintf(distBuf, sizeof(distBuf), "%.0fm", distMeters);
@@ -1070,7 +1069,7 @@ void DrawPlayers()
 				if (!Project(viewProjection, B, screenW, screenH, b)) return;
 				const ImVec2 as = Esp::SnapLine(a, snapThick);
 				const ImVec2 bs = Esp::SnapLine(b, snapThick);
-				if (pcfg.SkeletonGlow) {
+				if (false && pcfg.SkeletonGlow) {  // Glow aus: wirkt wie eine Kontur
 					const unsigned ga = (unsigned)(90.f * std::clamp(pcfg.GlowStrength, 0.f, 1.f));
 					if (ga > 0)
 						dl->AddLine(as, bs, (segCol & 0x00FFFFFFu) | (ga << 24), snapThick + 2.0f);
@@ -1620,7 +1619,6 @@ void DrawPlayers()
 		const ImVec2 pos(disp.x * 0.5f - ts.x * 0.5f, disp.y * 0.035f);
 		const ImU32 col = enemyCount > 0 ? IM_COL32(255, 80, 80, 255)
 										 : IM_COL32(120, 200, 120, 255);
-		dl->AddText(baseFont, cfs, ImVec2(pos.x + 1, pos.y + 1), IM_COL32(0, 0, 0, 200), lbl);
 		dl->AddText(baseFont, cfs, pos, col, lbl);
 	}
 
