@@ -335,6 +335,13 @@ void PushToVeox(const crown::EspSettings& s) {
     r.Enabled = s.radar && !s_panicOff;
     r.Size = static_cast<float>(s.radarSize);
     r.Zoom = s.radarZoom;
+    r.Opacity = s.radarOpacity;
+    r.ShowMap = s.radarShowMap;
+    r.RotateWithCamera = s.radarRotate;
+    r.ShowPlayerNames = s.radarNames;
+    r.ShowPlayerDistances = s.radarDistances;
+    r.ShowVehicles = s.radarVehicles;
+    r.AutoMapSelect = s.radarAutoMap;
 
     w.Enabled = s.worldEsp && !s_panicOff;
     w.MaxDistance = s.worldMaxDistance;

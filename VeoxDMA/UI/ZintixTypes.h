@@ -188,6 +188,13 @@ struct EspSettings {
     bool radar = false;
     int radarSize = 220;
     float radarZoom = 1.5f;
+    float radarOpacity = 0.85f;
+    bool  radarShowMap = true;       // Kartenbild als Hintergrund
+    bool  radarRotate = true;        // Karte dreht sich mit der Blickrichtung (Minimap)
+    bool  radarNames = true;
+    bool  radarDistances = true;
+    bool  radarVehicles = true;
+    bool  radarAutoMap = true;       // Karte nach Spielort waehlen
 
     // World ESP
     bool worldEsp = false;

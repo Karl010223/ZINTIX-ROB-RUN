@@ -149,6 +149,9 @@ namespace zx {
     inline bool  b_radar = false;
     inline int   i_radar_size = 220;
     inline float f_radar_zoom = 1.5f;
+    inline float f_radar_opacity = 0.85f;
+    inline bool  b_radar_map = true, b_radar_rotate = true, b_radar_names = true, b_radar_dist = true,
+                 b_radar_veh = true, b_radar_auto = true;
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
@@ -649,7 +652,9 @@ namespace zx {
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
           << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
-        f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << '\n';
+        f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << ' ' << f_radar_opacity << ' '
+          << b_radar_map << ' ' << b_radar_rotate << ' ' << b_radar_names << ' ' << b_radar_dist << ' '
+          << b_radar_veh << ' ' << b_radar_auto << '\n';
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
           << ' ' << b_instant_loot << ' ' << b_instant_unlock
@@ -774,7 +779,8 @@ namespace zx {
                 Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
                   >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
             } else if (key == "radar") {
-                Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom;
+                Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom >> f_radar_opacity >> b_radar_map >> b_radar_rotate
+                  >> b_radar_names >> b_radar_dist >> b_radar_veh >> b_radar_auto;
             } else if (key == "world") {
                 Opt(s) >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
                   >> b_instant_loot >> b_instant_unlock >> b_battle_mode
@@ -987,6 +993,13 @@ namespace zx {
         s.radar = b_radar;
         s.radarSize = i_radar_size;
         s.radarZoom = f_radar_zoom;
+        s.radarOpacity = f_radar_opacity;
+        s.radarShowMap = b_radar_map;
+        s.radarRotate = b_radar_rotate;
+        s.radarNames = b_radar_names;
+        s.radarDistances = b_radar_dist;
+        s.radarVehicles = b_radar_veh;
+        s.radarAutoMap = b_radar_auto;
 
         // World ESP
         s.worldEsp = b_world;
@@ -1526,6 +1539,13 @@ namespace zx {
             if (b_radar) {
                 Slider<int>(T("Radar-Größe", "Radar size"), &i_radar_size, 120, 400, "%d px");
                 Slider<float>(T("Radar-Zoom", "Radar zoom"), &f_radar_zoom, 0.5f, 4.0f, "%.1f x");
+                Slider<float>(T("Deckkraft", "Opacity"), &f_radar_opacity, 0.2f, 1.0f, "%.2f");
+                Check(T("Kartenbild als Hintergrund", "Map image background"), &b_radar_map);
+                Check(T("Mit Blickrichtung drehen (Minimap)", "Rotate with view (minimap)"), &b_radar_rotate);
+                Check(T("Karte automatisch wählen", "Pick map automatically"), &b_radar_auto);
+                Check(T("Namen", "Names"), &b_radar_names);
+                Check(T("Distanzen", "Distances"), &b_radar_dist);
+                Check(T("Fahrzeuge", "Vehicles"), &b_radar_veh);
             }
             Label(T("Snapline-Ursprung", "Snapline origin")); { const char* it[] = { T("Unten", "Bottom"), T("Mitte", "Center"), T("Oben", "Top") }; Segment("##i_snap_origin", &i_snap_origin, it, IM_ARRAYSIZE(it)); }
             Slider<float>(T("Pfeil-Radius", "Arrow radius"), &f_offscreen_radius, 100.0f, 600.0f, "%.0f px");
