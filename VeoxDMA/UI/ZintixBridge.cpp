@@ -174,6 +174,7 @@ void PushToVeox(const crown::EspSettings& s) {
     p.Snaplines = on && s.snaplines;
     p.Skeleton = on && s.skeleton;
     p.ShowRole = on && s.roleLabel;
+    p.HideTeammates = s.hideTeam;
     p.ExpRoleColors = s.roleColors;
     p.SkeletonThickness = s.skeletonThickness;
     p.FontSize = s.roleFontSize;

@@ -4314,6 +4314,21 @@ static void UpdateInternal()
                     e.isClanMate = true;
             }
         }
+        {
+            // Alle 3 s: wie viele Teammates wurden erkannt?  Ohne diese Zeile war
+            // nicht zu sehen, ob "Teammates ausblenden/ignorieren" mangels
+            // Erkennung wirkungslos blieb.
+            static std::uint64_t s_lastTeamLog = 0;
+            const std::uint64_t tn = GetTickCount64();
+            if (tn - s_lastTeamLog >= 3000) {
+                s_lastTeamLog = tn;
+                int party = 0, clan = 0;
+                for (const auto& e : entities) { if (e.isPartyMember) ++party; if (e.isClanMate) ++clan; }
+                DLOG("Teams: Party gueltig=%d (%zu Ids) Party-Treffer=%d | eigener Clan='%s' Clan-Treffer=%d | Entities=%zu",
+                     g_party.valid ? 1 : 0, g_party.entityIds.size() + g_party.publicIds.size(), party,
+                     localClan.empty() ? "-" : "gesetzt", clan, entities.size());
+            }
+        }
     } else {
         if (++entityDictFailures >= 50) {
             cachedBattleEntities = 0;

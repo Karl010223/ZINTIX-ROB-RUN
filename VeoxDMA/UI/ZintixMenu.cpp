@@ -126,6 +126,7 @@ namespace zx {
     inline float b_esp_robbers_col[4] = { 0.937f, 0.267f, 0.267f, 1.0f };
     inline bool  b_esp_civs = true;
     inline float b_esp_civs_col[4] = { 0.639f, 0.639f, 0.639f, 1.0f };
+    inline bool  b_hide_team = false;
     inline bool  b_esp_wanted = true;
     inline float b_esp_wanted_col[4] = { 0.961f, 0.62f, 0.043f, 1.0f };
     inline bool  b_esp_role = true;
@@ -654,7 +655,7 @@ namespace zx {
           << ' ' << b_text_glow << ' ' << b_skel_glow << ' ' << b_clean_colors << '\n';
         f << "groups " << b_esp_cops << ' ' << b_esp_robbers << ' ' << b_esp_civs << ' '
           << b_esp_wanted << ' ' << b_esp_role << ' ' << i_role_font << ' ' << i_box_style << ' '
-          << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << '\n';
+          << i_espdist << ' ' << f_esp_thick << ' ' << f_skel_thick << ' ' << b_hide_team << '\n';
         f << "radar " << b_radar << ' ' << i_radar_size << ' ' << f_radar_zoom << ' ' << f_radar_opacity << ' '
           << b_radar_map << ' ' << b_radar_rotate << ' ' << b_radar_names << ' ' << b_radar_dist << ' '
           << b_radar_veh << ' ' << b_radar_auto << ' ' << b_radar_overlay << ' ' << i_radar_x << ' ' << i_radar_y << '\n';
@@ -780,7 +781,7 @@ namespace zx {
                   >> b_text_glow >> b_skel_glow >> b_clean_colors;
             } else if (key == "groups") {
                 Opt(s) >> b_esp_cops >> b_esp_robbers >> b_esp_civs >> b_esp_wanted >> b_esp_role
-                  >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick;
+                  >> i_role_font >> i_box_style >> i_espdist >> f_esp_thick >> f_skel_thick >> b_hide_team;
             } else if (key == "radar") {
                 Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom >> f_radar_opacity >> b_radar_map >> b_radar_rotate
                   >> b_radar_names >> b_radar_dist >> b_radar_veh >> b_radar_auto >> b_radar_overlay >> i_radar_x >> i_radar_y;
@@ -979,6 +980,7 @@ namespace zx {
         s.roleColorCivil = V4(b_esp_civs_col);
         s.roleColorWanted = V4(b_esp_wanted_col);
         s.roleLabel = b_esp_role;
+        s.hideTeam = b_hide_team;
         s.roleFontSize = i_role_font;
         s.boxStyle = i_box_style;
         s.skelStyle = i_skel_style;
@@ -1435,7 +1437,8 @@ namespace zx {
             { const char* it[] = { T("Kopf", "Head"), T("Hals", "Neck"), T("Brust", "Chest"), T("Becken", "Pelvis") }; MultiCombo(T("Ziel-Knochen", "Target bones"), b_bones, it, IM_ARRAYSIZE(it)); }
             Slider<int>(T("Max. Distanz", "Max distance"), &i_maxdist, 0, 1000, "%d m");
             Check(T("Nur sichtbare Ziele", "Visible targets only"), &b_vischeck);
-            Check(T("Teammates ignorieren", "Ignore teammates"), &b_ignore_team);
+            Check(T("Teammates ignorieren", "Ignore teammates"), &b_ignore_team,
+                  T("Zielt nicht auf Party- und Clanmitglieder.", "Never aims at party or clan members."));
             Label(T("Ziel-Rollen", "Target roles"));
             Check("Robber", &b_aim_robber);
             Check("Cops", &b_aim_police);
@@ -1503,6 +1506,8 @@ namespace zx {
             CheckColor("Cops", &b_esp_cops, b_esp_cops_col);
             CheckColor("Robber", &b_esp_robbers, b_esp_robbers_col);
             CheckColor(T("Zivilisten", "Civilians"), &b_esp_civs, b_esp_civs_col);
+            Check(T("Teammates ausblenden", "Hide teammates"), &b_hide_team,
+                  T("Blendet Party- und Clanmitglieder im ESP aus.", "Hides party and clan members in the ESP."));
             EndCard();
             BeginCard("##c1_0_2", T("Zusatzinfos", "Extra info"));
             CheckColor(T("Rolle", "Role"), &b_esp_role, b_esp_role_col);

@@ -158,6 +158,7 @@ struct EspSettings {
 
     // Roles
     bool roleLabel = true;
+    bool hideTeam = false;   // Party- und Clanmitglieder nicht zeichnen
     bool roleColors = true;
     bool highlightSameRole = true;
     bool roleRobber = true;
