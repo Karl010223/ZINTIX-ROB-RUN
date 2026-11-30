@@ -1126,6 +1126,7 @@ void Tick()
     // IsShot=1 im richtigen Tick erwischen und Apply() direkt darauf
     // reagieren kann.
     SilentAim::Observe(snapshot.get());
+    if (cfg.SilentAim) SilentAim::DiagShot(snapshot.get());
 
     // A scene/session change (level transition, new match) invalidates every
     // pointer the aim was holding. Reset smoothing and block memory writes

@@ -479,6 +479,75 @@ bool Apply(const RobRunReader::Snapshot* snap, const Vector3& direction,
     return true;
 }
 
+static float AngleDeg(const Vector3& a, const Vector3& b)
+{
+    const float la = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+    const float lb = std::sqrt(b.x * b.x + b.y * b.y + b.z * b.z);
+    if (!(la > 1e-4f) || !(lb > 1e-4f)) return -1.f;
+    float d = (a.x * b.x + a.y * b.y + a.z * b.z) / (la * lb);
+    d = std::clamp(d, -1.f, 1.f);
+    return std::acos(d) * 57.29578f;
+}
+
+void DiagShot(const RobRunReader::Snapshot* snap)
+{
+    if (!snap || snap->localCharacter <= 0x10000) return;
+    static std::uint64_t s_last = 0, s_burstStart = 0;
+    static int s_n = 0;
+    static bool s_prev = false;
+    const bool firing = IsGameFiring(snap);
+    const std::uint64_t now = GetTickCount64();
+    if (!firing) { s_prev = false; return; }
+    if (!s_prev) { s_prev = true; s_burstStart = now; s_n = 0; }
+    // Hoechstens 12 Zeilen pro Feuerstoss, mindestens 15 ms Abstand.
+    if (s_n >= 12 || now - s_last < 15) return;
+    s_last = now;
+    ++s_n;
+
+    Vector3 siPos{}, siLook{}, llDir{}, camFwd{};
+    float llYaw = 0.f, llPitch = 0.f;
+    float ldm[5] = {};          // 0x10..0x23: Value (3 Floats), Pad, Yaw ab 0x1C
+    float ldmYaw = 0.f, ldmPitch = 0.f;
+    float rotYaw = 0.f, rotPitch = 0.f;
+    std::uintptr_t si = g_st.shotInterp, ll = g_st.lastLook;
+    {
+        Memory::ScopedScatter sc(TargetProcess);
+        if (!sc.handle) return;
+        if (si > 0x10000) {
+            TargetProcess.AddScatterReadRequest(sc, si + rr::ShotInterpolationModel::Position, &siPos, sizeof(siPos));
+            TargetProcess.AddScatterReadRequest(sc, si + rr::ShotInterpolationModel::LookDirection, &siLook, sizeof(siLook));
+        }
+        if (ll > 0x10000) {
+            TargetProcess.AddScatterReadRequest(sc, ll + rr::LastLookDirectionModel::Yaw, &llYaw, sizeof(llYaw));
+            TargetProcess.AddScatterReadRequest(sc, ll + rr::LastLookDirectionModel::Pitch, &llPitch, sizeof(llPitch));
+            TargetProcess.AddScatterReadRequest(sc, ll + rr::LastLookDirectionModel::Direction, &llDir, sizeof(llDir));
+        }
+        if (snap->lookDirectionModel > 0x10000) {
+            TargetProcess.AddScatterReadRequest(sc, snap->lookDirectionModel + rr::LookDirectionModel::Value, ldm, 12);
+            TargetProcess.AddScatterReadRequest(sc, snap->lookDirectionModel + rr::LookDirectionModel::Yaw, &ldmYaw, sizeof(ldmYaw));
+            TargetProcess.AddScatterReadRequest(sc, snap->lookDirectionModel + rr::LookDirectionModel::Pitch, &ldmPitch, sizeof(ldmPitch));
+        }
+        if (snap->playerRotationInput > 0x10000) {
+            TargetProcess.AddScatterReadRequest(sc, snap->playerRotationInput + rr::PlayerRotationInputModel::Yaw, &rotYaw, sizeof(rotYaw));
+            TargetProcess.AddScatterReadRequest(sc, snap->playerRotationInput + rr::PlayerRotationInputModel::Pitch, &rotPitch, sizeof(rotPitch));
+        }
+        if (snap->cameraModel > 0x10000)
+            TargetProcess.AddScatterReadRequest(sc, snap->cameraModel + rr::BattleCameraModelOffsets::Forward, &camFwd, sizeof(camFwd));
+        TargetProcess.ExecuteReadScatter(sc);
+    }
+    const Vector3 ldmVal{ ldm[0], ldm[1], ldm[2] };
+    const bool haveWant = g_lastDirMs != 0 && Finite3(g_lastDir);
+    const long long wantAge = haveWant ? static_cast<long long>(now - g_lastDirMs) : -1;
+    const Vector3 want = haveWant ? g_lastDir : Vector3{};
+    DLOG("ShotDiag #%d t+%llums | shotInterp=(%.3f,%.3f,%.3f) lastLook=(%.3f,%.3f,%.3f) y/p=(%.3f,%.3f) | lookModel=(%.3f,%.3f,%.3f) y/p=(%.3f,%.3f) | rotIn y/p=(%.3f,%.3f) | cam=(%.3f,%.3f,%.3f) | gewollt=(%.3f,%.3f,%.3f) alter=%lldms | Winkel zu gewollt [Grad]: shotInterp=%.1f lastLook=%.1f lookModel=%.1f cam=%.1f",
+        s_n, (unsigned long long)(now - s_burstStart),
+        siLook.x, siLook.y, siLook.z, llDir.x, llDir.y, llDir.z, llYaw, llPitch,
+        ldmVal.x, ldmVal.y, ldmVal.z, ldmYaw, ldmPitch, rotYaw, rotPitch,
+        camFwd.x, camFwd.y, camFwd.z, want.x, want.y, want.z, wantAge,
+        haveWant ? AngleDeg(siLook, want) : -1.f, haveWant ? AngleDeg(llDir, want) : -1.f,
+        haveWant ? AngleDeg(ldmVal, want) : -1.f, haveWant ? AngleDeg(camFwd, want) : -1.f);
+}
+
 void WritePreplaced(const RobRunReader::Snapshot* snap)
 {
     // Hochfrequenter Vorschreib: schreibt die zuletzt in Apply berechnete

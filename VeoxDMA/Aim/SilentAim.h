@@ -62,6 +62,14 @@ bool IsGameFiring(const RobRunReader::Snapshot* snap);
 // Silent Aim aktiv ist und eine frische Zielrichtung anliegt.
 void WritePreplaced(const RobRunReader::Snapshot* snap);
 
+// Reine Lese-Diagnose: waehrend das Spiel schiesst, werden alle Felder geloggt,
+// aus denen die Schussrichtung stammen koennte (ShotInterpolation,
+// LastLookDirection, LookDirectionModel, PlayerRotationInput, Kamera) samt
+// Winkel zur von uns gewollten Richtung.  Schreibt nichts.  Zeigt, welches
+// Feld beim Schuss wirklich die Richtung bestimmt und ob unser Write dort
+// noch steht.
+void DiagShot(const RobRunReader::Snapshot* snap);
+
 // Nimmt den Backtrack zurueck, sobald nicht mehr gezielt wird.
 void Release(const RobRunReader::Snapshot* snap, const AimConfig& cfg);
 
