@@ -790,6 +790,19 @@ void DrawPlayers()
 			SmoothState& st = g_smooth[ent.entityId];
 			if (!st.init) { st.pos = target; st.init = true; }
 			else {
+				// Geschwindigkeits-Vorschub: die gezeichnete Position laeuft pro
+				// Frame mit dem Gegner mit.  Ein reiner Tiefpass haengt bei
+				// konstanter Geschwindigkeit immer v * Zeitkonstante hinterher
+				// (5 m/s * 55 ms = 27 cm); mit Vorschub korrigiert er nur noch
+				// den Rest-Fehler und liegt in der Bewegung auf dem Ziel.
+				if (st.ms != 0 && frameNowMs > st.ms &&
+					std::isfinite(ent.velocity.x) && std::isfinite(ent.velocity.y) && std::isfinite(ent.velocity.z))
+				{
+					const float adv = (float)std::min<std::uint64_t>(frameNowMs - st.ms, 200) / 1000.0f;
+					st.pos.x += ent.velocity.x * adv;
+					st.pos.y += ent.velocity.y * adv;
+					st.pos.z += ent.velocity.z * adv;
+				}
 				const float dx = target.x - st.pos.x;
 				const float dy = target.y - st.pos.y;
 				const float dz = target.z - st.pos.z;
