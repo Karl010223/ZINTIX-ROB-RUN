@@ -514,7 +514,7 @@ const char* CompareToWritten(const Vector3& written, const Vector3& live)
 // Reference leading: sample window 4..100 ms, speed gate 0.35..12 m/s, lead
 // capped at 65 ms / response time / 0.55 m per m/s. Y lead is scaled
 // separately because jump and crouch arcs do not extrapolate linearly.
-bool ApplyLeading(const Vector3& point, const Vector3& position,
+[[maybe_unused]] bool ApplyLeading(const Vector3& point, const Vector3& position,
     const Vector3& previous, std::uint64_t sampleMs, float responseMs,
     int strengthPercent, int yScalePercent, Vector3& out, int& leadMs)
 {
@@ -1237,23 +1237,35 @@ void Tick()
         }
         int leadMs = 0;
 
-        // Leading uses the previous feet sample. Update the sample after the
-        // prediction step so the next tick differentiates against this one.
-        MotionSample& sample = g_motion[ent.entityId];
-        if (cfg.Prediction && sample.valid && sample.tickMs != 0) {
-            const std::uint64_t sampleMs = nowMs - sample.tickMs;
-            if (sampleMs >= 4 && sampleMs <= 100) {
-                Vector3 lead;
-                if (ApplyLeading(point, ent.position, sample.position,
-                        sampleMs, responseMs, cfg.PredictionStrength,
-                        cfg.PredictionYScale, lead, leadMs)) {
-                    point = lead;
+        // Vorhalt aus der Geschwindigkeit des Readers statt aus Positionsdifferenzen
+        // dieses Threads.  Dieser Thread tickt mit 500 Hz, der Snapshot kommt aber
+        // nur alle 15 bis 30 ms: aufeinanderfolgende Ticks sahen dieselbe Position
+        // (Geschwindigkeit 0) oder einen Sprung durch ~2 ms (Geschwindigkeit weit
+        // ueber der Grenze) -- der Vorhalt war damit entweder aus oder wild, und
+        // der Zielpunkt sprang bei jedem neuen Snapshot.  Jetzt wird der Punkt
+        // jeden Tick um (Alter des Snapshots + Vorhalt) mal Reader-Geschwindigkeit
+        // weitergeschoben: stetig, und auch bei Fahrzeugen (bis 48 m/s).
+        {
+            const Vector3 v = ent.velocity;
+            const float sp = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+            if (std::isfinite(sp) && sp >= 0.35f && sp <= 48.f) {
+                const float yScale = std::clamp(static_cast<float>(cfg.PredictionYScale) / 100.f, 0.f, 1.f);
+                const float ageSec = (snapshot->stampMs != 0 && nowMs > snapshot->stampMs)
+                    ? static_cast<float>(std::min<std::uint64_t>(nowMs - snapshot->stampMs, 120)) * 0.001f
+                    : 0.f;
+                float extra = 0.f;
+                if (cfg.Prediction) {
+                    extra = std::min(0.065f, responseMs * 0.001f);
+                    extra = std::min(extra, (ent.inVehicle ? 1.5f : 0.55f) / sp);
+                    extra *= std::clamp(static_cast<float>(cfg.PredictionStrength) / 100.f, 0.f, 2.f);
                 }
+                const float t = ageSec + extra;
+                point.x += v.x * t;
+                point.y += v.y * t * yScale;
+                point.z += v.z * t;
+                leadMs = static_cast<int>(t * 1000.f);
             }
         }
-        sample.position = ent.position;
-        sample.tickMs = nowMs;
-        sample.valid = true;
 
         Vector2 screen{};
         if (!RobRunReader::ProjectWorld(viewProjection, point, width, height, screen)) {
