@@ -1143,20 +1143,27 @@ namespace zx {
         const J footL  {-0.13f, 0.98f }, footR{ 0.13f, 0.98f };
         auto P = [&](const J& j) { return ImVec2(cx + j.x * s, figTop + j.y * figH); };
 
-        // Rob-Run-Robber: Hoodie, Jeans, Handschuhe, Sneaker, Sturmhaube.
-        // Alles aus Polygonen mit Verjuengung statt dicker Linien -- so entstehen
-        // Schultern, Taille, Waden und Schuhe statt einer Wurst.
-        const ImU32 outline = IM_COL32(104, 122, 160, 255);   // Randlicht, damit Schwarz auf dunklem Grund sichtbar bleibt
-        const ImU32 hoodie  = IM_COL32(30, 33, 42, 255);
-        const ImU32 hoodieL = IM_COL32(48, 54, 70, 255);   // Licht links
-        const ImU32 jeans   = IM_COL32(26, 29, 38, 255);
-        const ImU32 jeansL  = IM_COL32(40, 45, 60, 255);
-        const ImU32 glove   = IM_COL32(16, 17, 22, 255);
-        const ImU32 shoe    = IM_COL32(52, 56, 70, 255);
-        const ImU32 sole    = IM_COL32(190, 196, 210, 255);
-        const ImU32 skin    = IM_COL32(222, 186, 156, 255);
-        const ImU32 balacl  = IM_COL32(20, 22, 29, 255);
+        // Rob-Run-Standardcharakter (nach Spiel-Screenshot): zweifarbige Zip-Jacke
+        // (tuerkise Front und Schulterstreifen, dunkelbraune Aermel und Kapuze),
+        // weisses V-Shirt darunter, dunkle Jogginghose mit weissen Seitenstreifen,
+        // kurzer Fade-Haarschnitt.  Aus Polygonen mit Verjuengung gezeichnet.
+        const ImU32 outline = IM_COL32(104, 122, 160, 255);   // Randlicht fuer dunkle Teile auf dunklem Grund
+        const ImU32 brown   = IM_COL32(66, 54, 50, 255);      // Aermel, Kapuze
+        const ImU32 brownL  = IM_COL32(88, 74, 68, 255);
+        const ImU32 cyan    = IM_COL32(32, 178, 226, 255);    // Jackenfront + Schulterstreifen
+        const ImU32 cyanD   = IM_COL32(22, 140, 188, 255);
+        const ImU32 tee     = IM_COL32(236, 232, 218, 255);
+        const ImU32 pants   = IM_COL32(44, 38, 38, 255);
+        const ImU32 pantsL  = IM_COL32(62, 54, 52, 255);
+        const ImU32 stripe  = IM_COL32(232, 232, 236, 255);
+        const ImU32 shoe    = IM_COL32(58, 60, 70, 255);
+        const ImU32 sole    = IM_COL32(214, 218, 228, 255);
+        const ImU32 skin    = IM_COL32(204, 150, 118, 255);
+        const ImU32 skinD   = IM_COL32(176, 124, 96, 255);
+        const ImU32 hair    = IM_COL32(92, 54, 38, 255);
+        const ImU32 ink     = IM_COL32(30, 24, 22, 255);
         auto dot = [&](ImVec2 c, float r, ImU32 col) { dl->AddCircleFilled(c, r, col, 24); };
+        auto lerp = [](ImVec2 a2, ImVec2 b2, float t) { return ImVec2(a2.x + (b2.x - a2.x) * t, a2.y + (b2.y - a2.y) * t); };
         // Verjuengtes Glied: Viereck zwischen zwei Gelenken + runde Enden.
         auto taper = [&](ImVec2 pa, ImVec2 pb, float ra, float rb, ImU32 col) {
             ImVec2 d(pb.x - pa.x, pb.y - pa.y);
@@ -1173,13 +1180,20 @@ namespace zx {
             taper(P(a2), P(b2), s * ra + 1.6f, s * rb + 1.6f, outline);
             taper(P(a2), P(b2), s * ra, s * rb, col);
         };
+        auto seg = [&](ImVec2 pa, ImVec2 pb, float ra, float rb, ImU32 col) { taper(pa, pb, s * ra, s * rb, col); };
 
         // Bodenschatten
         dl->AddEllipseFilled(ImVec2(cx, P(footL).y + s * 0.02f), ImVec2(s * 0.26f, s * 0.035f), IM_COL32(0, 0, 0, 90));
 
-        // Hinterer Arm und Beine zuerst, Torso darueber, vorderer Arm zuletzt
-        limb(hipL, kneeL, 0.062f, 0.050f, jeans);  limb(kneeL, footL, 0.050f, 0.040f, jeans);
-        limb(hipR, kneeR, 0.062f, 0.050f, jeans);  limb(kneeR, footR, 0.050f, 0.040f, jeansL);
+        // Beine (Jogginghose) + weisse Seitenstreifen
+        limb(hipL, kneeL, 0.062f, 0.050f, pants);  limb(kneeL, footL, 0.050f, 0.040f, pants);
+        limb(hipR, kneeR, 0.062f, 0.050f, pantsL); limb(kneeR, footR, 0.050f, 0.040f, pantsL);
+        for (int side = -1; side <= 1; side += 2) {
+            const J& h = side < 0 ? hipL : hipR; const J& k = side < 0 ? kneeL : kneeR; const J& f = side < 0 ? footL : footR;
+            const float ox = side * s * 0.050f;
+            const ImVec2 a0(P(h).x + ox, P(h).y), a1(P(k).x + ox * 0.9f, P(k).y), a2(P(f).x + ox * 0.8f, P(f).y - s * 0.03f);
+            dl->AddLine(a0, a1, stripe, 1.6f); dl->AddLine(a1, a2, stripe, 1.6f);
+        }
         // Sneaker (leicht nach aussen zeigend)
         for (int side = -1; side <= 1; side += 2) {
             const J& f = side < 0 ? footL : footR;
@@ -1192,18 +1206,27 @@ namespace zx {
             dl->AddConvexPolyFilled(sh2, 4, shoe);
             dl->AddRectFilled(ImVec2((t3.x < t2.x ? t3.x : t2.x), t2.y - s * 0.012f), ImVec2((t3.x < t2.x ? t2.x : t3.x), t2.y), sole, 2.0f);
         }
-        // Gesaess/Huefte
+        // Huefte
         { ImVec2 hp[4] = { ImVec2(P(hipL).x - s * 0.075f, P(pelvis).y - s * 0.05f), ImVec2(P(hipR).x + s * 0.075f, P(pelvis).y - s * 0.05f),
                            ImVec2(P(hipR).x + s * 0.060f, P(pelvis).y + s * 0.07f), ImVec2(P(hipL).x - s * 0.060f, P(pelvis).y + s * 0.07f) };
           dl->AddConvexPolyFilled(hp, 4, outline);
           ImVec2 hp2[4] = { ImVec2(hp[0].x + 1.4f, hp[0].y + 1.4f), ImVec2(hp[1].x - 1.4f, hp[1].y + 1.4f), ImVec2(hp[2].x - 1.4f, hp[2].y - 1.4f), ImVec2(hp[3].x + 1.4f, hp[3].y - 1.4f) };
-          dl->AddConvexPolyFilled(hp2, 4, jeans); }
+          dl->AddConvexPolyFilled(hp2, 4, pants);
+          dl->AddLine(ImVec2(cx - s * 0.05f, hp[0].y + s * 0.012f), ImVec2(cx + s * 0.05f, hp[0].y + s * 0.012f), ink, 1.4f); }
 
-        // Hinterer (rechter) Arm
-        limb(shR, elbR, 0.050f, 0.042f, hoodie); limb(elbR, handR, 0.042f, 0.036f, hoodie);
-        dot(P(handR), s * 0.040f + 1.4f, outline); dot(P(handR), s * 0.040f, glove);
+        // Haende (Haut) zuerst, Aermel kommen darueber
+        dot(P(handR), s * 0.040f + 1.4f, outline); dot(P(handR), s * 0.040f, skinD);
+        dot(P(handL), s * 0.040f + 1.4f, outline); dot(P(handL), s * 0.040f, skin);
 
-        // Torso: breite Schultern -> Taille, Hoodie-Saum unten
+        // Hinterer (rechter) Arm: dunkelbrauner Aermel, tuerkiser Schulterstreifen
+        limb(shR, elbR, 0.050f, 0.042f, brown); limb(elbR, handR, 0.042f, 0.036f, brown);
+        seg(P(shR), lerp(P(shR), P(elbR), 0.42f), 0.050f, 0.046f, cyanD);
+
+        // Kapuze im Nacken
+        dot(ImVec2(cx, P(neck).y + s * 0.01f), s * 0.078f + 1.6f, outline);
+        dot(ImVec2(cx, P(neck).y + s * 0.01f), s * 0.078f, brown);
+
+        // Torso: breite Schultern -> Taille
         { const float sx = s * 0.175f, wx = s * 0.135f;
           const ImVec2 ps = P(neck), pp = P(pelvis);
           const float yT = ps.y + s * 0.025f, yB = pp.y + s * 0.045f;
@@ -1211,41 +1234,45 @@ namespace zx {
           ImVec2 to[4] = { ImVec2(t[0].x - 1.6f, t[0].y - 1.6f), ImVec2(t[1].x + 1.6f, t[1].y - 1.6f), ImVec2(t[2].x + 1.6f, t[2].y + 1.6f), ImVec2(t[3].x - 1.6f, t[3].y + 1.6f) };
           dot(ImVec2(cx - sx, yT + s * 0.03f), s * 0.060f + 1.6f, outline); dot(ImVec2(cx + sx, yT + s * 0.03f), s * 0.060f + 1.6f, outline);
           dl->AddConvexPolyFilled(to, 4, outline);
-          dot(ImVec2(cx - sx, yT + s * 0.03f), s * 0.060f, hoodie); dot(ImVec2(cx + sx, yT + s * 0.03f), s * 0.060f, hoodie);
-          dl->AddConvexPolyFilled(t, 4, hoodie);
-          // Licht auf der linken Seite + Kapuzenausschnitt + Tasche
-          ImVec2 lt[4] = { t[0], ImVec2(cx - sx * 0.35f, yT), ImVec2(cx - wx * 0.35f, yB), t[3] };
-          dl->AddConvexPolyFilled(lt, 4, hoodieL);
-          dl->AddRectFilled(ImVec2(cx - wx, yB - s * 0.035f), ImVec2(cx + wx, yB), IM_COL32(44, 49, 64, 255), 3.0f);
-          dl->AddRectFilled(ImVec2(cx - s * 0.075f, yB - s * 0.115f), ImVec2(cx + s * 0.075f, yB - s * 0.055f), IM_COL32(40, 45, 60, 255), 4.0f);
-          dl->AddTriangleFilled(ImVec2(cx - s * 0.075f, yT), ImVec2(cx + s * 0.075f, yT), ImVec2(cx, yT + s * 0.075f), IM_COL32(18, 20, 27, 255)); }
-
-        // Beutesack ueber der Schulter: Riemen quer ueber die Brust, Sack an der Huefte
-        { const ImVec2 sa(cx + s * 0.15f, P(neck).y + s * 0.03f);
-          const ImVec2 sb(cx - s * 0.17f, P(pelvis).y + s * 0.02f);
-          dl->AddLine(sa, sb, outline, s * 0.034f + 1.6f); dl->AddLine(sa, sb, IM_COL32(122, 96, 58, 255), s * 0.030f);
-          const ImVec2 bc(sb.x - s * 0.035f, sb.y + s * 0.075f); const float bw = s * 0.115f, bh = s * 0.135f;
-          dl->AddRectFilled(ImVec2(bc.x - bw - 1.5f, bc.y - bh - 1.5f), ImVec2(bc.x + bw + 1.5f, bc.y + bh + 1.5f), outline, s * 0.05f);
-          dl->AddRectFilled(ImVec2(bc.x - bw, bc.y - bh), ImVec2(bc.x + bw, bc.y + bh), IM_COL32(86, 118, 78, 255), s * 0.05f);
-          dl->AddRectFilled(ImVec2(bc.x - bw, bc.y - bh), ImVec2(bc.x + bw, bc.y - bh * 0.55f), IM_COL32(104, 140, 94, 255), s * 0.05f);
-          ImFont* bf = ImGui::GetFont(); const float fs2 = s * 0.12f; const ImVec2 ts = bf->CalcTextSizeA(fs2, 1e9f, 0.f, "$");
-          dl->AddText(bf, fs2, ImVec2(bc.x - ts.x * 0.5f, bc.y - ts.y * 0.35f), IM_COL32(236, 244, 226, 255), "$"); }
+          dot(ImVec2(cx - sx, yT + s * 0.03f), s * 0.060f, brown); dot(ImVec2(cx + sx, yT + s * 0.03f), s * 0.060f, brown);
+          dl->AddConvexPolyFilled(t, 4, brown);
+          // Tuerkise Front und Schulterpartie
+          ImVec2 fr[4] = { ImVec2(cx - sx * 0.82f, yT + s * 0.012f), ImVec2(cx + sx * 0.82f, yT + s * 0.012f),
+                           ImVec2(cx + wx * 0.80f, yB - s * 0.045f), ImVec2(cx - wx * 0.80f, yB - s * 0.045f) };
+          dl->AddConvexPolyFilled(fr, 4, cyan);
+          ImVec2 lt[4] = { fr[0], ImVec2(cx - sx * 0.25f, yT + s * 0.012f), ImVec2(cx - wx * 0.25f, yB - s * 0.045f), fr[3] };
+          dl->AddConvexPolyFilled(lt, 4, IM_COL32(52, 196, 238, 255));
+          // Saum + weisser Shirtsaum
+          dl->AddRectFilled(ImVec2(cx - wx, yB - s * 0.045f), ImVec2(cx + wx, yB), brownL, 3.0f);
+          dl->AddRectFilled(ImVec2(cx - wx * 0.78f, yB - s * 0.012f), ImVec2(cx + wx * 0.78f, yB + s * 0.012f), tee, 2.0f);
+          // V-Shirt am Hals, Reissverschluss, Kordeln, Logo
+          dl->AddTriangleFilled(ImVec2(cx - s * 0.058f, yT - s * 0.004f), ImVec2(cx + s * 0.058f, yT - s * 0.004f), ImVec2(cx, yT + s * 0.115f), tee);
+          dl->AddLine(ImVec2(cx, yT + s * 0.115f), ImVec2(cx, yB - s * 0.045f), ink, 1.6f);
+          dl->AddLine(ImVec2(cx - s * 0.040f, yT + s * 0.02f), ImVec2(cx - s * 0.048f, yT + s * 0.17f), ink, 1.3f);
+          dl->AddLine(ImVec2(cx + s * 0.040f, yT + s * 0.02f), ImVec2(cx + s * 0.048f, yT + s * 0.17f), ink, 1.3f);
+          dl->AddTriangleFilled(ImVec2(cx + s * 0.055f, yT + s * 0.20f), ImVec2(cx + s * 0.095f, yT + s * 0.20f), ImVec2(cx + s * 0.075f, yT + s * 0.155f), ink); }
 
         // Vorderer (linker) Arm
-        limb(shL, elbL, 0.050f, 0.042f, hoodieL); limb(elbL, handL, 0.042f, 0.036f, hoodie);
-        dot(P(handL), s * 0.040f + 1.4f, outline); dot(P(handL), s * 0.040f, glove);
+        limb(shL, elbL, 0.050f, 0.042f, brownL); limb(elbL, handL, 0.042f, 0.036f, brown);
+        seg(P(shL), lerp(P(shL), P(elbL), 0.42f), 0.050f, 0.046f, cyan);
+        dot(P(handL), s * 0.040f + 1.4f, outline); dot(P(handL), s * 0.040f, skin);
 
-        // Kopf: Sturmhaube mit Augenstreifen
+        // Kopf: Hals, Gesicht, kurzer Haarschnitt
         const ImVec2 hc = P(head);
         const float hr = s * 0.075f;
-        dl->AddRectFilled(ImVec2(hc.x - s * 0.028f, hc.y + hr * 0.7f), ImVec2(hc.x + s * 0.028f, hc.y + hr * 1.5f), outline);
-        dl->AddRectFilled(ImVec2(hc.x - s * 0.022f, hc.y + hr * 0.7f), ImVec2(hc.x + s * 0.022f, hc.y + hr * 1.5f), balacl);
+        dl->AddRectFilled(ImVec2(hc.x - s * 0.028f, hc.y + hr * 0.7f), ImVec2(hc.x + s * 0.028f, hc.y + hr * 1.5f), skinD);
         dot(hc, hr + 1.8f, outline);
-        dot(hc, hr, balacl);
-        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.30f), ImVec2(hc.x + hr * 0.80f, hc.y + hr * 0.26f), skin, hr * 0.22f);
-        dot(ImVec2(hc.x - hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
-        dot(ImVec2(hc.x + hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
-        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.82f), ImVec2(hc.x + hr * 0.80f, hc.y - hr * 0.40f), IM_COL32(38, 42, 56, 255), hr * 0.3f);
+        dot(hc, hr, skin);
+        dl->PathClear();
+        dl->PathArcTo(hc, hr * 0.98f, 3.14159265f * 1.04f, 3.14159265f * 1.96f, 24);
+        dl->PathLineTo(ImVec2(hc.x + hr * 0.85f, hc.y - hr * 0.30f));
+        dl->PathLineTo(ImVec2(hc.x - hr * 0.85f, hc.y - hr * 0.30f));
+        dl->PathFillConvex(hair);
+        dot(ImVec2(hc.x - hr * 0.36f, hc.y + hr * 0.02f), hr * 0.11f, ink);
+        dot(ImVec2(hc.x + hr * 0.36f, hc.y + hr * 0.02f), hr * 0.11f, ink);
+        dl->AddLine(ImVec2(hc.x - hr * 0.55f, hc.y - hr * 0.14f), ImVec2(hc.x - hr * 0.18f, hc.y - hr * 0.10f), ink, 1.4f);
+        dl->AddLine(ImVec2(hc.x + hr * 0.55f, hc.y - hr * 0.14f), ImVec2(hc.x + hr * 0.18f, hc.y - hr * 0.10f), ink, 1.4f);
+        dl->AddLine(ImVec2(hc.x - hr * 0.22f, hc.y + hr * 0.52f), ImVec2(hc.x + hr * 0.22f, hc.y + hr * 0.52f), skinD, 1.4f);
 
         // Bounding-Box um die Figur
         float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
@@ -1342,7 +1369,7 @@ namespace zx {
         if (ImGui::BeginTable("##cols0", 2, ImGuiTableFlags_None)) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
-            BeginCard("##c0_0_0", T("Aimbot", "Aimbot"));
+            BeginCard("##c0_0_0", T("Steuerung", "Controls"));
             Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
             { const char* it[] = { T("Memory (DMA-Schreibzugriff)", "Memory (DMA write)"),
                                    T("Hardware (KMBox / Makcu / Controller)", "Hardware (KMBox / Makcu / controller)") };
@@ -1353,11 +1380,14 @@ namespace zx {
                     T("Controller-Tasten funktionieren mit dem Makcu Controller-FW (LT/RT meldet die Firmware nicht).",
                       "Controller buttons need the Makcu controller firmware (it does not report LT/RT).")); }
             if (i_aimkey < 5) {
-                // Ohne Tastenquelle bleibt die Aim-Taste dauerhaft "nicht
-                // gedrueckt" und der Aimbot laeuft nie an.
-                const char* tk[] = { T("Fehlt - Taste auf \"Immer\"", "Missing - set key to \"Always\""),
-                                     T("DMA-Keyboard aktiv", "DMA keyboard active") };
-                Status(T("Tastenerkennung", "Key source"), i_kbd_state ? 2 : 0, tk[i_kbd_state ? 1 : 0]);
+                // Tasten kommen aus drei Quellen: DMA-Tastatur, Aim-Geraet (Maus-
+                // tasten der durchgeschleiften Maus) oder die Tastatur dieses PCs.
+                // Fehlt die DMA-Tastatur, ist das kein Fehler -- rot war falsch.
+                const bool dev = settings.mouseOk;
+                const char* tk = i_kbd_state ? T("DMA-Tastatur", "DMA keyboard")
+                               : dev         ? T("Aim-Gerät", "Aim device")
+                                             : T("Tastatur dieses PCs", "This PC's keyboard");
+                Status(T("Tastenquelle", "Key source"), (i_kbd_state || dev) ? 2 : 1, tk);
             }
             Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
