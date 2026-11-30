@@ -15,6 +15,7 @@
 #include <condition_variable>
 #include <map>
 #include <set>
+#include <unordered_set>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -61,6 +62,12 @@ struct PartyMemberIds {
 };
 static PartyMemberIds g_party;
 static std::uint64_t g_partyStamp = 0;
+// Adressen der beiden Party-Updater.  Sie aendern sich innerhalb einer Runde
+// nicht; ohne Merken wurde die komplette Updater-Liste jede Sekunde neu
+// durchsucht -- bei Solo-Spielern (kein Party-Updater vorhanden) sogar zweimal.
+static std::uintptr_t g_partyUpdater = 0;
+static std::uintptr_t g_partyMemberUpdater = 0;
+static std::uint64_t g_partyScanStamp = 0;
 
 static std::unordered_map<std::int32_t, std::uintptr_t> cachedSlots;
 static std::uint64_t slotRefreshStamp = 0;
@@ -127,6 +134,9 @@ static void MarkSessionChanged()
     fullResolveStamp = 0;
     g_party = PartyMemberIds{};
     g_partyStamp = 0;
+    g_partyUpdater = 0;
+    g_partyMemberUpdater = 0;
+    g_partyScanStamp = 0;
 }
 
 // Called once per pass after resolution. Any change in the scene roots means
@@ -2280,8 +2290,51 @@ static void RefreshParty(std::uintptr_t game, std::int32_t localId,
     PartyMemberIds ids;
     bool any = false;
 
+    // Gemerkte Updater pruefen (je ein Lesezugriff).  Nur wenn keiner bekannt
+    // ist, wird die Updater-Liste durchsucht, und dann hoechstens alle 10 s:
+    // Solo-Spieler haben keinen Party-Updater, die Suche wuerde sonst jede
+    // Sekunde einen Reader-Haenger erzeugen.
+    if (g_partyUpdater > 0x10000 && !IsClass(g_partyUpdater, "BattlePartyUpdater"))
+        g_partyUpdater = 0;
+    if (g_partyMemberUpdater > 0x10000 &&
+        !IsClass(g_partyMemberUpdater, "BattlePartyMemberModelsUpdater"))
+        g_partyMemberUpdater = 0;
+    const std::uint64_t scanNow = GetTickCount64();
+    if (!g_partyUpdater && !g_partyMemberUpdater &&
+        (g_partyScanStamp == 0 || scanNow - g_partyScanStamp >= 10000)) {
+        g_partyScanStamp = scanNow;
+        std::vector<std::uintptr_t> ends;
+        if (CollectUpdaterChainEnds(game, ends) && !ends.empty()) {
+            // Klassenzeiger aller Kandidaten in einem Durchgang lesen und nur
+            // je eine Klasse einmal pruefen -- statt eine Anfrage pro Eintrag.
+            std::vector<std::uintptr_t> klasses(ends.size(), 0);
+            {
+                Memory::ScopedScatter scatter(TargetProcess);
+                if (scatter.handle) {
+                    for (std::size_t i = 0; i < ends.size(); ++i) {
+                        if (ends[i] <= 0x10000) continue;
+                        TargetProcess.AddScatterReadRequest(scatter,
+                            ends[i] + rr::Object::klass, &klasses[i], sizeof(std::uintptr_t));
+                    }
+                    TargetProcess.ExecuteReadScatter(scatter);
+                }
+            }
+            std::unordered_set<std::uintptr_t> seen;
+            for (std::size_t i = 0; i < ends.size(); ++i) {
+                if (ends[i] <= 0x10000 || klasses[i] <= 0x10000) continue;
+                if (!seen.insert(klasses[i]).second) continue;
+                if (!g_partyUpdater && IsClass(ends[i], "BattlePartyUpdater"))
+                    g_partyUpdater = ends[i];
+                else if (!g_partyMemberUpdater &&
+                         IsClass(ends[i], "BattlePartyMemberModelsUpdater"))
+                    g_partyMemberUpdater = ends[i];
+                if (g_partyUpdater && g_partyMemberUpdater) break;
+            }
+        }
+    }
+
     // Battle party data carries the authoritative Members list.
-    std::uintptr_t updater = FindActiveUpdaterByName(game, "BattlePartyUpdater");
+    std::uintptr_t updater = g_partyUpdater;
     if (updater) {
         const char* names[] = {
             "_battlePartyData", "battlePartyData",
@@ -2295,7 +2348,7 @@ static void RefreshParty(std::uintptr_t game, std::int32_t localId,
 
     // Fallback: the member-models updater mirrors the local party model.
     if (!any) {
-        updater = FindActiveUpdaterByName(game, "BattlePartyMemberModelsUpdater");
+        updater = g_partyMemberUpdater;
         if (updater) {
             const std::uintptr_t klass = Il2Cpp::ClassOf(updater);
             Il2Cpp::Field field{};
@@ -2858,7 +2911,10 @@ static void UpdateInternal()
     const std::uint64_t partyNow = GetTickCount64();
     if (g_partyStamp == 0 || partyNow - g_partyStamp >= 1000) {
         g_partyStamp = partyNow;
+        const int partyT0 = sinceStart();
         RefreshParty(cachedGame, localEntityId, localPublicId);
+        const int partyMs = sinceStart() - partyT0;
+        if (partyMs > 25) DLOG("Zyklus-Haenger: RefreshParty=%dms", partyMs);
     }
 
     msRoots = sinceStart();
