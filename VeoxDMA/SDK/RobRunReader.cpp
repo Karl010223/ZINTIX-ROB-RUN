@@ -2490,6 +2490,7 @@ static void UpdateInternal()
             std::chrono::steady_clock::now() - phaseClock).count();
     };
     int msRoots = 0, msEntities = 0;
+    int msMark[8] = {}; int slowEntTotal = 0, slowEntDetail = 0, slowEntPose = 0, slowEntRest = 0, slowEntVeh = 0;
     // Rundreisen je Phase.  Der Reader wartet auf Latenz, nicht auf Bandbreite:
     // ein Zyklus von 11 ms kann aus sechs Rundreisen bestehen (dann ist er nah
     // am Minimum) oder aus sechzig (dann lohnt Buendeln).  Ohne diese Zahl ist
@@ -3024,6 +3025,7 @@ static void UpdateInternal()
             }
         }
 
+        msMark[0] = sinceStart();
         // ---------------------------------------------------------------
         // Phase 1b: Scatter-read transform pointers. Entities whose
         // transform was cached from the previous pass skip the read.
@@ -3106,6 +3108,7 @@ static void UpdateInternal()
         }
         poseBuf.resize(poseTotal, 0);
 
+        msMark[1] = sinceStart();
         // ---------------------------------------------------------------
         // Phase 2: Scatter-read positions AND poses in one DMA call
         // so skeletons are sampled at the same instant as positions.
@@ -3145,6 +3148,7 @@ static void UpdateInternal()
 
         if (uiCount <= 3) DLOG("UpdateInternal #%d: phase2 done, %zu work items", uiCount, work.size());
 
+        msMark[2] = sinceStart();
         // ---------------------------------------------------------------
         // Phase 3: Rig layout rebuilds and late pose collection.
         // Layouts already valid had their pose read above; newly
@@ -3302,6 +3306,7 @@ static void UpdateInternal()
             }
         }
 
+        msMark[3] = sinceStart();
         // ---------------------------------------------------------------
         // Phase 5: Process poses, build entities, wall check.
         // Cap periodic detail refreshes per pass so a full lobby never
@@ -3401,6 +3406,7 @@ static void UpdateInternal()
         int seCount = 0;
         std::unordered_map<int, int> seIdx;
         seIdx.reserve(8);
+        msMark[5] = sinceStart();
         for (auto& w : work) {
             if (!w.positionValid) continue;
             auto& det = detailCache[w.entityId];
@@ -3717,6 +3723,7 @@ static void UpdateInternal()
         for (auto& w : work) {
             if (!w.positionValid) continue;
             if (uiCount <= 3) DLOG("UpdateInternal #%d: entity id=%d, cp=A (init)", uiCount, w.entityId);
+            const int tE0 = sinceStart(); int tE1 = tE0, tE2 = tE0;
 
             EntityData entity{};
             entity.entityId = w.entityId;
@@ -3772,6 +3779,7 @@ static void UpdateInternal()
             entity.reloadPhase = detail.reloadPhase;
 
             if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=C (detail done)", uiCount);
+            tE1 = sinceStart();
 
             const auto viewIt = views.find(w.entityId);
             if (viewIt != views.end())
@@ -4113,6 +4121,7 @@ static void UpdateInternal()
                 if (catchCount++ < 10) DLOG("UpdateInternal: skeleton catch(...) fired for entity %d", entity.entityId);
             }
             if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=E (bones done)", uiCount);
+            tE2 = sinceStart();
             const auto& activeWorldMatrices = (ConfigInstance.Player.PoseSmoothing && rig.smoothedValid && !rig.smoothedWorldMatrices.empty())
                 ? rig.smoothedWorldMatrices
                 : rig.worldMatrices;
@@ -4263,9 +4272,20 @@ static void UpdateInternal()
             if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=F (pre-push)", uiCount);
             entities.push_back(std::move(entity));
             if (uiCount <= 3) DLOG("UpdateInternal #%d: cp=G (entity done)", uiCount);
+            { const int tE3 = sinceStart(); if (tE3 - tE0 > slowEntTotal) { slowEntTotal = tE3 - tE0; slowEntDetail = tE1 - tE0; slowEntPose = tE2 - tE1; slowEntRest = tE3 - tE2; slowEntVeh = entity.inVehicle ? 1 : 0; } }
         }
         if (uiCount <= 3) DLOG("UpdateInternal #%d: entity loop done, %zu entities", uiCount, entities.size());
         msEntities = sinceStart();
+        {
+            static std::uint64_t s_slowLog = 0;
+            const std::uint64_t slowNow = GetTickCount64();
+            if (msEntities - msRoots > 120 && slowNow - s_slowLog >= 300) {
+                s_slowLog = slowNow;
+                DLOG("Zyklus-Haenger: Entities=%dms (%zu Stueck) | Phasen ab Start: 1a=%d 1b=%d 2=%d 3=%d  Detail-Scatter=%d Schleife-Ende=%d | langsamster Gegner %dms (Detail %d, Pose %d, Rest %d, Fahrzeug %d)",
+                     msEntities - msRoots, entities.size(), msMark[0], msMark[1], msMark[2], msMark[3], msMark[5], msEntities,
+                     slowEntTotal, slowEntDetail, slowEntPose, slowEntRest, slowEntVeh);
+            }
+        }
         {
             static std::uint64_t s_lastPhaseLog = 0;
             const std::uint64_t nowMs = GetTickCount64();
