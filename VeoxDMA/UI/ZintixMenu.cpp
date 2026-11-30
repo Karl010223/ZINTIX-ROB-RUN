@@ -1135,58 +1135,98 @@ namespace zx {
         const J footL  {-0.13f, 0.98f }, footR{ 0.13f, 0.98f };
         auto P = [&](const J& j) { return ImVec2(cx + j.x * s, figTop + j.y * figH); };
 
-        // Sauberer Koerper: runde Kapseln (Linie + gefuellte Endkreise), damit
-        // keine eckigen Linien-Enden oder Luecken an den Gelenken entstehen.
-        const ImU32 body     = IM_COL32(158, 168, 186, 255);
-        const ImU32 bodyDark = IM_COL32(88, 97, 116, 255);
-        auto dot = [&](ImVec2 c, float r, ImU32 col) {
-            dl->AddCircleFilled(c, r, col, 20);
+        // Rob-Run-Robber: Hoodie, Jeans, Handschuhe, Sneaker, Sturmhaube.
+        // Alles aus Polygonen mit Verjuengung statt dicker Linien -- so entstehen
+        // Schultern, Taille, Waden und Schuhe statt einer Wurst.
+        const ImU32 outline = IM_COL32(8, 10, 16, 255);
+        const ImU32 hoodie  = IM_COL32(74, 84, 110, 255);
+        const ImU32 hoodieL = IM_COL32(98, 110, 140, 255);   // Licht links
+        const ImU32 jeans   = IM_COL32(52, 62, 88, 255);
+        const ImU32 jeansL  = IM_COL32(70, 82, 112, 255);
+        const ImU32 glove   = IM_COL32(26, 28, 36, 255);
+        const ImU32 shoe    = IM_COL32(214, 218, 228, 255);
+        const ImU32 sole    = IM_COL32(120, 126, 142, 255);
+        const ImU32 skin    = IM_COL32(222, 186, 156, 255);
+        const ImU32 balacl  = IM_COL32(36, 40, 52, 255);
+        auto dot = [&](ImVec2 c, float r, ImU32 col) { dl->AddCircleFilled(c, r, col, 24); };
+        // Verjuengtes Glied: Viereck zwischen zwei Gelenken + runde Enden.
+        auto taper = [&](ImVec2 pa, ImVec2 pb, float ra, float rb, ImU32 col) {
+            ImVec2 d(pb.x - pa.x, pb.y - pa.y);
+            const float len = std::sqrt(d.x * d.x + d.y * d.y);
+            if (len < 0.001f) return;
+            const ImVec2 n(-d.y / len, d.x / len);
+            ImVec2 q[4] = { ImVec2(pa.x + n.x * ra, pa.y + n.y * ra), ImVec2(pb.x + n.x * rb, pb.y + n.y * rb),
+                            ImVec2(pb.x - n.x * rb, pb.y - n.y * rb), ImVec2(pa.x - n.x * ra, pa.y - n.y * ra) };
+            dl->AddConvexPolyFilled(q, 4, col);
+            dot(pa, ra, col); dot(pb, rb, col);
         };
-        // Eine Kapsel = Linie mit runden Enden, in einer Farbe/Dicke.
-        auto cap = [&](const J& a, const J& b, float w, ImU32 col) {
-            ImVec2 pa = P(a), pb = P(b);
-            dl->AddLine(pa, pb, col, w);
-            dot(pa, w * 0.5f, col); dot(pb, w * 0.5f, col);
+        // Zweimal zeichnen: erst Kontur (etwas dicker), dann Flaeche.
+        auto limb = [&](const J& a2, const J& b2, float ra, float rb, ImU32 col) {
+            taper(P(a2), P(b2), s * ra + 1.6f, s * rb + 1.6f, outline);
+            taper(P(a2), P(b2), s * ra, s * rb, col);
         };
-        // Glieder als Liste (Gelenkpaar + Dicke), zweimal gezeichnet:
-        // erst dunkle Outline, dann hellerer Koerper -> weiche, runde Form.
-        struct Limb { const J* a; const J* b; float w; };
-        const Limb limbs[] = {
-            { &neck, &pelvis, 0.21f },                       // Torso
-            { &shL,  &shR,    0.10f },                        // Schultergurt
-            { &shL,  &elbL,   0.072f }, { &elbL, &handL, 0.060f },
-            { &shR,  &elbR,   0.072f }, { &elbR, &handR, 0.060f },
-            { &hipL, &kneeL,  0.090f }, { &kneeL,&footL, 0.072f },
-            { &hipR, &kneeR,  0.090f }, { &kneeR,&footR, 0.072f },
-        };
-        for (auto& L : limbs) cap(*L.a, *L.b, s * L.w + 3.0f, bodyDark);
-        for (auto& L : limbs) cap(*L.a, *L.b, s * L.w, body);
-        // Gelenk-Kugeln fuer saubere Uebergaenge + Haende/Fuesse abrunden
-        const struct { const J* j; float r; } joints[] = {
-            {&shL,0.055f},{&shR,0.055f},{&elbL,0.040f},{&elbR,0.040f},
-            {&handL,0.038f},{&handR,0.038f},{&pelvis,0.075f},
-            {&hipL,0.050f},{&hipR,0.050f},{&kneeL,0.046f},{&kneeR,0.046f},
-            {&footL,0.045f},{&footR,0.045f},
-        };
-        for (auto& j : joints) dot(P(*j.j), s*j.r, body);
 
-        // Robber-Kopf: Kopf + Mütze (dunkle Kappe oben) + Augen-Maskenband.
+        // Bodenschatten
+        dl->AddEllipseFilled(ImVec2(cx, P(footL).y + s * 0.02f), ImVec2(s * 0.26f, s * 0.035f), IM_COL32(0, 0, 0, 90));
+
+        // Hinterer Arm und Beine zuerst, Torso darueber, vorderer Arm zuletzt
+        limb(hipL, kneeL, 0.062f, 0.050f, jeans);  limb(kneeL, footL, 0.050f, 0.040f, jeans);
+        limb(hipR, kneeR, 0.062f, 0.050f, jeans);  limb(kneeR, footR, 0.050f, 0.040f, jeansL);
+        // Sneaker (leicht nach aussen zeigend)
+        for (int side = -1; side <= 1; side += 2) {
+            const J& f = side < 0 ? footL : footR;
+            const ImVec2 fp = P(f);
+            const ImVec2 t0(fp.x - s * 0.045f, fp.y - s * 0.035f), t1(fp.x + s * 0.045f, fp.y - s * 0.035f);
+            const ImVec2 t2(fp.x + s * 0.045f + side * s * 0.075f, fp.y + s * 0.012f), t3(fp.x - s * 0.045f + side * s * 0.075f, fp.y + s * 0.012f);
+            ImVec2 sh[4] = { t0, t1, t2, t3 };
+            dl->AddConvexPolyFilled(sh, 4, outline);
+            ImVec2 sh2[4] = { ImVec2(t0.x, t0.y + 1.2f), ImVec2(t1.x, t1.y + 1.2f), ImVec2(t2.x - side * 1.0f, t2.y - 1.8f), ImVec2(t3.x + side * 1.0f, t3.y - 1.8f) };
+            dl->AddConvexPolyFilled(sh2, 4, shoe);
+            dl->AddRectFilled(ImVec2((t3.x < t2.x ? t3.x : t2.x), t2.y - s * 0.012f), ImVec2((t3.x < t2.x ? t2.x : t3.x), t2.y), sole, 2.0f);
+        }
+        // Gesaess/Huefte
+        { ImVec2 hp[4] = { ImVec2(P(hipL).x - s * 0.075f, P(pelvis).y - s * 0.05f), ImVec2(P(hipR).x + s * 0.075f, P(pelvis).y - s * 0.05f),
+                           ImVec2(P(hipR).x + s * 0.060f, P(pelvis).y + s * 0.07f), ImVec2(P(hipL).x - s * 0.060f, P(pelvis).y + s * 0.07f) };
+          dl->AddConvexPolyFilled(hp, 4, outline);
+          ImVec2 hp2[4] = { ImVec2(hp[0].x + 1.4f, hp[0].y + 1.4f), ImVec2(hp[1].x - 1.4f, hp[1].y + 1.4f), ImVec2(hp[2].x - 1.4f, hp[2].y - 1.4f), ImVec2(hp[3].x + 1.4f, hp[3].y - 1.4f) };
+          dl->AddConvexPolyFilled(hp2, 4, jeans); }
+
+        // Hinterer (rechter) Arm
+        limb(shR, elbR, 0.050f, 0.042f, hoodie); limb(elbR, handR, 0.042f, 0.036f, hoodie);
+        dot(P(handR), s * 0.040f + 1.4f, outline); dot(P(handR), s * 0.040f, glove);
+
+        // Torso: breite Schultern -> Taille, Hoodie-Saum unten
+        { const float sx = s * 0.20f, wx = s * 0.150f;
+          const ImVec2 ps = P(neck), pp = P(pelvis);
+          const float yT = ps.y + s * 0.025f, yB = pp.y + s * 0.045f;
+          ImVec2 t[4] = { ImVec2(cx - sx, yT), ImVec2(cx + sx, yT), ImVec2(cx + wx, yB), ImVec2(cx - wx, yB) };
+          ImVec2 to[4] = { ImVec2(t[0].x - 1.6f, t[0].y - 1.6f), ImVec2(t[1].x + 1.6f, t[1].y - 1.6f), ImVec2(t[2].x + 1.6f, t[2].y + 1.6f), ImVec2(t[3].x - 1.6f, t[3].y + 1.6f) };
+          dot(ImVec2(cx - sx, yT + s * 0.03f), s * 0.060f + 1.6f, outline); dot(ImVec2(cx + sx, yT + s * 0.03f), s * 0.060f + 1.6f, outline);
+          dl->AddConvexPolyFilled(to, 4, outline);
+          dot(ImVec2(cx - sx, yT + s * 0.03f), s * 0.060f, hoodie); dot(ImVec2(cx + sx, yT + s * 0.03f), s * 0.060f, hoodie);
+          dl->AddConvexPolyFilled(t, 4, hoodie);
+          // Licht auf der linken Seite + Kapuzenausschnitt + Tasche
+          ImVec2 lt[4] = { t[0], ImVec2(cx - sx * 0.35f, yT), ImVec2(cx - wx * 0.35f, yB), t[3] };
+          dl->AddConvexPolyFilled(lt, 4, hoodieL);
+          dl->AddRectFilled(ImVec2(cx - wx, yB - s * 0.035f), ImVec2(cx + wx, yB), IM_COL32(58, 66, 90, 255), 3.0f);
+          dl->AddRectFilled(ImVec2(cx - s * 0.075f, yB - s * 0.115f), ImVec2(cx + s * 0.075f, yB - s * 0.055f), IM_COL32(60, 68, 92, 255), 4.0f);
+          dl->AddTriangleFilled(ImVec2(cx - s * 0.075f, yT), ImVec2(cx + s * 0.075f, yT), ImVec2(cx, yT + s * 0.075f), IM_COL32(40, 46, 62, 255)); }
+
+        // Vorderer (linker) Arm
+        limb(shL, elbL, 0.050f, 0.042f, hoodieL); limb(elbL, handL, 0.042f, 0.036f, hoodie);
+        dot(P(handL), s * 0.040f + 1.4f, outline); dot(P(handL), s * 0.040f, glove);
+
+        // Kopf: Sturmhaube mit Augenstreifen
         const ImVec2 hc = P(head);
-        const float hr = s*0.072f;
-        dl->AddCircleFilled(hc, hr + 2.0f, bodyDark, 24);
-        dl->AddCircleFilled(hc, hr, body, 24);
-        // Mütze: oberer dunkler Bogen
-        const float kPi = 3.14159265f;
-        const ImU32 beanie = IM_COL32(60, 66, 82, 255);
-        dl->PathClear();
-        dl->PathArcTo(hc, hr + 0.5f, kPi * 1.08f, kPi * 1.92f, 20);
-        dl->PathStroke(beanie, 0, hr * 0.95f);
-        // Maskenband über den Augen + zwei Augenschlitze
-        const ImU32 mask = IM_COL32(44, 48, 60, 255);
-        dl->AddRectFilled(ImVec2(hc.x - hr*0.92f, hc.y - hr*0.18f),
-                          ImVec2(hc.x + hr*0.92f, hc.y + hr*0.22f), mask, hr*0.2f);
-        dl->AddCircleFilled(ImVec2(hc.x - hr*0.38f, hc.y + hr*0.02f), hr*0.14f, IM_COL32(225,230,240,255), 10);
-        dl->AddCircleFilled(ImVec2(hc.x + hr*0.38f, hc.y + hr*0.02f), hr*0.14f, IM_COL32(225,230,240,255), 10);
+        const float hr = s * 0.075f;
+        dl->AddRectFilled(ImVec2(hc.x - s * 0.028f, hc.y + hr * 0.7f), ImVec2(hc.x + s * 0.028f, hc.y + hr * 1.5f), outline);
+        dl->AddRectFilled(ImVec2(hc.x - s * 0.022f, hc.y + hr * 0.7f), ImVec2(hc.x + s * 0.022f, hc.y + hr * 1.5f), balacl);
+        dot(hc, hr + 1.8f, outline);
+        dot(hc, hr, balacl);
+        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.30f), ImVec2(hc.x + hr * 0.80f, hc.y + hr * 0.26f), skin, hr * 0.22f);
+        dot(ImVec2(hc.x - hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
+        dot(ImVec2(hc.x + hr * 0.36f, hc.y - hr * 0.02f), hr * 0.15f, IM_COL32(24, 26, 34, 255));
+        dl->AddRectFilled(ImVec2(hc.x - hr * 0.80f, hc.y - hr * 0.82f), ImVec2(hc.x + hr * 0.80f, hc.y - hr * 0.40f), IM_COL32(56, 62, 80, 255), hr * 0.3f);
 
         // Bounding-Box um die Figur
         float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
