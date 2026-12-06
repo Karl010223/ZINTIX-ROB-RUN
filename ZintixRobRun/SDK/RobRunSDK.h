@@ -41,7 +41,7 @@ inline constexpr const wchar_t* kUnityModule = L"UnityPlayer.dll";
 // Module-relative metadata slots (live verified)
 // ------------------------------------------------------------------
 namespace ClassTable {
-inline constexpr std::uintptr_t Slot = 0x8625440;
+inline constexpr std::uintptr_t Slot = 0x86BAEE0; // Build 27148287, aus GetClassByIndex in .text (RVA 0x6EB922)
 inline constexpr std::uintptr_t MetadataHeaderSlot = 0x8625550;
 }
 

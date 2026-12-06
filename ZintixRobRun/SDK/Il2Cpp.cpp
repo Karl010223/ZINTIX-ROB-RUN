@@ -143,7 +143,8 @@ bool ClassTableLooksValid(std::uintptr_t slotAddress)
     const std::uintptr_t table = ReadPtr(slotAddress);
     if (!ValidPtr(table)) return false;
 
-    std::uintptr_t entries[16]{};
+    // 1024 statt 16 Eintraege: im Build 27148287 sind die ersten Slots evtl. leer.
+    std::uintptr_t entries[1024]{};
     if (!ReadBytes(table, entries, sizeof(entries))) return false;
     for (std::uintptr_t klass : entries) {
         if (ValidClass(klass)) return true;
