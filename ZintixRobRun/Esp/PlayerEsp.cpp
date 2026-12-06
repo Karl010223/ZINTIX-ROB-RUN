@@ -1653,6 +1653,8 @@ void DrawPlayers()
 				+ std::to_string(ent.bagValue) + "]",
 				IM_COL32(120, 255, 140, 255) });
 		}
+		if (pcfg.WeaponEsp && ent.equipValue > 0)
+			stateSegs.push_back({ "[EQ:$" + std::to_string(ent.equipValue) + "]", IM_COL32(150, 190, 255, 255) });
 		if (pcfg.ShowState)
 		{
 			if (ent.inVehicle) stateSegs.push_back({ "[V]", stateCol });

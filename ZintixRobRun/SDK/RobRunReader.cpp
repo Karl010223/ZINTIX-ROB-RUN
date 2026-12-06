@@ -1033,6 +1033,24 @@ void Shutdown()
     upBase = 0;
 }
 
+static std::atomic<int> g_buildCheckGa{ -1 };
+static std::atomic<int> g_buildCheckUp{ -1 };
+
+// SizeOfImage aus dem PE-Header des geladenen Moduls; 0 bei Lesefehler.
+static std::uint32_t ReadSizeOfImage(std::uintptr_t base)
+{
+    if (!base) return 0;
+    const std::uint32_t lfanew = RobRunMemory::ReadUInt32(base + 0x3C);
+    if (lfanew == 0 || lfanew > 0x1000) return 0;
+    return RobRunMemory::ReadUInt32(base + lfanew + 0x50);
+}
+
+BuildCheckResult GetBuildCheck()
+{
+    return { g_buildCheckGa.load(std::memory_order_acquire),
+             g_buildCheckUp.load(std::memory_order_acquire) };
+}
+
 void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
 {
     DLOG("RobRunReader::Init(ga=0x%llx, up=0x%llx)", (unsigned long long)gameAssemblyBase, (unsigned long long)unityPlayerBase);
@@ -1050,6 +1068,18 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
     // aufloesen laesst, behaelt seine Konstante aus dem Dump, die Aufloesung
     // kann also nur verbessern.  Siehe OffsetResolver.h.
     OffsetResolver::Resolve();
+    {
+        // Update-Check: stimmen die geladenen Module mit dem SDK ueberein?  Ein
+        // abweichendes UnityPlayer macht Rva::Gom::GlobalRva ungueltig, ein
+        // abweichendes GameAssembly die TypeInfo- und ClassTable-Adressen.
+        const std::uint32_t gaSize = ReadSizeOfImage(gameAssemblyBase);
+        const std::uint32_t upSize = ReadSizeOfImage(unityPlayerBase);
+        g_buildCheckGa.store(gaSize ? (gaSize == rr::kPeSizeOfImage ? 1 : 0) : -1, std::memory_order_release);
+        g_buildCheckUp.store(upSize ? (upSize == rr::kUnityPlayerPeSizeOfImage ? 1 : 0) : -1, std::memory_order_release);
+        DLOG("Build-Check: GameAssembly 0x%x (SDK 0x%x) %s | UnityPlayer 0x%x (SDK 0x%x) %s",
+             gaSize, (unsigned)rr::kPeSizeOfImage, gaSize == rr::kPeSizeOfImage ? "passt" : "ABWEICHEND",
+             upSize, (unsigned)rr::kUnityPlayerPeSizeOfImage, upSize == rr::kUnityPlayerPeSizeOfImage ? "passt" : "ABWEICHEND");
+    }
     DLOG("RobRunReader::Init: sub-inits done");
     cachedGame = 0;
     cachedBattleModel = 0;
@@ -1166,6 +1196,8 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
                 if (bm > 0x10000) {
                     auto state = std::make_shared<RobRunWorld::State>();
                     const bool worldOk = RobRunWorld::Read(bm, be, *state);
+                    if (worldOk && ConfigInstance.World.ContainerValue)
+                        ProbeContainerContents(state->worldPtr);
                     if ((wwCount % 100) == 1)
                         DLOG("WorldWorker #%d: Read=%d entities=%zu gen=%llu",
                              wwCount, worldOk, state->entities.size(), (unsigned long long)gen);
@@ -1243,6 +1275,61 @@ static std::uintptr_t ResolveStaticSingleton(const char* className,
     if (statics <= 0x10000) return 0;
     const std::uintptr_t instance = ReadPtr(statics);
     return IsClass(instance, expectedClass) ? instance : 0;
+}
+
+// Messsonde fuer "Container-Inhalt": schreibt in das Log, wie ContainerByInventory und
+// die Reveal-Modelle (GlobalModel -> InventoryRevealModels -> Dictionary<long, Reveal>)
+// im laufenden Spiel aussehen.  Liest nur; hoechstens eine Ausgabe alle 15 s, zwoelf Mal.
+static void ProbeContainerContents(std::uintptr_t world)
+{
+    static std::uint64_t stamp = 0;
+    static int logs = 0;
+    const std::uint64_t now = GetTickCount64();
+    if (world <= 0x10000 || logs >= 12 || now - stamp < 15000) return;
+    stamp = now;
+    ++logs;
+
+    const std::uintptr_t byInv = ReadPtr(world + rr::WorldEntitiesModel::ContainerByInventory);
+    std::vector<RobRunMemory::RefDictEntry> inv;
+    const bool invOk = byInv > 0x10000 && RobRunMemory::LooksLikeDictionary(byInv) &&
+        RobRunMemory::ReadDictRef(byInv, inv, false);
+    DLOG("ContainerProbe #%d: ContainerByInventory=0x%llx ok=%d count=%zu", logs,
+         (unsigned long long)byInv, invOk, inv.size());
+    for (size_t i = 0; i < inv.size() && i < 3; ++i)
+        DLOG("  byInv[%zu]: key=0x%llx value=0x%llx", i,
+             (unsigned long long)inv[i].key, (unsigned long long)inv[i].value);
+
+    const std::uintptr_t global = ResolveStaticSingleton("GlobalModel", "GlobalModel");
+    const std::uintptr_t models = global > 0x10000
+        ? ReadPtr(global + rr::GlobalModelFields::InventoryRevealModels) : 0;
+    DLOG("  GlobalModel=0x%llx RevealModels=0x%llx", (unsigned long long)global,
+         (unsigned long long)models);
+    if (models <= 0x10000) return;
+
+    const std::uintptr_t revealModels[2] = {
+        ReadPtr(models + rr::InventoryRevealModels::Permanent),
+        ReadPtr(models + rr::InventoryRevealModels::Temporary) };
+    for (int m = 0; m < 2; ++m) {
+        if (revealModels[m] <= 0x10000) { DLOG("  reveal[%d]: null", m); continue; }
+        const std::uintptr_t dict = ReadPtr(revealModels[m] + rr::InventoryRevealModel::Dictionary);
+        std::vector<RobRunMemory::RefDictEntry> entries;
+        const bool ok = dict > 0x10000 && RobRunMemory::LooksLikeDictionary(dict) &&
+            RobRunMemory::ReadDictRef(dict, entries, false);
+        DLOG("  reveal[%d]: dict=0x%llx ok=%d count=%zu", m, (unsigned long long)dict, ok, entries.size());
+        for (size_t i = 0; i < entries.size() && i < 3; ++i) {
+            const std::uintptr_t snap = ReadPtr(entries[i].value + rr::RevealContainerModel::Snapshot);
+            std::vector<RobRunMemory::DictEntry> items;
+            const bool snapOk = snap > 0x10000 && RobRunMemory::ReadDictInt(snap, items, false);
+            DLOG("    key=0x%llx value=0x%llx snapshot=0x%llx ok=%d items=%zu",
+                 (unsigned long long)entries[i].key, (unsigned long long)entries[i].value,
+                 (unsigned long long)snap, snapOk, items.size());
+            for (size_t k = 0; k < items.size() && k < 4; ++k) {
+                std::wstring name;
+                RobRunMemory::ReadString(items[k].value, name, 64);
+                DLOG("      slot %d: %s", items[k].key, RobRunMemory::WideToUtf8(name).c_str());
+            }
+        }
+    }
 }
 
 // --- GOM-based Game resolution -------------------------------------------

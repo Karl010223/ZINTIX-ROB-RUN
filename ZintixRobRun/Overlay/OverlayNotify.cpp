@@ -56,7 +56,15 @@ void OverlayNotify::Draw()
 		const size_t players = snap ? snap->entities.size() : 0;
 		char playersLabel[32];
 		std::snprintf(playersLabel, sizeof(playersLabel), "Spieler: %zu", players);
+		const auto build = RobRunReader::GetBuildCheck();
+		const bool buildOk = build.gameAssembly != 0 && build.unityPlayer != 0;
+		char buildLabel[48];
+		std::snprintf(buildLabel, sizeof(buildLabel), "SDK-Build: %s",
+			buildOk ? "passt"
+			: (build.gameAssembly == 0 && build.unityPlayer == 0 ? "Spiel + Unity neu"
+			: (build.gameAssembly == 0 ? "Spiel neu" : "Unity neu")));
 		StatusEntry entries[] = {
+			{ buildLabel, buildOk, true },
 			{ "Spiel gefunden", gameOk, true },
 			{ "Match (BattleModel)", matchOk, true },
 			{ "Kamera", camOk, true },

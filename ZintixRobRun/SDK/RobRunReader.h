@@ -178,6 +178,11 @@ void Update();
 // caller uses it even if the worker publishes a newer one.
 SnapshotPtr GetSnapshot();
 
+// Vergleich der geladenen Module mit den Fingerprints im SDK (SizeOfImage).
+// -1 = noch nicht geprueft, 0 = weicht ab (Spiel-Update), 1 = passt.
+struct BuildCheckResult { int gameAssembly = -1; int unityPlayer = -1; };
+BuildCheckResult GetBuildCheck();
+
 std::int32_t GetLocalEntityId();
 Vector3 GetLocalPosition();
 float GetLocalYaw();
