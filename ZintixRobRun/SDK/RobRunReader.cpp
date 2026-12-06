@@ -251,6 +251,7 @@ static int battleEntitiesRetryCountdown = 0;
 
 static Matrix4x4 fallbackViewProjection{};
 static bool fallbackViewProjectionValid = false;
+static void ProbeContainerContents(std::uintptr_t world);
 
 // Slow-changing per-entity data (health, role, vehicle, identity). Reading the
 // primitive wrappers and strings costs far more than a position read, so it is
@@ -1289,7 +1290,7 @@ static void ProbeContainerContents(std::uintptr_t world)
     stamp = now;
     ++logs;
 
-    const std::uintptr_t byInv = ReadPtr(world + rr::WorldEntitiesModel::ContainerByInventory);
+    const std::uintptr_t byInv = ReadPtr(world + rr::WorldEntitiesModelFields::ContainerByInventory);
     std::vector<RobRunMemory::RefDictEntry> inv;
     const bool invOk = byInv > 0x10000 && RobRunMemory::LooksLikeDictionary(byInv) &&
         RobRunMemory::ReadDictRef(byInv, inv, false);
