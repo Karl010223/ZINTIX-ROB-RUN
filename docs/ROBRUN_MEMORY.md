@@ -3,7 +3,7 @@
 Windows x64 - Unity IL2CPP
 
 This is the build-pinned reference used by the overlay in this repository. The
-canonical constants live in [`ZINTIX_ROB_RUN/SDK/RobRunSDK.h`](../ZINTIX_ROB_RUN/SDK/RobRunSDK.h);
+canonical constants live in [`ZintixRobRun/SDK/RobRunSDK.h`](../ZintixRobRun/SDK/RobRunSDK.h);
 this document explains the paths and how each one is consumed.
 
 Sections are split into **Live verified** and **Metadata**, matching the source
@@ -1088,21 +1088,21 @@ are unavailable. Hardware Aim remains the device-driven option.
 
 | File | Responsibility |
 | --- | --- |
-| `ZINTIX_ROB_RUN/SDK/RobRunSDK.h` | Canonical build-pinned offsets and constants |
-| `ZINTIX_ROB_RUN/SDK/Il2Cpp.h/.cpp` | Class table, field walk, primitive wrappers, fingerprint checks |
-| `ZINTIX_ROB_RUN/SDK/RobRunMemory.h/.cpp` | UTF-16 strings, lists, stable dictionary snapshots |
-| `ZINTIX_ROB_RUN/SDK/RobRunReader.h/.cpp` | Game roots, updater discovery, entities, slots, health, role |
-| `ZINTIX_ROB_RUN/SDK/RobRunCamera.h/.cpp` | BattleCameraModel, Cinemachine FOV, view-projection |
-| `ZINTIX_ROB_RUN/SDK/CameraFinder.h/.cpp` | Native Unity main-camera matrices used for ESP projection |
-| `ZINTIX_ROB_RUN/SDK/Inventory.h/.cpp` | Packed slots, local inventory, grid, optional catalog |
-| `ZINTIX_ROB_RUN/SDK/WorldEntities.h/.cpp` | Containers, loot, vehicles, cars, helicopters, grenades |
-| `ZINTIX_ROB_RUN/SDK/SkeletonExtractor.cpp` | Native Transform hierarchy and rig anchors |
-| `ZINTIX_ROB_RUN/Esp/PlayerEsp.cpp` | Skeleton, box, health bar, name/clan/distance |
-| `ZINTIX_ROB_RUN/Esp/WorldEsp.cpp` | World-entity labels and markers |
-| `ZINTIX_ROB_RUN/Esp/EspDraw.cpp` | Outlined text, boxes, stacked labels/bars |
-| `ZINTIX_ROB_RUN/Overlay/*` | D3D11 overlay, notifications, monitor selection |
-| `ZINTIX_ROB_RUN/Config/*` | Player, overlay, world and aim settings, `config.json` persistence |
-| `ZINTIX_ROB_RUN/Aim/AimController.cpp` | Target pick, leading, smoothing, DMA angle write, cursor/hardware fallback |
+| `ZintixRobRun/SDK/RobRunSDK.h` | Canonical build-pinned offsets and constants |
+| `ZintixRobRun/SDK/Il2Cpp.h/.cpp` | Class table, field walk, primitive wrappers, fingerprint checks |
+| `ZintixRobRun/SDK/RobRunMemory.h/.cpp` | UTF-16 strings, lists, stable dictionary snapshots |
+| `ZintixRobRun/SDK/RobRunReader.h/.cpp` | Game roots, updater discovery, entities, slots, health, role |
+| `ZintixRobRun/SDK/RobRunCamera.h/.cpp` | BattleCameraModel, Cinemachine FOV, view-projection |
+| `ZintixRobRun/SDK/CameraFinder.h/.cpp` | Native Unity main-camera matrices used for ESP projection |
+| `ZintixRobRun/SDK/Inventory.h/.cpp` | Packed slots, local inventory, grid, optional catalog |
+| `ZintixRobRun/SDK/WorldEntities.h/.cpp` | Containers, loot, vehicles, cars, helicopters, grenades |
+| `ZintixRobRun/SDK/SkeletonExtractor.cpp` | Native Transform hierarchy and rig anchors |
+| `ZintixRobRun/Esp/PlayerEsp.cpp` | Skeleton, box, health bar, name/clan/distance |
+| `ZintixRobRun/Esp/WorldEsp.cpp` | World-entity labels and markers |
+| `ZintixRobRun/Esp/EspDraw.cpp` | Outlined text, boxes, stacked labels/bars |
+| `ZintixRobRun/Overlay/*` | D3D11 overlay, notifications, monitor selection |
+| `ZintixRobRun/Config/*` | Player, overlay, world and aim settings, `config.json` persistence |
+| `ZintixRobRun/Aim/AimController.cpp` | Target pick, leading, smoothing, DMA angle write, cursor/hardware fallback |
 
 ## Known limits
 

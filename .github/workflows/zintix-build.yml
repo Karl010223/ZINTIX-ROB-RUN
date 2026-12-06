@@ -6,8 +6,8 @@ on:
   push:
     branches: [main, master]
     paths:
-      - "VeoxDMA/**"
-      - "VeoxDMA.sln"
+      - "ZintixRobRun/**"
+      - "ZintixRobRun.sln"
       - "Lib/**"
       - "Include/**"
       - ".github/workflows/zintix-build.yml"
@@ -50,7 +50,7 @@ jobs:
           $sha = "${{ github.sha }}".Substring(0,7)
           $id  = "$sha-run${{ github.run_number }}"
           $content = "#pragma once`n#define ZX_BUILD_ID `"$id`"`n"
-          Set-Content -Path "VeoxDMA/SDK/BuildId.h" -Value $content -NoNewline
+          Set-Content -Path "ZintixRobRun/SDK/BuildId.h" -Value $content -NoNewline
           Write-Host "BuildId.h => $id"
 
       # Der Toolset wird fest auf v143 gesetzt: lokal baut Karl mit VS 18
@@ -59,7 +59,7 @@ jobs:
       - name: Release x64 bauen
         shell: pwsh
         run: |
-          msbuild VeoxDMA.sln `
+          msbuild ZintixRobRun.sln `
             /p:Configuration=Release `
             /p:Platform=x64 `
             /p:PlatformToolset=v143 `
@@ -76,7 +76,7 @@ jobs:
       - name: Ergebnis pruefen
         shell: pwsh
         run: |
-          $exe = "Build\Release\VeoxDMA\ZintixRobRun.exe"
+          $exe = "Build\Release\ZintixRobRun\ZintixRobRun.exe"
           if (-not (Test-Path $exe)) { throw "Build hat $exe nicht erzeugt." }
           $item = Get-Item $exe
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
@@ -84,7 +84,7 @@ jobs:
           "SIZE_MB=$([math]::Round($item.Length/1MB,1))" >> $env:GITHUB_ENV
           "SHA12=$($sha.Substring(0,12).ToLower())"    >> $env:GITHUB_ENV
           # Version aus dem Updater lesen, damit die Nachricht sie nennt.
-          $v = (Select-String -Path "VeoxDMA\Misc\Updater.h" `
+          $v = (Select-String -Path "ZintixRobRun\Misc\Updater.h" `
                 -Pattern 'kCurrentVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           "VERSION=$v" >> $env:GITHUB_ENV
 
