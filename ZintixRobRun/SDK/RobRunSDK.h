@@ -1442,11 +1442,13 @@ inline constexpr std::uintptr_t TypeCode        = 0x73E360;
 // Legacy TypeInfo singletons. The verified root path is Game+0xD0 ->
 // GameModel+0x10 -> BattleModel; these remain as a fallback for sessions where
 // the Game object has not been located yet.
+// BattleModel und BattleEntitiesUpdater: neu aus dem Export (Build 27148287);
+// die uebrigen Eintraege stammen noch vom alten Build und sind veraltet.
 namespace TypeInfo {
 inline constexpr std::uintptr_t UnityCamera                = 0x8176C48;
-inline constexpr std::uintptr_t BattleModel                = 0x82496E8;
+inline constexpr std::uintptr_t BattleModel                = 0x827EEA0;
 inline constexpr std::uintptr_t BattleEntitiesModel        = 0x8245928;
-inline constexpr std::uintptr_t BattleEntitiesUpdater      = 0x8245E08;
+inline constexpr std::uintptr_t BattleEntitiesUpdater      = 0x827B650;
 inline constexpr std::uintptr_t BattleCharacterEntityModel = 0x823EC50;
 inline constexpr std::uintptr_t PlayerEntityModel          = 0x816DCE8;
 inline constexpr std::uintptr_t BattleCameraModel          = 0x823C210;
