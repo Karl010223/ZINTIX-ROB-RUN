@@ -1,0 +1,47 @@
+name: DLL einbauen
+
+# Neue GameAssembly.dll als Datei an ein GitHub-Release haengen (Releases > Draft a new
+# release > Datei anhaengen > Publish).  Die Web-Upload-Grenze fuer normale Dateien liegt
+# bei 25 MB, an Releases duerfen es bis zu 2 GB sein.  Der Workflow liest die DLL,
+# traegt Klassentabellen-Slot und Fingerprint in RobRunSDK.h ein und startet den Build.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-Tag mit angehaengter GameAssembly.dll"
+        required: true
+
+concurrency:
+  group: offsets-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: DLL laden
+        run: gh release download "$TAG" -p GameAssembly.dll -D "$RUNNER_TEMP"
+
+      - name: DLL auswerten
+        run: python3 -I tools/import_dll.py "$RUNNER_TEMP/GameAssembly.dll" | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Committen und Build starten
+        run: |
+          if git diff --quiet; then echo "Keine Aenderung."; exit 0; fi
+          git config user.name "zintix-offsets-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -am "SDK: Klassentabelle und Fingerprint aus GameAssembly.dll ($TAG)"
+          git push origin HEAD:main
+          gh workflow run zintix-build.yml --ref main -f note="DLL importiert ($TAG)"

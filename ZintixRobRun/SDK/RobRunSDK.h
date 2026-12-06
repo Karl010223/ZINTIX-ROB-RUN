@@ -27,10 +27,10 @@
 namespace rr {
 
 inline constexpr const char* kBuild = "26549963";
-inline constexpr std::uint32_t kPeTimestamp = 0x6B00114Du;
-inline constexpr std::uint32_t kPeSizeOfImage = 0x0904F000u;
+inline constexpr std::uint32_t kPeTimestamp = 0x6B12E2A6u;
+inline constexpr std::uint32_t kPeSizeOfImage = 0x9064000u;
 inline constexpr const char* kGameAssemblySha256 =
-    "ecd0a4275325fce38c9794576c541891cb8dfaa0b0ac3a38fdd2dc9711ecb81e";
+    "31b8ae3934afb20fdc4d384633b746a7b7661c3c95eb72eb41b69321128ffcac";
 inline constexpr std::uint32_t kUnityPlayerPeTimestamp = 0x6A28669Fu;
 inline constexpr std::uint32_t kUnityPlayerPeSizeOfImage = 0x02426000u;
 inline constexpr const wchar_t* kProcess = L"ROB RUN.exe";
