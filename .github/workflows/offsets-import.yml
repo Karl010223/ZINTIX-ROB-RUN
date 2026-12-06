@@ -1,0 +1,39 @@
+name: Offsets einbauen
+
+# Neue Offset-Datei nach offsets/inbox/ hochladen (GitHub: Add file > Upload files,
+# Branch main).  Der Workflow baut sie in RobRunSDK.h ein, committet das Ergebnis
+# und startet danach den Build (ein Commit mit GITHUB_TOKEN loest ihn nicht selbst aus).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "offsets/inbox/**"
+  workflow_dispatch:
+
+concurrency:
+  group: offsets-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Offsets importieren
+        run: python3 -I tools/import_offsets.py | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Committen und Build starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Keine Aenderung."; exit 0; fi
+          git config user.name "zintix-offsets-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git commit -m "SDK: Offsets aus offsets/inbox importiert"
+          git push
+          gh workflow run zintix-build.yml --ref main -f note="Offsets importiert"
