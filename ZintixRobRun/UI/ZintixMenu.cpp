@@ -229,7 +229,6 @@ namespace zx {
     inline float col_accent[4] = { 0.184f, 0.608f, 1.0f, 1.0f };
     inline int   i_dma_state = 2; // 0 = rot, 1 = gelb, 2 = grün
     inline int   i_kbd_state = 0; // Keyboard::IsReady() auf dem Spiel-PC
-    inline int   i_write_state = -1; // DMA-Schreibzugriff: -1 unbekannt, 0 nein, 1 ja
     inline const char* const i_dma_state_text[] = { "Disconnected", "Connecting…", "Connected" };
     inline int   i_dma_device = 0;
     inline int   i_dma_retry = 5;
@@ -1071,8 +1070,6 @@ namespace zx {
         s.aim.gameAspect = s.gameAspect;
 
         // Statusanzeige im Menü
-        i_write_state = snap.writeCapable;
-
         i_kbd_state = snap.dmaKeyboard ? 1 : 0;
         if (!snap.attached) i_dma_state = dmaError ? 0 : 1;
         else if (snap.status.find("searching") != std::string::npos) i_dma_state = 1;
@@ -1553,17 +1550,6 @@ namespace zx {
             Check(T("Inhalte sofort anzeigen", "Reveal contents instantly"), &b_instant_reveal,
                   T("Zeigt den kompletten Inhalt eines geoeffneten Containers, ohne die Aufdeck-Animation abzuwarten. Liest nur -- funktioniert auch ohne schreibfaehige DMA-Karte.",
                     "Shows a container's full contents without waiting for the reveal animation. Read-only, so it works without a write-capable DMA card."));
-            // Die Rueckleseprobe laeuft im Reveal-Patch und beantwortet, ob die
-            // Karte ueberhaupt schreiben kann -- davon haengt das Sofort-
-            // Aufdecken im Spiel ab.
-            {
-                const char* wt[] = { T("Nein - nur Lesen moeglich", "No - read-only card"),
-                                     T("Ja", "Yes"),
-                                     T("Wird beim Looten geprueft", "Checked while looting") };
-                const int idx = (i_write_state == 0) ? 0 : (i_write_state == 1 ? 1 : 2);
-                const int tone = (i_write_state == 0) ? 0 : (i_write_state == 1 ? 2 : 1);
-                Status(T("DMA-Schreibzugriff", "DMA write access"), tone, wt[idx]);
-            }
             EndCard();
             BeginCard("##c2_0_1", T("Ausrüstung", "Equipment"));
             CheckColor(T("Waffen", "Weapons"), &b_w_weapons, b_w_weapons_col);

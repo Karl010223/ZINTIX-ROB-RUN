@@ -85,8 +85,6 @@ struct Snapshot {
     // Auf einem Zwei-PC-Aufbau ist das die einzige Quelle fuer die Aim-Taste,
     // denn GetAsyncKeyState laeuft auf dem Cheat-PC und sieht nichts.
     bool dmaKeyboard = false;
-    // -1 noch nicht geprueft, 0 nein, 1 ja
-    int writeCapable = -1;
 };
 
 struct EspSettings {

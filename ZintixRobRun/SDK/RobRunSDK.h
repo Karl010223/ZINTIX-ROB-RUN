@@ -160,7 +160,7 @@ inline constexpr std::uintptr_t BattleEntitiesModel      = 0x90;
 inline constexpr std::uintptr_t PlayerEntityModel        = 0xD0;
 inline constexpr std::uintptr_t BattleCameraModel        = 0x358;
 // BattleInputModel: Der echte Offset wird zur Laufzeit per Scan ermittelt
-// (Resolve() in SilentAim.cpp) und in g_inputModelOffset gecacht.
+// und in g_inputModelOffset gecacht.
 // 0x50 war falsch -- das ist EntityModelDict.  Kandidaten: 0x58..0x88.
 // inline constexpr std::uintptr_t BattleInputModel = 0x??;  // zur Laufzeit gecacht
 
@@ -462,36 +462,6 @@ namespace BattleScreenContent {
 inline std::uintptr_t RevealViewDescriptions = 0x540; // InventoryRevealViewDescriptions
 }
 
-// ------------------------------------------------------------------
-// FreeCam.  Wichtig: BattleCameraModel ist nur ein SPIEGEL -- der
-// BattleCameraModelUpdater liest den Unity-Transform und schreibt ins Modell,
-// nicht umgekehrt.  Hineinschreiben bewirkt darum nichts, das Spiel
-// ueberschreibt es im naechsten Frame.  Gefahren wird die Kamera von
-// Cinemachine, also liegt der Hebel dort.
-//
-// Weg: BattleEntitiesUpdater +0x100 -> MixingCameraBlendUpdater
-//      MixingCameraBlendUpdater +0x30 -> Dictionary<VirtualCamera, int>
-//      CinemachineVirtualCamera +0x1F0 -> m_ComponentPipeline (Array)
-//        darin die Komponente der Klasse Cinemachine3rdPersonFollow
-namespace MixingCameraBlendUpdater {
-inline std::uintptr_t IndexesByCamera = 0x30; // Dictionary<VirtualCamera, int>
-}
-
-namespace CinemachineVirtualCamera {
-inline std::uintptr_t Follow            = 0xB0;  // Transform
-inline std::uintptr_t ComponentPipeline = 0x1F0; // CinemachineComponentBase[]
-}
-
-// Diese vier Felder wendet Cinemachine selbst jeden Frame an -- deshalb ist
-// das der zuverlaessige Hebel und kein Wettrennen gegen das Spiel.
-namespace Cinemachine3rdPersonFollow {
-inline std::uintptr_t ShoulderOffset   = 0x34; // Vector3
-inline std::uintptr_t VerticalArmLength = 0x40;
-inline std::uintptr_t CameraDistance   = 0x48;
-inline std::uintptr_t CollisionFilter  = 0x4C; // LayerMask, 0 = keine Kollision
-inline std::uintptr_t CameraRadius     = 0x58;
-}
-
 // Updater list chain:
 //   list  = Q(game + 0x20)
 //   array = Q(list + 0x10); count = I32(list + 0x18)
@@ -568,6 +538,25 @@ inline constexpr std::uintptr_t scale       = 0x20; // float4, xyz used
 }
 
 // UnityPlayer get_position icall and traced native implementation.
+// Unity GameObjectManager (UnityPlayer.dll): Einstieg in die Objektliste, Knoten- und
+// Komponentenlayout.  GlobalRva haengt vom UnityPlayer-Build ab; die uebrigen Werte
+// aendern sich nur mit einer neuen Unity-Version.
+namespace Gom {
+inline constexpr std::uintptr_t GlobalRva       = 0x2230768; // UnityPlayer-relativ
+inline constexpr std::uintptr_t FirstNode       = 0x20;
+inline constexpr std::uintptr_t Sentinel        = 0x18;
+inline constexpr std::uintptr_t NodeNext        = 0x08;
+inline constexpr std::uintptr_t NodeObject      = 0x10;
+inline constexpr std::uintptr_t ObjectName      = 0x50;
+inline constexpr std::uintptr_t ComponentArray  = 0x20;
+inline constexpr std::uintptr_t ComponentCount  = 0x30;
+inline constexpr std::uintptr_t ComponentStride = 0x10;
+inline constexpr std::uintptr_t ComponentPtr    = 0x08;
+inline constexpr std::uintptr_t ManagedHandle   = 0x18;
+inline constexpr std::uintptr_t ManagedDirect   = 0x28;
+inline constexpr std::uintptr_t EntryGame       = 0x28; // UnityEntry -> Game
+}
+
 namespace UnityPlayerRva {
 inline constexpr std::uintptr_t get_position_icall = 0x000CCA20;
 inline constexpr std::uintptr_t native_impl_a      = 0x006684F0;

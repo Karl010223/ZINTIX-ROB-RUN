@@ -915,20 +915,6 @@ static void MatchViewsToEntities()
     viewOwnerMisses.swap(nextMisses);
 }
 
-// Anzahl der zuletzt veroeffentlichten Gegner.  Die Schlafentscheidung des
-// Workers fragte bisher entities.empty() ab, und das waere nach dem Verschieben
-// immer leer.
-static std::atomic<int> g_writeCapable{ -1 };   // -1 unbekannt, 0 nein, 1 ja
-
-void SetWriteCapable(bool capable)
-{
-    g_writeCapable.store(capable ? 1 : 0, std::memory_order_release);
-}
-
-int WriteCapableState()
-{
-    return g_writeCapable.load(std::memory_order_acquire);
-}
 
 
 static std::atomic<std::size_t> g_publishedEntityCount{ 0 };
@@ -1263,15 +1249,15 @@ static std::uintptr_t ResolveStaticSingleton(const char* className,
 static std::uintptr_t FindGameObject(const char* targetName)
 {
     if (!upBase) return 0;
-    const std::uintptr_t gom = ReadPtr(upBase + 0x2230768);
+    const std::uintptr_t gom = ReadPtr(upBase + rr::Gom::GlobalRva);
     if (!gom) return 0;
-    std::uintptr_t node = ReadPtr(gom + 0x20);
-    const std::uintptr_t sentinel = gom + 0x18;
+    std::uintptr_t node = ReadPtr(gom + rr::Gom::FirstNode);
+    const std::uintptr_t sentinel = gom + rr::Gom::Sentinel;
 
     for (int i = 0; node && node != sentinel && i < 8192; ++i) {
-        const std::uintptr_t object = ReadPtr(node + 0x10);
+        const std::uintptr_t object = ReadPtr(node + rr::Gom::NodeObject);
         if (object) {
-            const std::uintptr_t namePtr = ReadPtr(object + 0x50);
+            const std::uintptr_t namePtr = ReadPtr(object + rr::Gom::ObjectName);
             if (namePtr > 0x10000) {
                 char name[64]{};
                 if (RobRunMemory::ReadBytes(namePtr, name, sizeof(name) - 1) &&
@@ -1280,7 +1266,7 @@ static std::uintptr_t FindGameObject(const char* targetName)
                 }
             }
         }
-        node = ReadPtr(node + 0x08);
+        node = ReadPtr(node + rr::Gom::NodeNext);
     }
     return 0;
 }
@@ -1288,17 +1274,17 @@ static std::uintptr_t FindGameObject(const char* targetName)
 static std::uintptr_t GetComponent(std::uintptr_t gameObject, const char* className)
 {
     if (gameObject <= 0x10000) return 0;
-    const std::uintptr_t componentArray = ReadPtr(gameObject + 0x20);
-    const std::int32_t componentCount = RobRunMemory::ReadInt32(gameObject + 0x30);
+    const std::uintptr_t componentArray = ReadPtr(gameObject + rr::Gom::ComponentArray);
+    const std::int32_t componentCount = RobRunMemory::ReadInt32(gameObject + rr::Gom::ComponentCount);
     if (componentCount <= 0 || componentCount > 256) return 0;
 
     for (int i = 0; i < componentCount; ++i) {
         const std::uintptr_t component = ReadPtr(
-            componentArray + static_cast<std::uintptr_t>(i) * 0x10 + 0x08);
+            componentArray + static_cast<std::uintptr_t>(i) * rr::Gom::ComponentStride + rr::Gom::ComponentPtr);
         if (!component) continue;
-        const std::uintptr_t handle = ReadPtr(component + 0x18);
+        const std::uintptr_t handle = ReadPtr(component + rr::Gom::ManagedHandle);
         std::uintptr_t managed = handle ? ReadPtr(handle & ~7ull) : 0;
-        if (!managed) managed = ReadPtr(component + 0x28);
+        if (!managed) managed = ReadPtr(component + rr::Gom::ManagedDirect);
         if (!managed) continue;
         if (IsClass(managed, className)) return managed;
     }
@@ -1314,7 +1300,7 @@ static std::uintptr_t ResolveGameViaGom()
     const std::uintptr_t unityEntry = GetComponent(entryObject, "UnityEntry");
     if (!unityEntry) return 0;
 
-    const std::uintptr_t game = ReadPtr(unityEntry + 0x28);
+    const std::uintptr_t game = ReadPtr(unityEntry + rr::Gom::EntryGame);
     return IsClass(game, "Game") ? game : 0;
 }
 
@@ -2576,8 +2562,10 @@ static void UpdateInternal()
         cachedLocalCharacter = 0;
         NoteSessionState();
         ++failureCount;
-        DLOG("ReaderRoot: BattleModel lost, failures=%u game=0x%llx",
-             failureCount, (unsigned long long)cachedGame);
+        // Nur der erste und danach jeder 500. Fehlschlag, sonst fuellt der Dauerfehler das Log.
+        if (failureCount == 1 || failureCount % 500 == 0)
+            DLOG("ReaderRoot: BattleModel lost, failures=%u game=0x%llx",
+                 failureCount, (unsigned long long)cachedGame);
         return;
     }
 

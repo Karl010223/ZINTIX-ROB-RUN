@@ -48,7 +48,6 @@ namespace Keyboard { bool IsReady(); }
 // Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
 // In Main.cpp definiert (DebugLog.h baut hier ohne vorkompilierten Header nicht).
 void ZxLogLine(const char* line);
-namespace RobRunReader { int WriteCapableState(); }
 
 void RequestReattach();
 
@@ -559,7 +558,6 @@ void Draw(bool attached, const std::string& statusText) {
     g_snapshot.attached = attached;
     g_snapshot.status = statusText;
     g_snapshot.dmaKeyboard = Keyboard::IsReady();
-    g_snapshot.writeCapable = RobRunReader::WriteCapableState();
 
     // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
     // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.

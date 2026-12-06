@@ -48,7 +48,6 @@ public:
 
 	// 0 = derive from Smoothness (20..92 ms). Any other value is an explicit
 	// exponential response time in milliseconds.
-	int ResponseMs = 0;
 
 	// --- Target leading / sticky lock ----------------------------------
 	bool Prediction = false;
@@ -132,7 +131,6 @@ public:
 		j[ConfigName][LIT("Crosshair")] = Crosshair;
 		j[ConfigName][LIT("ShowDebug")] = ShowDebug;
 		j[ConfigName][LIT("VisibleBonesOnly")] = VisibleBonesOnly;
-		j[ConfigName][LIT("ResponseMs")] = ResponseMs;
 		j[ConfigName][LIT("Prediction")] = Prediction;
 		j[ConfigName][LIT("PredictionStrength")] = PredictionStrength;
 		j[ConfigName][LIT("PredictionYScale")] = PredictionYScale;
@@ -181,7 +179,6 @@ public:
 		Crosshair = j[ConfigName].value(LIT("Crosshair"), Crosshair);
 		ShowDebug = j[ConfigName].value(LIT("ShowDebug"), ShowDebug);
 		VisibleBonesOnly = j[ConfigName].value(LIT("VisibleBonesOnly"), VisibleBonesOnly);
-		ResponseMs = j[ConfigName].value(LIT("ResponseMs"), ResponseMs);
 		Prediction = j[ConfigName].value(LIT("Prediction"), Prediction);
 		PredictionStrength = j[ConfigName].value(LIT("PredictionStrength"), PredictionStrength);
 		PredictionYScale = j[ConfigName].value(LIT("PredictionYScale"), PredictionYScale);
