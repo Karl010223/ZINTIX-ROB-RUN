@@ -80,15 +80,11 @@ public:
 	bool PanicMode = false;          // true = immediately blank overlay & stop targeting
 	int PanicKey = 0;                // 0=None, 1=End, 2=F8, 3=F9, 4=F10, 5=F11, 6=F12
 	int ReattachKey = 0;             // 0=Off, 1=F1, 2=F2...
-	bool CustomCameraDistance = false; // extended third-person camera
-	float CameraDistance = 3.5f;     // follow distance in meters (1.0 - 15.0)
 	// Vom Zintix-Menue gesetzt, absichtlich nicht in ToJson/FromJson.
 	bool VSync = false;              // Present-Intervall 1 statt 0
 	bool Streamproof = false;        // WDA_EXCLUDEFROMCAPTURE
 	bool DmaAutoReconnect = true;    // Attach-Schleife weiter versuchen
 	int  DmaRetrySeconds = 3;        // Wartezeit zwischen den Versuchen
-	bool FovChanger = false;         // override Cinemachine virtual camera FOV
-	float CameraFov = 90.0f;         // target FOV in degrees (20.0 - 160.0)
 	D2D1::ColorF BackgroundColour = Colour(0, 0, 0);
 
 	// Saved screen placements. The menu and radar remember size as well as
@@ -137,10 +133,6 @@ public:
 		j[ConfigName][LIT("PanicMode")] = PanicMode;
 		j[ConfigName][LIT("PanicKey")] = PanicKey;
 		j[ConfigName][LIT("ReattachKey")] = ReattachKey;
-		j[ConfigName][LIT("CustomCameraDistance")] = CustomCameraDistance;
-		j[ConfigName][LIT("CameraDistance")] = CameraDistance;
-		j[ConfigName][LIT("FovChanger")] = FovChanger;
-		j[ConfigName][LIT("CameraFov")] = CameraFov;
 		j[ConfigName][LIT("FontName")] = FontName;
 		j[ConfigName][LIT("MenuWindow")] = MenuWindow.ToJson();
 		j[ConfigName][LIT("RadarWindow")] = RadarWindow.ToJson();
@@ -172,12 +164,6 @@ public:
 		PanicMode = s.value(LIT("PanicMode"), PanicMode);
 		PanicKey = s.value(LIT("PanicKey"), PanicKey);
 		ReattachKey = s.value(LIT("ReattachKey"), ReattachKey);
-		CustomCameraDistance = s.value(LIT("CustomCameraDistance"), CustomCameraDistance);
-		CameraDistance = s.value(LIT("CameraDistance"), CameraDistance);
-		FovChanger = s.value(LIT("FovChanger"), FovChanger);
-		if (s.contains(LIT("fov_on"))) FovChanger = s.value(LIT("fov_on"), FovChanger);
-		CameraFov = s.value(LIT("CameraFov"), CameraFov);
-		if (s.contains(LIT("fov_value"))) CameraFov = s.value(LIT("fov_value"), CameraFov);
 		FontName = s.value(LIT("FontName"), FontName);
 		if (s.contains(LIT("MenuWindow")))
 			MenuWindow.FromJson(s[LIT("MenuWindow")]);

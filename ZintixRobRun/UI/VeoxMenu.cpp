@@ -26,7 +26,6 @@ static std::wstring PickConfigPath(bool save)
 #include "RobRunReader.h"
 #include "RobRunMemory.h"
 #include "Il2Cpp.h"
-#include "SkinChanger.h"
 #include "DeviceSession.h"
 #include "InputManager.h"
 #include "../Aim/AimController.h"
@@ -184,7 +183,7 @@ bool g_placementApplied = false;
 char g_search[96] = "";
 bool g_readCatalog = false;
 
-const char* kPageNames[] = { "Visuals", "Radar", "Loot Filter", "Aim", "Server", "Misc", "Skins", "Settings" };
+const char* kPageNames[] = { "Visuals", "Radar", "Loot Filter", "Aim", "Server", "Misc", "Settings" };
 constexpr int kPageCount = IM_ARRAYSIZE(kPageNames);
 
 ID3D11ShaderResourceView* g_icon[kPageCount] = {};
@@ -1228,8 +1227,6 @@ void DrawVisuals()
 			SliderIntRow("Max Distance", &ConfigInstance.World.MaxDistance, 0, 2000, "m");
 			SliderIntRow("Min Cash / Value", &ConfigInstance.World.MinValueFilter, 0, 50000, " $");
 			SliderIntRow("Font Size", &ConfigInstance.World.FontSize, 1, 24, "px");
-			ToggleRow("Instant Loot", &ConfigInstance.World.InstantLoot, true);
-			ToggleRow("Instant Safe & Door Unlock", &ConfigInstance.World.InstantUnlock, true);
 			EndCard();
 		}
 	}
@@ -2144,18 +2141,15 @@ void DrawAim()
 	// a large empty area under its controls.
 	if (!g_singleColumn)
 	{
-		const float r1 = ImMax(CardNaturalHeight("AIMBOT"), CardNaturalHeight("MEMORY AIM"));
-		const float r2 = ImMax(CardNaturalHeight("AIM TUNING"), CardNaturalHeight("AIM VISUALS"));
-		const float r3 = ImMax(CardNaturalHeight("WEAPON"), CardNaturalHeight("DEVICE"));
-		const float r4 = ImMax(CardNaturalHeight("PREDICTION"), CardNaturalHeight("LIVE STATE"));
+		const float r1 = ImMax(CardNaturalHeight("AIMBOT"), CardNaturalHeight("AIM VISUALS"));
+		const float r2 = ImMax(CardNaturalHeight("AIM TUNING"), CardNaturalHeight("DEVICE"));
+		const float r3 = ImMax(CardNaturalHeight("PREDICTION"), CardNaturalHeight("LIVE STATE"));
 		ForceCardHeight("AIMBOT", r1);
-		ForceCardHeight("MEMORY AIM", r1);
+		ForceCardHeight("AIM VISUALS", r1);
 		ForceCardHeight("AIM TUNING", r2);
-		ForceCardHeight("AIM VISUALS", r2);
-		ForceCardHeight("WEAPON", r3);
-		ForceCardHeight("DEVICE", r3);
-		ForceCardHeight("PREDICTION", r4);
-		ForceCardHeight("LIVE STATE", r4);
+		ForceCardHeight("DEVICE", r2);
+		ForceCardHeight("PREDICTION", r3);
+		ForceCardHeight("LIVE STATE", r3);
 	}
 
 	ImGui::BeginGroup();
@@ -2163,9 +2157,8 @@ void DrawAim()
 		BeginCard("AIMBOT", kCardW);
 		ToggleRow("Enable Aim", &ConfigInstance.Aim.Enabled);
 
-		static const char* aimTypes[] = { "Memory Aim", "Hardware Aim" };
-		ComboRow("Aim Type", &ConfigInstance.Aim.AimType, aimTypes, IM_ARRAYSIZE(aimTypes),
-			150.f, ConfigInstance.Aim.AimType == 0);
+		static const char* aimTypes[] = { "Cursor", "Hardware Aim" };
+		ComboRow("Aim Type", &ConfigInstance.Aim.AimType, aimTypes, IM_ARRAYSIZE(aimTypes));
 
 		static const char* bones[] = { "Head", "Neck", "Chest", "Pelvis" };
 		ComboRow("Target Bone", &ConfigInstance.Aim.TargetBone, bones, IM_ARRAYSIZE(bones));
@@ -2186,15 +2179,6 @@ void DrawAim()
 		SliderIntRow("Max Distance", &ConfigInstance.Aim.MaxDistance, 10, 1000, "m");
 		EndCard();
 
-		BeginCard("WEAPON", kCardW);
-		ToggleRow("No Recoil", &ConfigInstance.Aim.NoRecoil, true);
-		ToggleRow("No Spread", &ConfigInstance.Aim.NoSpread, true);
-		ToggleRow("Dynamic Recoil Curve", &ConfigInstance.Aim.DynamicRecoilCompensation, true);
-		if (ConfigInstance.Aim.DynamicRecoilCompensation)
-			SliderFloatRow("Curve Strength", &ConfigInstance.Aim.RecoilStrength, 0.1f, 2.0f);
-		Note("No Recoil and No Spread zero weapon vectors over DMA. Dynamic Recoil applies pattern compensation.");
-		EndCard();
-
 		BeginCard("PREDICTION", kCardW);
 		ToggleRow("Target Prediction", &ConfigInstance.Aim.Prediction);
 		if (ConfigInstance.Aim.Prediction)
@@ -2213,25 +2197,12 @@ void DrawAim()
 
 	ImGui::BeginGroup();
 	{
-		BeginCard("MEMORY AIM", kCardW);
-		ToggleRow("Write Camera Angles", &ConfigInstance.Aim.MemoryWrite, true);
-		if (ConfigInstance.Aim.MemoryWrite)
-		{
-			ToggleRow("Cursor Fallback", &ConfigInstance.Aim.CursorFallback);
-			SliderIntRow("Response", &ConfigInstance.Aim.ResponseMs, 0, 250, " ms");
-			Note("0 ms derives the response from Smoothness. The game may rebuild the camera "
-				"from its own input, so a write can be reverted.");
-		}
-		EndCard();
-
 		BeginCard("AIM VISUALS", kCardW);
 		ToggleRow("Visible Bones Only", &ConfigInstance.Aim.VisibleBonesOnly);
 		ToggleRow("Skip Police Officer targets", &ConfigInstance.Aim.ExpIgnorePolice);
 		ToggleRow("Skip Criminal targets", &ConfigInstance.Aim.ExpIgnoreCriminal);
 		ToggleRow("Skip Civilian targets", &ConfigInstance.Aim.ExpIgnoreCivilian);
 		ToggleRow("Skip Knocked Players", &ConfigInstance.Aim.SkipKnocked);
-		ToggleRow("Ignore Knock (Local)", &ConfigInstance.Aim.IgnoreKnock);
-		ToggleRow("Hide Default Crosshair", &ConfigInstance.Aim.HideCrosshair);
 		ToggleRow("Ignore Teammates", &ConfigInstance.Aim.ExpIgnoreTeammates);
 		if (ConfigInstance.Aim.ExpIgnoreTeammates)
 			Note("Uses party membership, not role: same-role players outside your party stay targetable.");
@@ -2352,10 +2323,7 @@ void DrawAim()
 			Note("Key %s (%s) | %s", info.held ? "held" : "up", info.keySource,
 				info.deviceReady ? "device ready" : "device idle");
 			Note("Candidates %d / %d | target %d", info.candidates, info.entities, info.target);
-			if (info.writeMode)
-				Note("Write %s (%s) | yaw %.1f pitch %.1f | %.0fm",
-					info.writeOk ? "ok" : "fail", info.writeState, info.tgtYawDeg,
-					info.tgtPitchDeg, info.distance);
+			Note("%.0fm", info.distance);
 		}
 		EndCard();
 	}
@@ -2931,113 +2899,6 @@ void DrawMisc()
 	}
 }
 
-void DrawSkins()
-{
-	const SkinChanger::State state = SkinChanger::GetState();
-	auto& skin = ConfigInstance.Skin;
-
-	BeginCard("SKIN CHANGER", kCardW * 2.f + kGap);
-	ToggleRow("Skin Changer", &skin.Enabled, true);
-	if (state.inMatch)
-		Note("Character: %s", state.female ? "Female" : "Male");
-	else
-		Note("Status: %s", state.status.empty() ? "-" : state.status.c_str());
-	Note("Client-side only. Your real item is drawn with the chosen item's assets, so "
-		"other players wearing the same real item change too (on your screen only). "
-		"Choices are saved per male / female character and applied in every match. "
-		"Everything is restored when turned off or when Zintix closes.");
-	EndCard();
-
-	BeginCard("COSMETICS", kCardW * 2.f + kGap);
-	if (!state.inMatch)
-	{
-		Note("Join a match to pick cosmetics.");
-	}
-	else
-	{
-		static std::vector<std::string> labels[SkinChanger::kSlotCount];
-		static std::vector<const char*> items[SkinChanger::kSlotCount];
-		for (int slot = 0; slot < SkinChanger::kSlotCount; ++slot)
-		{
-			const auto& s = state.slots[slot];
-			SectionLabel(SkinChanger::SlotName(slot));
-			if (!s.supported)
-			{
-				Note("%s", s.status.c_str());
-				continue;
-			}
-			const std::string wanted = SkinChanger::Wanted(slot, state.female);
-			labels[slot].clear();
-			items[slot].clear();
-			labels[slot].push_back("Real item (no change)");
-			int selected = 0;
-			for (std::size_t i = 0; i < s.options.size(); ++i)
-			{
-				const std::string& name = i < s.names.size() ? s.names[i] : s.options[i];
-				const bool duplicate = std::count(s.names.begin(), s.names.end(), name) > 1;
-				labels[slot].push_back(duplicate ? name + " (" + s.options[i] + ")" : name);
-				if (!wanted.empty() && _stricmp(s.options[i].c_str(), wanted.c_str()) == 0)
-					selected = static_cast<int>(i) + 1;
-			}
-			for (const auto& l : labels[slot]) items[slot].push_back(l.c_str());
-			if (ComboRow(SkinChanger::SlotName(slot), &selected, items[slot].data(),
-					static_cast<int>(items[slot].size()), 280.f, true))
-				SkinChanger::SetWanted(slot, state.female,
-					selected > 0 ? s.options[selected - 1] : std::string());
-			Note("Real: %s", s.realName.c_str());
-			Note("Status: %s", s.status.empty() ? "-" : s.status.c_str());
-		}
-	}
-	EndCard();
-
-	BeginCard("WEAPON SKINS", kCardW * 2.f + kGap);
-	if (!state.inMatch)
-	{
-		Note("Join a match to pick weapon skins.");
-	}
-	else if (!state.weaponsSupported)
-	{
-		Note("Weapon skin data not found (offsets changed?).");
-	}
-	else
-	{
-		if (!state.heldWeapon.empty())
-			Note("Holding: %s  -  real skin: %s", state.heldWeapon.c_str(), state.heldSkin.c_str());
-		Note("A chosen skin replaces every skin of that weapon, also on other players "
-			"(on your screen only). Switch weapons once if it does not change right away.");
-
-		static std::vector<std::vector<std::string>> labels;
-		static std::vector<std::vector<const char*>> items;
-		labels.resize(state.weapons.size());
-		items.resize(state.weapons.size());
-		for (std::size_t w = 0; w < state.weapons.size(); ++w)
-		{
-			const auto& weapon = state.weapons[w];
-			const std::string wanted = SkinChanger::WantedWeaponSkin(weapon.key);
-			labels[w].clear();
-			items[w].clear();
-			labels[w].push_back("Real skins (no change)");
-			int selected = 0;
-			for (std::size_t i = 0; i < weapon.skins.size(); ++i)
-			{
-				const std::string& name = i < weapon.names.size() ? weapon.names[i] : weapon.skins[i];
-				const bool duplicate = std::count(weapon.names.begin(), weapon.names.end(), name) > 1;
-				labels[w].push_back(duplicate ? name + " (" + weapon.skins[i] + ")" : name);
-				if (!wanted.empty() && _stricmp(weapon.skins[i].c_str(), wanted.c_str()) == 0)
-					selected = static_cast<int>(i) + 1;
-			}
-			for (const auto& l : labels[w]) items[w].push_back(l.c_str());
-			if (ComboRow(weapon.name.c_str(), &selected, items[w].data(),
-					static_cast<int>(items[w].size()), 280.f, true))
-				SkinChanger::SetWantedWeaponSkin(weapon.key,
-					selected > 0 ? weapon.skins[selected - 1] : std::string());
-			if (!wanted.empty())
-				Note("%s", weapon.status.c_str());
-		}
-	}
-	EndCard();
-}
-
 void DrawSettings(bool attached, const std::string& statusText)
 {
 	// Three rows of two cards: overlay/display settings on the left, backdrop,
@@ -3090,19 +2951,6 @@ void DrawSettings(bool attached, const std::string& statusText)
 		ToggleRow("High Contrast Menu", &ConfigInstance.Overlay.HighContrastMenu);
 		Note("Solid card fills and brighter text, for bright game scenes.");
 
-		ToggleRow("Camera Zoom", &ConfigInstance.Overlay.CustomCameraDistance, true);
-		if (ConfigInstance.Overlay.CustomCameraDistance)
-		{
-			SliderFloatRow("Distance", &ConfigInstance.Overlay.CameraDistance, 1.0f, 15.0f, " m");
-			Note("Pulls the third-person camera back for wide tactical overview.");
-		}
-
-		ToggleRow("FOV Changer", &ConfigInstance.Overlay.FovChanger, true);
-		if (ConfigInstance.Overlay.FovChanger)
-		{
-			SliderFloatRow("Camera FOV", &ConfigInstance.Overlay.CameraFov, 30.0f, 140.0f, " deg");
-			Note("Overrides Cinemachine virtual camera lens FOV.");
-		}
 		EndCard();
 
 		BeginCard("DISPLAY", kCardW);
@@ -3629,8 +3477,7 @@ void Init()
 	g_icon[3] = LoadTextureFromMemory(ragebot, sizeof(ragebot));
 	g_icon[4] = LoadTextureFromMemory(world, sizeof(world));
 	g_icon[5] = LoadTextureFromMemory(misc, sizeof(misc));
-	g_icon[6] = nullptr;
-	g_icon[7] = LoadTextureFromMemory(settings, sizeof(settings));
+	g_icon[6] = LoadTextureFromMemory(settings, sizeof(settings));
 }
 
 void Draw(bool attached, const std::string& statusText)
@@ -3819,8 +3666,7 @@ void Draw(bool attached, const std::string& statusText)
 		case 3: DrawAim(); break;
 		case 4: DrawServer(); break;
 		case 5: DrawMisc(); break;
-		case 6: DrawSkins(); break;
-		case 7: DrawSettings(attached, statusText); break;
+		case 6: DrawSettings(attached, statusText); break;
 		default: break;
 		}
 

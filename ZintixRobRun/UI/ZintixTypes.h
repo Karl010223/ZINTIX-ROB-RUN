@@ -42,18 +42,9 @@ struct MouseConfig {
 struct AimSettings {
     bool enabled = false;
 
-    // Veox' AimType: 0 = Memory Aim (schreibt die Kamerawinkel per DMA und
-    // faellt ohne Schreibzugriff auf den Mauszeiger DIESES PCs zurueck, was
-    // auf einem Zwei-PC-Aufbau nichts bewirkt), 1 = Hardware Aim ueber
-    // KMBox/Makcu.  Vorgabe 1, denn ohne schreibfaehige Karte ist das die
-    // einzige Variante, die beim Spiel ankommt.
+    // Veox' AimType: 0 = Cursor (bewegt den Mauszeiger DIESES PCs, bewirkt auf
+    // einem Zwei-PC-Aufbau nichts), 1 = Hardware Aim ueber KMBox/Makcu.
     int aimMode = 1;
-
-    // Silent Aim: schreibt die Schussrichtung statt der Kamera.
-    bool silent = false;
-    bool silentBacktrack = false;
-    int  silentBacktrackMs = 0;
-    int  silentMissChance = 0;
     bool targetHighlight = false;  // aktuelles Ziel markieren
     bool crosshair = false;        // eigenes Fadenkreuz in der Mitte
     bool hardLock = false;         // Ziel halten, auch ausserhalb des FOV
@@ -96,9 +87,6 @@ struct Snapshot {
     bool dmaKeyboard = false;
     // -1 noch nicht geprueft, 0 nein, 1 ja
     int writeCapable = -1;
-    bool silentRangeOk = false;
-    int  silentRangeMin = 0;
-    int  silentRangeMax = 0;
 };
 
 struct EspSettings {
@@ -205,23 +193,17 @@ struct EspSettings {
     int worldMaxDistance = 250;
     bool worldNames = true;
 
-    // Fast Loot: Veox setzt den Fortschrittsbalken per DMA-Schreibzugriff auf
-    // fertig und nullt die Verzoegerungen.  Unabhaengig vom World-ESP.
     // Glaettung der Skelett- und Boxpose im Reader.  alpha ist das Gewicht des
     // neuen Samples: 1 = ungeglaettet, kleiner = fluessiger, aber traeger.
     bool poseSmoothing = true;
     float poseSmoothAlpha = 0.4f;
 
-    bool instantLoot = false;
-    bool instantUnlock = false;
     bool worldDistance = true;
     int worldTextSize = 12;
     unsigned worldMask = 0;
     ImVec4 worldColors[static_cast<int>(WorldCategory::Count)] = {};
 
     // Projection / range
-    bool useGameFov = true;
-    float fovOverride = 75.0f;
     float maxDistance = 600.0f;
     float boxWidthScale = 0.55f;
     int maxPlayers = 128;

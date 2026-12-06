@@ -178,7 +178,6 @@
     <ClCompile Include="Esp\PlayerEsp.cpp" />
     <ClCompile Include="Esp\EspDraw.cpp" />
     <ClCompile Include="Aim\AimController.cpp" />
-    <ClCompile Include="Aim\SilentAim.cpp" />
     <ClCompile Include="Overlay\Backdrop.cpp" />
     <ClCompile Include="Overlay\Overlay.cpp" />
     <ClCompile Include="Overlay\OverlayNotify.cpp" />
@@ -201,9 +200,6 @@
     <ClCompile Include="SDK\RobRunCamera.cpp" />
     <ClCompile Include="SDK\Inventory.cpp" />
     <ClCompile Include="SDK\WorldEntities.cpp" />
-    <ClCompile Include="SDK\SkinChanger.cpp" />
-    <ClCompile Include="SDK\FovChanger.cpp" />
-    <ClCompile Include="SDK\FreeCam.cpp" />
     <ClCompile Include="SDK\OffsetResolver.cpp" />
     <ClCompile Include="Esp\Radar.cpp" />
     <ClCompile Include="Esp\WebRadar.cpp" />
@@ -260,7 +256,6 @@
     <ClInclude Include="Config\AimConfig.h" />
     <ClInclude Include="Config\RadarConfig.h" />
     <ClInclude Include="Config\LootFilterConfig.h" />
-    <ClInclude Include="Config\SkinConfig.h" />
     <ClInclude Include="Esp\PlayerEsp.h" />
     <ClInclude Include="Esp\Radar.h" />
     <ClInclude Include="Esp\WebRadar.h" />
@@ -288,9 +283,6 @@
     <ClInclude Include="SDK\RobRunCamera.h" />
     <ClInclude Include="SDK\Inventory.h" />
     <ClInclude Include="SDK\WorldEntities.h" />
-    <ClInclude Include="SDK\SkinChanger.h" />
-    <ClInclude Include="SDK\FovChanger.h" />
-    <ClInclude Include="SDK\FreeCam.h" />
     <ClInclude Include="SDK\OffsetResolver.h" />
     <ClInclude Include="SDK\CharacterMesh.h" />
     <ClInclude Include="SDK\CollisionBVH.h" />
@@ -320,7 +312,6 @@
     <ClInclude Include="Input\AimMotion.h" />
     <ClInclude Include="Input\DeviceSession.h" />
     <ClInclude Include="Aim\AimController.h" />
-    <ClInclude Include="Aim\SilentAim.h" />
     <ClInclude Include="ImGUI\imgui.h" />
     <ClInclude Include="ImGUI\imgui_internal.h" />
     <ClInclude Include="ImGUI\imconfig.h" />

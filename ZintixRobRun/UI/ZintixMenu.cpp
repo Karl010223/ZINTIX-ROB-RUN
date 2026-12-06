@@ -159,25 +159,13 @@ namespace zx {
     inline bool  b_world = false;
     inline int   i_world_dist = 250;
     inline bool  b_world_names = true;
-    inline int   i_aim_mode = 1;   // Veox AimType: 0 = Memory, 1 = Hardware
-
-    // Silent Aim.  Schreibt nicht die Kamera, sondern die Richtung, mit der
-    // der Server den Schuss rechnet.  Standardmaessig aus: es ist der erste
-    // Schreibzugriff in den Eingabepfad, nicht nur ins Anzeigemodell.
-    inline bool  i_silent_range_ok = false;
-    inline const char* i_silent_range_text = "-";
-    inline bool  b_silent = false;
-    inline bool  b_silent_bt = false;
-    inline int   i_silent_bt = 0;
-    inline int   i_silent_miss = 0;    // 0..100 % miss chance
+    inline int   i_aim_mode = 1;   // Veox AimType: 0 = Cursor, 1 = Hardware
     inline bool  b_status_ring = false;  // pulsierender gruener Brustkreis
     inline bool  b_low_spec = false;   // Sparmodus fuer schwache Rechner
 
     inline bool  b_head_circle = true;
     inline bool  b_battle_mode = true;
     inline bool  b_instant_reveal = false;
-    inline bool  b_instant_loot = false;
-    inline bool  b_instant_unlock = false;
     inline bool  b_world_dist = true;
     inline int   i_world_font = 12;
     inline bool  b_w_cash = true;
@@ -273,8 +261,6 @@ namespace zx {
     inline bool  b_overlay_streamproof = true;
     inline int   i_game_res = 1;
     inline const char* const i_game_res_items[] = { "2560×1440", "1920×1080", "1680×1050", "1280×960 (Stretched)" };
-    inline int   i_game_fov = 60;
-    inline bool  b_use_game_fov = true;
     inline int   i_profile = 0;
     inline const char* const i_profile_items[] = { "Default", "Legit", "Rage", "Custom" };
     inline char  s_cfgname[64] = "my_config";
@@ -661,7 +647,7 @@ namespace zx {
           << b_radar_veh << ' ' << b_radar_auto << ' ' << b_radar_overlay << ' ' << i_radar_x << ' ' << i_radar_y << '\n';
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
-          << ' ' << b_instant_loot << ' ' << b_instant_unlock
+          << " 0 0"  // frueher instant_loot/unlock; Spalten bleiben, damit alte Configs richtig laden
           << ' ' << b_battle_mode << ' ' << b_instant_reveal << '\n';
         f << "wcat" << ' ' << b_w_cash << ' ' << b_w_gold << ' ' << b_w_jewelry
           << ' ' << b_w_loot_bag << ' ' << b_w_safe << ' ' << b_w_atm << ' ' << b_w_register
@@ -685,13 +671,9 @@ namespace zx {
           << ' ' << key_panic << ' ' << i_theme << '\n';
         f << "dma " << i_dma_device << ' ' << b_dma_autoreconnect << ' ' << i_dma_retry << ' '
           << i_dma_rate << ' ' << i_overlay_monitor << ' ' << i_overlay_mode << ' ' << i_fps << ' '
-          << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << ' ' << i_game_fov << '\n';
+          << b_vsync << ' ' << b_overlay_streamproof << ' ' << i_game_res << '\n';
         f << "aimdev " << i_aimdev << ' ' << i_aimdev_baud << '\n';
         f << "port " << s_aimdev_port << '\n';
-        // Eigene Zeile statt Anhaengen an eine bestehende: so kann die
-        // Spaltenfolge keiner anderen Zeile verrutschen.
-        f << "silent " << b_silent << ' ' << b_silent_bt << ' ' << i_silent_bt
-          << ' ' << i_silent_miss << '\n';
         f << "espstyle " << i_skel_style << ' ' << i_detail_dist << '\n';
         f << "espfine " << f_txt_outline << ' ' << i_txt_outline_a << ' ' << f_glow << ' ' << i_box_outline_a << ' '
           << f_head_dot << ' ' << b_weapon_label << ' ' << b_weapon_icon << ' ' << b_show_firing << ' '
@@ -786,8 +768,9 @@ namespace zx {
                 Opt(s) >> b_radar >> i_radar_size >> f_radar_zoom >> f_radar_opacity >> b_radar_map >> b_radar_rotate
                   >> b_radar_names >> b_radar_dist >> b_radar_veh >> b_radar_auto >> b_radar_overlay >> i_radar_x >> i_radar_y;
             } else if (key == "world") {
+                int legacyLootUnlock[2] = { 0, 0 };  // entfallene Spalten alter Configs
                 Opt(s) >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
-                  >> b_instant_loot >> b_instant_unlock >> b_battle_mode
+                  >> legacyLootUnlock[0] >> legacyLootUnlock[1] >> b_battle_mode
                   >> b_instant_reveal;
             } else if (key == "wcat") {
                 Opt(s) >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
@@ -811,11 +794,9 @@ namespace zx {
             } else if (key == "dma") {
                 Opt(s) >> i_dma_device >> b_dma_autoreconnect >> i_dma_retry >> i_dma_rate
                   >> i_overlay_monitor >> i_overlay_mode >> i_fps >> b_vsync
-                  >> b_overlay_streamproof >> i_game_res >> i_game_fov;
+                  >> b_overlay_streamproof >> i_game_res;
             } else if (key == "aimdev") {
                 Opt(s) >> i_aimdev >> i_aimdev_baud;
-            } else if (key == "silent") {
-                Opt(s) >> b_silent >> b_silent_bt >> i_silent_bt >> i_silent_miss;
             } else if (key == "espstyle") {
                 Opt(s) >> i_skel_style >> i_detail_dist;
             } else if (key == "espfine") {
@@ -929,11 +910,7 @@ namespace zx {
         s.armorColor = V4(col_armor);
         s.staminaColor = V4(col_stamina);
         s.aim.aimMode = i_aim_mode;
-        s.aim.silent = b_silent;
         s.aim.targetHighlight = b_target_hl;
-        s.aim.silentBacktrack = b_silent_bt;
-        s.aim.silentBacktrackMs = i_silent_bt;
-        s.aim.silentMissChance = i_silent_miss;
         s.aim.enabled = b_aimbot;
         s.aim.key = AimKeyVk();
         // Holding the key is the classic behaviour; toggle is offered by the config profile.
@@ -1016,8 +993,6 @@ namespace zx {
         s.worldNames = b_world_names;
         s.battleMode = b_battle_mode;
         s.instantReveal = b_instant_reveal;
-        s.instantLoot = b_instant_loot;
-        s.instantUnlock = b_instant_unlock;
         s.worldDistance = b_world_dist;
         s.worldTextSize = i_world_font;
         const bool wcat[] = { b_w_cash, b_w_gold, b_w_jewelry, b_w_loot_bag, b_w_safe, b_w_atm,
@@ -1094,24 +1069,10 @@ namespace zx {
         s.autoReconnect = b_dma_autoreconnect;
         s.gameAspect = GameAspect();
         s.aim.gameAspect = s.gameAspect;
-        s.useGameFov = b_use_game_fov;
-        s.fovOverride = static_cast<float>(i_game_fov);
 
         // Statusanzeige im Menü
         i_write_state = snap.writeCapable;
 
-        // Den gemessenen Backtrack-Bereich in die Karte spiegeln.  Vor der
-        // ersten Messung bleibt der Regler ohne Wirkung, und das soll man
-        // sehen statt es zu raten.
-        {
-            static char buf[64];
-            i_silent_range_ok = snap.silentRangeOk;
-            if (snap.silentRangeOk) {
-                std::snprintf(buf, sizeof(buf), "%d..%d ms",
-                    snap.silentRangeMin, snap.silentRangeMax);
-                i_silent_range_text = buf;
-            }
-        }
         i_kbd_state = snap.dmaKeyboard ? 1 : 0;
         if (!snap.attached) i_dma_state = dmaError ? 0 : 1;
         else if (snap.status.find("searching") != std::string::npos) i_dma_state = 1;
@@ -1395,7 +1356,7 @@ namespace zx {
             ImGui::TableSetColumnIndex(0);
             BeginCard("##c0_0_0", T("Steuerung", "Controls"));
             Check(T("Aimbot aktiv", "Aimbot enabled"), &b_aimbot);
-            { const char* it[] = { T("Memory (DMA-Schreibzugriff)", "Memory (DMA write)"),
+            { const char* it[] = { T("Cursor (dieser PC)", "Cursor (this PC)"),
                                    T("Hardware (KMBox / Makcu / Controller)", "Hardware (KMBox / Makcu / controller)") };
               Combo(T("Aim-Modus", "Aim mode"), &i_aim_mode, it, IM_ARRAYSIZE(it)); }
             { const char* it[] = { T("Rechte Maustaste", "Right mouse"), T("Linke Maustaste", "Left mouse"), T("Maus 4", "Mouse 4"), T("Maus 5", "Mouse 5"), "Shift",
@@ -1415,22 +1376,6 @@ namespace zx {
             }
             Slider<int>("FOV", &i_aim_fov, 5, 180, "%d °");
             Check(T("FOV-Kreis anzeigen", "Show FOV circle"), &b_draw_fov);
-            Toggle(T("Silent Aim", "Silent Aim"), &b_silent);
-            if (b_silent) {
-                Slider<int>(T("Miss Chance", "Miss Chance"), &i_silent_miss, 0, 100, "%d%%");
-                Check(T("Backtrack", "Backtrack"), &b_silent_bt);
-                if (b_silent_bt) {
-                    Slider<int>(T("Backtrack-Zeit", "Backtrack time"), &i_silent_bt, 0, 400, "%d ms");
-                    // Geschrieben wird nur innerhalb des Bereichs, den das
-                    // Spiel selbst benutzt; der steht erst nach ein paar
-                    // eigenen Schuessen fest.
-                    Status(T("Messbereich", "Measured range"),
-                        i_silent_range_ok ? 2 : 1,
-                        i_silent_range_ok ? i_silent_range_text
-                            : T("noch nicht gemessen - erst selbst schiessen",
-                                "not measured yet - fire a few shots first"));
-                }
-            }
             EndCard();
             BeginCard("##c0_0_1", T("Ziel", "Target"));
             { const char* it[] = { T("Nächste zum Fadenkreuz", "Closest to crosshair"), T("Nächste Distanz", "Closest distance"), T("Wenigste HP", "Lowest HP"), T("Fadenkreuz + Distanz", "Crosshair + Distance") }; Combo(T("Priorität", "Priority"), &i_priority, it, IM_ARRAYSIZE(it)); }
@@ -1609,8 +1554,8 @@ namespace zx {
                   T("Zeigt den kompletten Inhalt eines geoeffneten Containers, ohne die Aufdeck-Animation abzuwarten. Liest nur -- funktioniert auch ohne schreibfaehige DMA-Karte.",
                     "Shows a container's full contents without waiting for the reveal animation. Read-only, so it works without a write-capable DMA card."));
             // Die Rueckleseprobe laeuft im Reveal-Patch und beantwortet, ob die
-            // Karte ueberhaupt schreiben kann -- davon haengen auch Memory Aim
-            // und das Sofort-Aufdecken im Spiel ab.
+            // Karte ueberhaupt schreiben kann -- davon haengt das Sofort-
+            // Aufdecken im Spiel ab.
             {
                 const char* wt[] = { T("Nein - nur Lesen moeglich", "No - read-only card"),
                                      T("Ja", "Yes"),
@@ -1619,12 +1564,6 @@ namespace zx {
                 const int tone = (i_write_state == 0) ? 0 : (i_write_state == 1 ? 2 : 1);
                 Status(T("DMA-Schreibzugriff", "DMA write access"), tone, wt[idx]);
             }
-            Check(T("Sofort looten", "Instant loot"), &b_instant_loot,
-                  T("Setzt den Fortschrittsbalken sofort auf fertig. Braucht eine DMA-Karte mit Schreibzugriff.",
-                    "Pins the interaction progress to done. Requires a DMA card with write access."));
-            Check(T("Safes & Türen sofort öffnen", "Instant safe & door unlock"), &b_instant_unlock,
-                  T("Entsperrt Safes und Türen in Reichweite ohne Wartezeit.",
-                    "Unlocks safes and doors in range without the timer."));
             EndCard();
             BeginCard("##c2_0_1", T("Ausrüstung", "Equipment"));
             CheckColor(T("Waffen", "Weapons"), &b_w_weapons, b_w_weapons_col);
@@ -1692,8 +1631,6 @@ namespace zx {
             EndCard();
             BeginCard("##c4_1_1", T("Spiel-Auflösung", "Game resolution"));
             Combo(T("Auflösung", "Resolution"), &i_game_res, i_game_res_items, IM_ARRAYSIZE(i_game_res_items));
-            Check(T("FOV aus dem Spiel", "FOV from the game"), &b_use_game_fov);
-            Slider<int>("In-Game FOV", &i_game_fov, 30, 120, "%d °");
             EndCard();
             BeginCard("##c5_0_0", T("Profil & Config", "Profile & config"));
             Combo("Profil", &i_profile, i_profile_items, IM_ARRAYSIZE(i_profile_items));
@@ -1748,8 +1685,6 @@ namespace zx {
         // Aus einer aelteren Datei kann hier noch die entfallene 9600 stehen.
         if (i_aimdev_baud < 0 || i_aimdev_baud > 1) i_aimdev_baud = 0;
         if (i_aim_mode < 0 || i_aim_mode > 1) i_aim_mode = 1;
-        if (i_silent_bt < 0 || i_silent_bt > 400) i_silent_bt = 0;
-        if (i_silent_miss < 0 || i_silent_miss > 100) i_silent_miss = 0;
         if (i_aimkey < 0 || i_aimkey >= IM_ARRAYSIZE(i_aimkey_items)) i_aimkey = 0;
         if (i_aimdev < 0 || i_aimdev >= IM_ARRAYSIZE(i_aimdev_items)) i_aimdev = 0;
         if (i_box_style < 0 || i_box_style > 1) i_box_style = 1;
@@ -1799,17 +1734,16 @@ namespace zx {
         if (WebFindBool(body, "offscreenArrows", b))b_offscreen = b;
         if (WebFindInt(body, "maxDistance", n))     i_espdist = (int)n;
         if (WebFindBool(body, "aim", b))            b_aimbot = b;
-        if (WebFindBool(body, "silent", b))         b_silent = b;
         if (WebFindInt(body, "fov", n))             i_aim_fov = (int)n;
         if (WebFindInt(body, "smooth", n))          i_smooth = (int)n;
     }
     // Menü-Variablen -> Kurzfassung zum Vergleich (lokale Änderung erkennen).
     inline std::string WebSnapshot() {
         char b[256];
-        snprintf(b, sizeof(b), "%d%d%d%d%d%d%d%d%d%d%d|%d|%d%d|%d|%d",
+        snprintf(b, sizeof(b), "%d%d%d%d%d%d%d%d%d%d%d|%d|%d|%d|%d",
             b_esp, b_esp_box, b_esp_skel, b_esp_name, b_esp_dist, b_esp_health,
             b_text_glow, b_skel_glow, b_clean_colors, b_enemy_count, b_offscreen,
-            i_espdist, b_aimbot, b_silent, i_aim_fov, i_smooth);
+            i_espdist, b_aimbot, i_aim_fov, i_smooth);
         return b;
     }
     // Menü-Variablen -> JSON-Body für PUT.
@@ -1819,11 +1753,11 @@ namespace zx {
         snprintf(b, sizeof(b),
             "{\"by\":\"cheat\",\"data\":{\"esp\":%s,\"box\":%s,\"skeleton\":%s,\"name\":%s,"
             "\"distance\":%s,\"health\":%s,\"textGlow\":%s,\"skeletonGlow\":%s,\"cleanColors\":%s,"
-            "\"enemyCounter\":%s,\"offscreenArrows\":%s,\"maxDistance\":%d,\"aim\":%s,\"silent\":%s,"
+            "\"enemyCounter\":%s,\"offscreenArrows\":%s,\"maxDistance\":%d,\"aim\":%s,"
             "\"fov\":%d,\"smooth\":%d}}",
             B(b_esp), B(b_esp_box), B(b_esp_skel), B(b_esp_name), B(b_esp_dist), B(b_esp_health),
             B(b_text_glow), B(b_skel_glow), B(b_clean_colors), B(b_enemy_count), B(b_offscreen),
-            i_espdist, B(b_aimbot), B(b_silent), i_aim_fov, i_smooth);
+            i_espdist, B(b_aimbot), i_aim_fov, i_smooth);
         return b;
     }
     inline std::atomic<bool> web_stop{ false };

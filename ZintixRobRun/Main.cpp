@@ -13,8 +13,6 @@
 #include "Esp/WeaponSprites.h"
 #include "Esp/IconSprites.h"
 #include "Aim/AimController.h"
-#include "SDK/SkinChanger.h"
-#include "SDK/FovChanger.h"
 #include "Input/InputManager.h"
 #include <chrono>
 #include <thread>
@@ -169,7 +167,6 @@ static bool AttachGame()
 		std::lock_guard<std::mutex> lifecycle(g_lifecycleMutex);
 		CameraFinder::Init(unityBase);
 		RobRunReader::Init(gaBase, unityBase);
-		SkinChanger::Start();
 	}
 	Diag("attached: GameAssembly=0x%llX UnityPlayer=0x%llX", (unsigned long long)gaBase, (unsigned long long)unityBase);
 	// Resolve the game PC's gafAsyncKeyState once the DMA process context is
@@ -262,8 +259,6 @@ static void TickOverlay()
 		Aim::StopAimWorker();
 		{
 			std::lock_guard<std::mutex> lifecycle(g_lifecycleMutex);
-			SkinChanger::Stop();
-			FovChanger::Reset();
 			RobRunReader::Shutdown();
 			TargetProcess.ResetProcess();
 		}
@@ -474,8 +469,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 		StopAttachLoop();
 		{
 			std::lock_guard<std::mutex> lifecycle(g_lifecycleMutex);
-			SkinChanger::Stop();
-			FovChanger::Reset();
 			RobRunReader::Shutdown();
 		}
 	};
@@ -489,8 +482,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int)
 	// the static destructor to terminate on.
 	Aim::StopAimWorker();
 	StopAttachLoop();
-	SkinChanger::Stop();
-	FovChanger::Reset();
 	RobRunReader::Shutdown();
 	// Log() schreibt nur noch alle 500 ms auf die Platte; hier das Ende
 	// erzwingen, damit die letzten Zeilen nicht im Puffer verloren gehen.

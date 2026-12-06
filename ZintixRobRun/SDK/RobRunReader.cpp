@@ -252,16 +252,6 @@ static int battleEntitiesRetryCountdown = 0;
 static Matrix4x4 fallbackViewProjection{};
 static bool fallbackViewProjectionValid = false;
 
-struct CrosshairState {
-    std::uintptr_t updater  = 0;
-    std::uintptr_t original = 0;
-    bool hidden              = false;
-};
-static CrosshairState g_crosshairState;
-
-static bool HideDefaultCrosshair(std::uintptr_t game);
-static bool RestoreDefaultCrosshair();
-
 // Slow-changing per-entity data (health, role, vehicle, identity). Reading the
 // primitive wrappers and strings costs far more than a position read, so it is
 // refreshed a few times per second and copied into every snapshot.
@@ -1023,7 +1013,6 @@ static void PublishSnapshot()
 
 void Shutdown()
 {
-    RestoreDefaultCrosshair();
     rigshop::Stop();
     g_workerStop.store(true, std::memory_order_relaxed);
     g_worldWorkerStop.store(true, std::memory_order_relaxed);
@@ -2269,21 +2258,6 @@ static bool ReadPartyDataObject(std::uintptr_t data, PartyMemberIds& ids)
     return found;
 }
 
-static std::uintptr_t FindActiveUpdaterByName(std::uintptr_t game, const char* name)
-{
-    if (game <= 0x10000 || !name || !*name) return 0;
-    // Laeuft unter anderem aus RefreshParty, also einmal pro Sekunde.  Ueber
-    // CollectUpdaterChainEnds sind das vier Scatter-Durchgaenge statt der
-    // frueheren rund 160 Einzelanfragen; siehe Kommentar dort.
-    std::vector<std::uintptr_t> ends;
-    if (!CollectUpdaterChainEnds(game, ends)) return 0;
-    for (const std::uintptr_t u : ends) {
-        if (u <= 0x10000) continue;
-        if (IsClass(u, name)) return u;
-    }
-    return 0;
-}
-
 static void RefreshParty(std::uintptr_t game, std::int32_t localId,
     std::uint64_t localPublicId)
 {
@@ -2435,48 +2409,6 @@ static void RevalidateSession()
         DLOG("ReaderRoot: class check failed for BattleEntitiesUpdater=0x%llx", (unsigned long long)cachedUpdater);
         cachedUpdater = 0;
     }
-}
-
-static bool HideDefaultCrosshair(std::uintptr_t game)
-{
-    if (g_crosshairState.hidden)
-        return true;
-    const std::uintptr_t updater = FindActiveUpdaterByName(game, "PlayerAimPointerUpdater");
-    if (!updater || !IsClass(updater, "PlayerAimPointerUpdater"))
-        return false;
-
-    const std::uintptr_t original = ReadPtr(updater + 0xD8);
-    const std::uintptr_t screenOpenChecker = ReadPtr(updater + 0xB8);
-    if (original <= 0x10000 || !IsClass(screenOpenChecker, "ScreenOpenChecker"))
-        return false;
-
-    const std::uint32_t redirectFlag = RobRunMemory::ReadUInt32(screenOpenChecker + 0x14);
-    if (redirectFlag == 0)
-        return false;
-
-    if (!TargetProcess.Write(updater + 0xD8, screenOpenChecker))
-        return false;
-
-    g_crosshairState.updater  = updater;
-    g_crosshairState.original = original;
-    g_crosshairState.hidden   = true;
-    return true;
-}
-
-static bool RestoreDefaultCrosshair()
-{
-    if (!g_crosshairState.hidden)
-        return true;
-    if (g_crosshairState.updater <= 0x10000)
-        return false;
-
-    const bool restored = TargetProcess.Write(
-        g_crosshairState.updater + 0xD8,
-        g_crosshairState.original);
-
-    if (restored)
-        g_crosshairState = {};
-    return restored;
 }
 
 static void UpdateInternal()
@@ -3721,13 +3653,6 @@ static void UpdateInternal()
                 det.isSurrendered = s.koSurrendered != 0;
                 det.isHandcuffed = s.koHandcuffed != 0;
 
-                if (det.isKnockedOut && s.entityId == localEntityId &&
-                    ConfigInstance.Aim.IgnoreKnock && s.knockout > 0x10000) {
-                    std::uintptr_t zero = 0;
-                    TargetProcess.Write(
-                        s.knockout + rr::KnockoutModel::Phase, zero);
-                }
-
                 // Weapon (uses cache — only reads strings on miss)
                 if (s.weaponDesc > 0x10000) {
                     const auto wit = g_weaponDescCache.find(s.weaponDesc);
@@ -4407,15 +4332,8 @@ static void UpdateInternal()
     // World and inventory reading runs on dedicated g_worldWorkerThread
     // so this player pose pass runs at full speed without latency spikes.
 
-    if (cachedGame > 0x10000) {
-        if (ConfigInstance.Aim.HideCrosshair)
-            HideDefaultCrosshair(cachedGame);
-        else
-            RestoreDefaultCrosshair();
-    }
-
     // A root change here means this pass rebuilt the scene identity. Bump the
-    // generation so memory aim blocks writes while the new objects settle.
+    // generation so dependent caches reset while the new objects settle.
     NoteSessionState();
 
     PruneCaches();

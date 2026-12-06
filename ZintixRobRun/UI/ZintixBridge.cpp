@@ -46,7 +46,6 @@ void SetMonitor(int index);
 // <Windows.h> in diese TU und bricht mit C2011 sockaddr (wie bei Backdrop.h).
 namespace Keyboard { bool IsReady(); }
 // Dito: RobRunReader.h zieht die halbe SDK-Kette mit.
-#include "Aim/SilentAim.h"
 // In Main.cpp definiert (DebugLog.h baut hier ohne vorkompilierten Header nicht).
 void ZxLogLine(const char* line);
 namespace RobRunReader { int WriteCapableState(); }
@@ -270,33 +269,8 @@ void PushToVeox(const crown::EspSettings& s) {
     a.ExpIgnoreCivilian = !s.aim.aimCivil;
     a.ExpIgnoreCriminal = !s.aim.aimRobber;
     // Rolle "Hubber" -- das Menue nennt sie "Unbekannt".
-    // Stand seit jeher auf Veox' Vorgabe 0 (Memory Aim), weil das Menue kein
-    // Control dafuer hatte und die Bruecke es nie schrieb.  Mit AimType 0 und
-    // MemoryWrite=false faellt AimController direkt in den Cursor-Pfad --
-    // "moving (cursor)" im Wasserzeichen, waehrend nur der Mauszeiger DIESES
-    // PCs bewegt wird.  Auf einem Zwei-PC-Aufbau kommt davon nichts an.
-    // Memory Aim schreibt in den Zielprozess.  Kann die Karte das nicht, waere
-    // der Aimbot stumm tot: AimController findet ein Ziel, der Schreibvorgang
-    // verpufft, und mit CursorFallback=false bewegt sich gar nichts.  Darum hier
-    // einmalig auf Hardware zurueckfallen, sobald der Schreibtest negativ ist.
-    // Das greift auch, wenn eine alte config.cfg AimType=0 eingefroren hat.
-    // Kein Log-Aufruf hier: DebugLog::Log ist inline im Header, und der Header
-    // zieht ein nacktes <windows.h> herein (C2011 auf sockaddr in dieser
-    // Datei).  Der Settings-Dump in Main.cpp liest ConfigInstance.Aim.AimType
-    // und zeigt damit ohnehin den korrigierten Wert.
-    int aimMode = s.aim.aimMode;
-    if (aimMode == 0 && RobRunReader::WriteCapableState() == 0)
-        aimMode = 1;
-    a.AimType = aimMode;
-    a.SilentAim = s.aim.silent;
-    a.SilentBacktrack = s.aim.silentBacktrack;
-    a.SilentBacktrackMs = s.aim.silentBacktrackMs;
-    a.SilentMissChance = s.aim.silentMissChance;
-    a.MemoryWrite = (aimMode == 0);
-    // Der Cursor-Rueckfall kann auf diesem Aufbau nie helfen; ohne ihn meldet
-    // der Debug-Text ehrlich "memory write unavailable" statt eine Bewegung
-    // vorzutaeuschen.
-    a.CursorFallback = false;
+    // 0 = Cursor (nur dieser PC), 1 = Hardware Aim.
+    a.AimType = s.aim.aimMode;
 
     a.ExpIgnoreHubber = !s.aim.aimUnknown;
 
@@ -355,11 +329,9 @@ void PushToVeox(const crown::EspSettings& s) {
     w.ShowDistance = s.worldDistance;
     w.FontSize = s.worldTextSize;
 
-    // Fast Loot haengt nicht am World-ESP: Veox' Aim-Worker ruft TickInstantLoot
-    // und TickInstantUnlock alle 50 ms auf, unabhaengig vom Aimbot.
+    // Fast Reveal haengt nicht am World-ESP: der Aim-Worker ruft TickInstantReveal
+    // alle 50 ms auf, unabhaengig vom Aimbot.
     w.InstantReveal = s.instantReveal;
-    w.InstantLoot = s.instantLoot;
-    w.InstantUnlock = s.instantUnlock;
 
     // The menu keeps one bit per crown::WorldCategory; Veox groups the same
     // pickups into coarser switches.  Only applied while the world ESP is on,
@@ -405,8 +377,6 @@ void PushToVeox(const crown::EspSettings& s) {
     // stillschweigend verworfen -- man konnte die Taste einstellen, sie tat
     // aber nichts.  MenuKeyVk gilt direkt und kennt jede Taste.
     // Bisher toter Draht: diese Regler schrieben nur in EspSettings.
-    o.FovChanger = s.useGameFov;
-    o.CameraFov = s.fovOverride < 20.f ? 20.f : (s.fovOverride > 160.f ? 160.f : s.fovOverride);
     o.VSync = s.vsync;
     o.Streamproof = s.streamproof;
     o.DmaAutoReconnect = s.autoReconnect;
@@ -590,12 +560,6 @@ void Draw(bool attached, const std::string& statusText) {
     g_snapshot.status = statusText;
     g_snapshot.dmaKeyboard = Keyboard::IsReady();
     g_snapshot.writeCapable = RobRunReader::WriteCapableState();
-    {
-        const auto& sa = SilentAim::State();
-        g_snapshot.silentRangeOk = sa.haveRange;
-        g_snapshot.silentRangeMin = sa.minSimOffset;
-        g_snapshot.silentRangeMax = sa.maxSimOffset;
-    }
 
     // Veox meldet nur das Scheitern mit "Failed..."; "Waiting for ROB RUN..." und
     // "Re-attaching..." sind noch am Verbinden und duerfen nicht rot erscheinen.

@@ -3,12 +3,10 @@
 #include "AimController.h"
 #include "ConfigInstance.h"
 #include "RobRunReader.h"
-#include "FovChanger.h"
 #include "RobRunSDK.h"
 #include "RobRunMemory.h"
 #include "DebugLog.h"
 #include "Il2Cpp.h"
-#include "SilentAim.h"
 #include "Memory.h"
 #include "DeviceSession.h"
 #include "InputManager.h"
@@ -80,37 +78,13 @@ const char* const kKeyNames[] = {
 };
 constexpr int kKeyCount = static_cast<int>(sizeof(kKeys) / sizeof(kKeys[0]));
 
-// The camera block is written as one scatter transaction. Ten milliseconds is
-// slow enough to keep the read worker fed and still fast enough that the
-// exponential response (20-90 ms) does not look steppy.
-constexpr std::uint64_t kWriteIntervalMs = 16;
-
 std::uint64_t g_observation = 0;
 int g_lastTarget = -1;
 std::uint64_t g_lastTargetSwitchMs = 0;
 bool g_wasAiming = false;
 DebugInfo g_debug{};
 
-// Smoothing state. Reset whenever the aim key is released or the target
-// changes, so a new pick starts from its own angle instead of sweeping across
-// the world from the previous target.
-bool g_smoothInit = false;
-float g_curYaw = 0.f;
-float g_curPitch = 0.f;
-float g_carryYaw = 0.f;
-float g_carryPitch = 0.f;
-int g_smoothTarget = -1;
-std::uint64_t g_lastWriteTick = 0;
-Vector3 g_writtenForward{};
-bool g_haveWrittenForward = false;
-bool g_writeHealthy = false;
-const char* g_lastVerdict = "-";
-
-// Memory aim write gate. A level transition destroys the camera/input objects;
-// writes stay blocked for a second after the reader reports a new session so
-// the new objects can be re-resolved first.
 std::uint64_t g_lastSessionGeneration = 0;
-std::uint64_t g_writeBlockedUntil = 0;
 
 // Previous feet position per entity, used for target leading. Kept on the
 // render thread because the reader snapshot only carries one position.
@@ -120,10 +94,6 @@ struct MotionSample {
     bool valid = false;
 };
 std::unordered_map<int, MotionSample> g_motion;
-
-struct AimQuat {
-    float x = 0.f, y = 0.f, z = 0.f, w = 1.f;
-};
 
 bool Held(int keyIndex, const char** source)
 {
@@ -260,70 +230,6 @@ float ConeRadiusPixels(const Matrix4x4& viewProjection, float fovDeg,
 // -------- angle helpers (same convention as the reference memory aim) ------
 // Unity left-handed: positive pitch is nose-down, so forward.y = -sin(pitch).
 
-// Rotation matrix (columns right/up/forward) -> quaternion. The reference built
-// the quaternion from Euler angles directly, but its z term did not reproduce
-// its own forward vector, so the game's quaternion is derived from the same
-// basis we write instead. This keeps the block internally consistent.
-AimQuat QuatFromBasis(const Vector3& right, const Vector3& up, const Vector3& forward)
-{
-    const float m00 = right.x, m01 = up.x, m02 = forward.x;
-    const float m10 = right.y, m11 = up.y, m12 = forward.y;
-    const float m20 = right.z, m21 = up.z, m22 = forward.z;
-    const float trace = m00 + m11 + m22;
-
-    AimQuat q;
-    if (trace > 0.f) {
-        const float s = std::sqrt(trace + 1.f) * 2.f;
-        q.w = 0.25f * s;
-        q.x = (m21 - m12) / s;
-        q.y = (m02 - m20) / s;
-        q.z = (m10 - m01) / s;
-    } else if (m00 > m11 && m00 > m22) {
-        const float s = std::sqrt(1.f + m00 - m11 - m22) * 2.f;
-        q.w = (m21 - m12) / s;
-        q.x = 0.25f * s;
-        q.y = (m01 + m10) / s;
-        q.z = (m02 + m20) / s;
-    } else if (m11 > m22) {
-        const float s = std::sqrt(1.f + m11 - m00 - m22) * 2.f;
-        q.w = (m02 - m20) / s;
-        q.x = (m01 + m10) / s;
-        q.y = 0.25f * s;
-        q.z = (m12 + m21) / s;
-    } else {
-        const float s = std::sqrt(1.f + m22 - m00 - m11) * 2.f;
-        q.w = (m10 - m01) / s;
-        q.x = (m02 + m20) / s;
-        q.y = (m12 + m21) / s;
-        q.z = 0.25f * s;
-    }
-
-    const float length = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    if (length > 1.0e-6f) {
-        q.x /= length; q.y /= length; q.z /= length; q.w /= length;
-    }
-    return q;
-}
-
-Vector3 EulerToForward(float yaw, float pitch)
-{
-    const float cp = std::cos(pitch), sp = std::sin(pitch);
-    return Vector3(std::sin(yaw) * cp, -sp, std::cos(yaw) * cp);
-}
-
-Vector3 RightFromYaw(float yaw)
-{
-    return Vector3(std::cos(yaw), 0.f, -std::sin(yaw));
-}
-
-Vector3 UpFromYawPitch(float yaw, float pitch)
-{
-    return Vector3(
-        std::sin(yaw) * std::sin(pitch),
-        std::cos(pitch),
-        std::cos(yaw) * std::sin(pitch));
-}
-
 // Response time in milliseconds for the exponential gain. Smoothness 1 is the
 // fastest step the reference exposes, 100 the slowest.
 float ResponseForSmoothness(int smoothness)
@@ -333,195 +239,6 @@ float ResponseForSmoothness(int smoothness)
     // Staerkerer Lock: 11..56 ms statt 20..92 ms.  Die Kamera holt den Zielpunkt
     // damit in rund der Haelfte der Zeit ein und bleibt beim Verfolgen enger dran.
     return 6.f + 5.f * step;
-}
-
-// Writes the camera orientation, look quaternion and orthonormal basis in one
-// scatter transaction. Returns false when the device rejected the write, which
-// lets the caller fall back to cursor movement.
-struct WriteOutcome {
-    bool attempted = false;
-    bool scatter = false;
-};
-
-bool WriteCameraAngles(std::uintptr_t battleModel, std::uintptr_t cameraModel,
-    float yaw, float pitch,
-    WriteOutcome& outcome, Vector3* liveForwardOut = nullptr,
-    std::uintptr_t lookDirModel = 0, std::uintptr_t lookDirDirect = 0,
-    std::uintptr_t playerRotInput = 0)
-{
-    outcome = WriteOutcome{};
-    if (cameraModel <= 0x10000 || battleModel <= 0x10000) return false;
-
-    Vector3 forward = EulerToForward(yaw, pitch);
-    Vector3 right = RightFromYaw(yaw);
-    Vector3 up = UpFromYawPitch(yaw, pitch);
-    AimQuat q = QuatFromBasis(right, up, forward);
-
-    // Validate every target in one scatter transaction before writing a byte.
-    // After a level change the cached pointers can still satisfy the old
-    // numeric checks (freed memory keeps the last values), so the only reliable
-    // read-only proof is that BattleModel still points at this exact camera
-    // object and that each auxiliary object still looks structurally valid.
-    float liveQuat[4]{};
-    Vector3 liveForward{};
-    std::uintptr_t liveCamera = 0;
-    Vector3 lookModelValue{};
-    Vector3 lookDirectValue{};
-    float lookDirectYaw = 0.f;
-    float lookDirectPitch = 0.f;
-    float rotYaw = 0.f;
-    float rotPitch = 0.f;
-    {
-        Memory::ScopedScatter scatter(TargetProcess);
-        if (!scatter.handle) return false;
-        TargetProcess.AddScatterReadRequest(scatter,
-            battleModel + rr::BattleModel::BattleCameraModel, &liveCamera,
-            sizeof(liveCamera));
-        TargetProcess.AddScatterReadRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Orientation,
-            liveQuat, sizeof(liveQuat));
-        TargetProcess.AddScatterReadRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Forward,
-            &liveForward, sizeof(liveForward));
-        if (lookDirModel > 0x10000)
-            TargetProcess.AddScatterReadRequest(scatter,
-                lookDirModel + rr::ReferenceData::Value, &lookModelValue,
-                sizeof(lookModelValue));
-        if (lookDirDirect > 0x10000) {
-            TargetProcess.AddScatterReadRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Value, &lookDirectValue,
-                sizeof(lookDirectValue));
-            TargetProcess.AddScatterReadRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Yaw, &lookDirectYaw,
-                sizeof(lookDirectYaw));
-            TargetProcess.AddScatterReadRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Pitch, &lookDirectPitch,
-                sizeof(lookDirectPitch));
-        }
-        if (playerRotInput > 0x10000) {
-            TargetProcess.AddScatterReadRequest(scatter,
-                playerRotInput + rr::PlayerRotationInputModel::Yaw, &rotYaw,
-                sizeof(rotYaw));
-            TargetProcess.AddScatterReadRequest(scatter,
-                playerRotInput + rr::PlayerRotationInputModel::Pitch, &rotPitch,
-                sizeof(rotPitch));
-        }
-        TargetProcess.ExecuteReadScatter(scatter);
-    }
-    if (liveForwardOut) *liveForwardOut = liveForward;
-
-    // The camera object must still be the one BattleModel currently owns. This
-    // is the hard gate that stops writes into a camera freed by a level change.
-    if (liveCamera != cameraModel) return false;
-
-    const float quatLength2 = liveQuat[0] * liveQuat[0] + liveQuat[1] * liveQuat[1] +
-        liveQuat[2] * liveQuat[2] + liveQuat[3] * liveQuat[3];
-    if (!std::isfinite(quatLength2) || std::fabs(quatLength2 - 1.f) > 0.15f) return false;
-    if (!Finite(liveForward)) return false;
-    const float forwardLength = std::sqrt(
-        liveForward.x * liveForward.x + liveForward.y * liveForward.y +
-        liveForward.z * liveForward.z);
-    if (!std::isfinite(forwardLength) || forwardLength < 0.9f || forwardLength > 1.1f)
-        return false;
-
-    // Auxiliary input models are optional. If one no longer looks valid, drop
-    // that target instead of writing into a reused object.
-    const auto unitVector = [](const Vector3& v) {
-        if (!Finite(v)) return false;
-        const float len2 = v.x * v.x + v.y * v.y + v.z * v.z;
-        return std::isfinite(len2) && len2 > 0.64f && len2 < 1.44f;
-    };
-    const auto angleOk = [](float angle) {
-        return std::isfinite(angle) && std::fabs(angle) <= 7.0f;
-    };
-    const auto pitchOk = [](float angle) {
-        return std::isfinite(angle) && std::fabs(angle) <= 1.75f;
-    };
-    if (lookDirModel > 0x10000 && !unitVector(lookModelValue))
-        lookDirModel = 0;
-    if (lookDirDirect > 0x10000 &&
-        (!unitVector(lookDirectValue) || !angleOk(lookDirectYaw) ||
-         !pitchOk(lookDirectPitch)))
-        lookDirDirect = 0;
-    if (playerRotInput > 0x10000 &&
-        (!angleOk(rotYaw) || !pitchOk(rotPitch)))
-        playerRotInput = 0;
-
-    outcome.attempted = true;
-
-    Memory::ScopedScatter scatter(TargetProcess);
-    if (scatter.handle) {
-        TargetProcess.AddScatterWriteRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Orientation, &q, sizeof(q));
-        TargetProcess.AddScatterWriteRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::LookQuat, &q, sizeof(q));
-        TargetProcess.AddScatterWriteRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Forward, &forward, sizeof(forward));
-        TargetProcess.AddScatterWriteRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Right, &right, sizeof(right));
-        TargetProcess.AddScatterWriteRequest(scatter,
-            cameraModel + rr::BattleCameraModelOffsets::Up, &up, sizeof(up));
-        // Write the forward vector to the LookDirection model so the game's
-        // input pipeline reads the same direction we set on the camera.
-        if (lookDirModel > 0x10000)
-            TargetProcess.AddScatterWriteRequest(scatter,
-                lookDirModel + rr::ReferenceData::Value, &forward, sizeof(forward));
-        // BCM+0x70 LookDirectionModel: _value(+0x10), _yaw(+0x1C), _pitch(+0x20)
-        if (lookDirDirect > 0x10000) {
-            TargetProcess.AddScatterWriteRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Value, &forward, sizeof(forward));
-            TargetProcess.AddScatterWriteRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Yaw, &yaw, sizeof(yaw));
-            TargetProcess.AddScatterWriteRequest(scatter,
-                lookDirDirect + rr::LookDirectionModel::Pitch, &pitch, sizeof(pitch));
-        }
-        if (playerRotInput > 0x10000) {
-            TargetProcess.AddScatterWriteRequest(scatter,
-                playerRotInput + rr::PlayerRotationInputModel::Yaw, &yaw, sizeof(yaw));
-            TargetProcess.AddScatterWriteRequest(scatter,
-                playerRotInput + rr::PlayerRotationInputModel::Pitch, &pitch, sizeof(pitch));
-        }
-        if (TargetProcess.ExecuteScatterWrite(scatter)) {
-            outcome.scatter = true;
-            return true;
-        }
-    }
-
-    bool ok = TargetProcess.Write(
-        cameraModel + rr::BattleCameraModelOffsets::Orientation, &q, sizeof(q));
-    ok = TargetProcess.Write(
-        cameraModel + rr::BattleCameraModelOffsets::LookQuat, &q, sizeof(q)) && ok;
-    ok = TargetProcess.Write(
-        cameraModel + rr::BattleCameraModelOffsets::Forward, &forward, sizeof(forward)) && ok;
-    ok = TargetProcess.Write(
-        cameraModel + rr::BattleCameraModelOffsets::Right, &right, sizeof(right)) && ok;
-    ok = TargetProcess.Write(
-        cameraModel + rr::BattleCameraModelOffsets::Up, &up, sizeof(up)) && ok;
-    if (lookDirModel > 0x10000)
-        TargetProcess.Write(
-            lookDirModel + rr::ReferenceData::Value, &forward, sizeof(forward));
-    if (lookDirDirect > 0x10000) {
-        TargetProcess.Write(lookDirDirect + rr::LookDirectionModel::Value, &forward, sizeof(forward));
-        TargetProcess.Write(lookDirDirect + rr::LookDirectionModel::Yaw, &yaw, sizeof(yaw));
-        TargetProcess.Write(lookDirDirect + rr::LookDirectionModel::Pitch, &pitch, sizeof(pitch));
-    }
-    if (playerRotInput > 0x10000) {
-        TargetProcess.Write(playerRotInput + rr::PlayerRotationInputModel::Yaw, &yaw, sizeof(yaw));
-        TargetProcess.Write(playerRotInput + rr::PlayerRotationInputModel::Pitch, &pitch, sizeof(pitch));
-    }
-    return ok;
-}
-
-// Verdict on the previous write: if the camera controller rebuilds the basis
-// from its own input state, the forward vector no longer matches what we wrote.
-// This is a diagnostic, not a failure path.
-const char* CompareToWritten(const Vector3& written, const Vector3& live)
-{
-    if (!Finite(live)) return "unreadable";
-    const float length = std::sqrt(live.x * live.x + live.y * live.y + live.z * live.z);
-    if (!std::isfinite(length) || length < 1.0e-3f) return "unreadable";
-    const float dot = (written.x * live.x + written.y * live.y + written.z * live.z) / length;
-    return dot > 0.99f ? "held" : "reverted";
 }
 
 // Reference leading: sample window 4..100 ms, speed gate 0.35..12 m/s, lead
@@ -651,200 +368,44 @@ static bool PatchRevealDescriptions(std::uintptr_t battleUpdater)
     return true;
 }
 
-static void TickInstantLoot()
+static void TickInstantReveal()
 {
-    // Zwei getrennte Funktionen, zwei getrennte Schalter.  Bis hierher hing der
-    // Reveal-Patch mit am InstantLoot-Gate: wer nur "Inhalte sofort anzeigen"
-    // (InstantReveal) einschaltete, bekam den Patch nie ins Spiel geschrieben --
-    // sichtbar wurde dann nur das Overlay-Panel, das der Reader fuellt, weil
-    // ReadLootReveals an InstantReveal haengt.  Genau das war "Fast Reveal geht
-    // nur in der UI, nicht im Spiel selbst".
-    const bool wantLoot = ConfigInstance.World.InstantLoot;
-    const bool wantReveal = ConfigInstance.World.InstantReveal;
-    if (!wantLoot && !wantReveal) return;
+    if (!ConfigInstance.World.InstantReveal) return;
 
     const auto snap = RobRunReader::GetSnapshot();
     if (!snap || snap->battleModel <= 0x10000) return;
 
-    const auto bm = snap->battleModel;
-
-    if (wantLoot) {
-    // ProlongedInteractionDialog -> Progress (float at +0x18).
-    // When the progress bar is moving (0 < p < 1), pin it to 1.0.
-    const std::uintptr_t dialog = RobRunMemory::ReadPtr(
-        bm + rr::BattleModel::ProlongedInteractionDialog);
-    if (dialog > 0x10000) {
-        const float progress = RobRunMemory::ReadFloat(
-            dialog + rr::ProlongedInteractionDialogModel::Progress);
-        if (progress > 0.01f && progress < 0.99f) {
-            const float done = 1.0f;
-            TargetProcess.Write(
-                dialog + rr::ProlongedInteractionDialogModel::Progress,
-                done);
-        }
-    }
-
-    // DelayedUseAction -> set EndTs = StartTs so it completes this tick.
-    const std::uintptr_t delayed = RobRunMemory::ReadPtr(
-        bm + rr::BattleModel::DelayedUseAction);
-    if (delayed > 0x10000) {
-        float startTs = RobRunMemory::ReadFloat(
-            delayed + rr::DelayedUseActionModel::StartTs);
-        const float endTs = RobRunMemory::ReadFloat(
-            delayed + rr::DelayedUseActionModel::EndTs);
-        if (endTs > startTs && startTs > 0.f) {
-            TargetProcess.Write(
-                delayed + rr::DelayedUseActionModel::EndTs,
-                startTs);
-        }
-    }
-
-    } // wantLoot
-
     // Fast Reveal: die Anzeigedauern auf der ScriptableObject-Instanz
     // herabsetzen, erreichbar ueber den gecachten BattleEntitiesUpdater.
     // Siehe PatchRevealDescriptions.
-    //
-    // Alles, was hier frueher stand, ist entfallen: die Aufloesung ueber
-    // Il2Cpp-Statics (konnte nicht funktionieren, Unity-Asset ohne statische
-    // Instanz), die Suche durch den Updater- und Screen-Baum (war der Umweg
-    // dorthin) und der Abzug der Top-Level-Updater (diente nur dieser Suche).
-    // Damit verschwinden auch deren Rundreisen aus dem Aim-Worker.
-    if (wantReveal) {
-        static std::uint64_t revealStamp = 0;
-        const std::uint64_t now = GetTickCount64();
-        if (now - revealStamp >= 2000) {
-            revealStamp = now;
-            PatchRevealDescriptions(snap->battleEntitiesUpdater);
-        }
-    }
-}
-
-static void TickInstantUnlock()
-{
-    if (!ConfigInstance.World.InstantUnlock) return;
-    const auto snap = RobRunReader::GetSnapshot();
-    if (!snap || snap->battleModel <= 0x10000 || snap->battleEntities <= 0x10000) return;
-
-    const std::uintptr_t worldEnts = snap->battleEntities;
-
-    // 1. Safe doors within range
-    std::vector<RobRunMemory::DictEntry> safeDoors;
-    const std::uintptr_t safeDict = RobRunMemory::ReadPtr(worldEnts + rr::WorldEntitiesModel::SafeDoors);
-    if (RobRunMemory::ReadDictInt(safeDict, safeDoors, false)) {
-        for (const auto& entry : safeDoors) {
-            const std::uintptr_t safeModel = entry.value;
-            if (safeModel <= 0x10000) continue;
-
-            const std::uintptr_t desc = RobRunMemory::ReadPtr(safeModel + rr::SafeDoorModel::Description);
-            if (desc > 0x10000 && !snap->localPosition.IsZero()) {
-                Vector3 pos{};
-                if (RobRunMemory::ReadBytes(desc + rr::SafeDoorModel::DescriptionPosition, &pos, sizeof(pos))) {
-                    if (Distance(pos, snap->localPosition) > 12.0f)
-                        continue;
-                }
-            }
-
-            const std::uintptr_t isUnlockedData = RobRunMemory::ReadPtr(safeModel + rr::SafeDoorModel::_isUnlocked);
-            if (isUnlockedData > 0x10000) {
-                const std::uint8_t one = 1;
-                TargetProcess.Write(isUnlockedData + rr::ReferenceData::Value, one);
-            }
-
-            const std::uintptr_t endTsData = RobRunMemory::ReadPtr(safeModel + rr::SafeDoorModel::_unlockEndTs);
-            if (endTsData > 0x10000) {
-                const std::int64_t zero = 0;
-                TargetProcess.Write(endTsData + rr::ReferenceData::Value, zero);
-            }
-
-            const std::uint8_t switchState = 1;
-            TargetProcess.Write(safeModel + rr::SafeDoorModel::ShouldSwitchState, switchState);
-        }
-    }
-
-    // 2. Location doors within range
-    std::vector<RobRunMemory::DictEntry> doors;
-    const std::uintptr_t doorDict = RobRunMemory::ReadPtr(worldEnts + rr::WorldEntitiesModel::Doors);
-    if (RobRunMemory::ReadDictInt(doorDict, doors, false)) {
-        for (const auto& entry : doors) {
-            const std::uintptr_t doorModel = entry.value;
-            if (doorModel <= 0x10000) continue;
-
-            const std::uintptr_t openCloseReq = RobRunMemory::ReadPtr(doorModel + 0x48);
-            if (openCloseReq > 0x10000) {
-                const std::uintptr_t posModel = RobRunMemory::ReadPtr(doorModel + 0x38);
-                if (posModel > 0x10000 && !snap->localPosition.IsZero()) {
-                    Vector3 pos{};
-                    if (RobRunMemory::ReadBytes(posModel + 0x10, &pos, sizeof(pos))) {
-                        if (Distance(pos, snap->localPosition) > 4.5f)
-                            continue;
-                    }
-                }
-                const std::uint8_t req = 1;
-                TargetProcess.Write(openCloseReq + 0x10, req);
-            }
-        }
-    }
-}
-
-static void TickCustomCamera()
-{
-    if (!ConfigInstance.Overlay.CustomCameraDistance) return;
-    const auto snap = RobRunReader::GetSnapshot();
-    if (!snap || snap->cameraModel <= 0x10000) return;
-
-    const float targetDistance = std::clamp(ConfigInstance.Overlay.CameraDistance, 1.0f, 15.0f);
-    TargetProcess.Write(snap->cameraModel + rr::BattleCameraModelOffsets::Distance, targetDistance);
+    static std::uint64_t revealStamp = 0;
+    const std::uint64_t now = GetTickCount64();
+    if (now - revealStamp < 2000) return;
+    revealStamp = now;
+    PatchRevealDescriptions(snap->battleEntitiesUpdater);
 }
 
 void StartAimWorker()
 {
     StopAimWorker();
-    StartRecoilWorker();
     g_aimWorkerStop.store(false, std::memory_order_relaxed);
     g_aimWorkerThread = std::thread([] {
         using clock = std::chrono::steady_clock;
         auto lastTick = clock::now() - std::chrono::seconds(1);
-        auto lastLoot = clock::now() - std::chrono::seconds(1);
+        auto lastReveal = clock::now() - std::chrono::seconds(1);
         while (!g_aimWorkerStop.load(std::memory_order_relaxed)) {
             const auto now = clock::now();
             try {
                 // Camera refresh stays at the loop rate (one scatter read); the
-                // full entity scan and the loot poke do not need 500 Hz. The
-                // write path is throttled to 16 ms and the device to 6 ms, so
-                // running the scan faster than that only burns CPU.
+                // aim tick and the reveal patch do not need 500 Hz.
                 RobRunReader::RefreshCamera();
-                // Hochfrequenter Silent-Vorschreib: jede Iteration (~2 ms),
-                // nicht nur im 6-ms-Tick.  Verteilt die shotInterp-Writes
-                // ueber die Zeit -> wir ueberbieten das Kamera-Kopiersystem
-                // oefter -> hoehere Trefferquote.
-                if (ConfigInstance.Aim.SilentAim) {
-                    const auto siSnap = RobRunReader::GetSnapshot();
-                    if (siSnap) SilentAim::WritePreplaced(siSnap.get());
-                }
                 if (now - lastTick >= std::chrono::milliseconds(6)) {
                     lastTick = now;
                     Tick();
-                    TickRecoilSpread();
                 }
-                if (now - lastLoot >= std::chrono::milliseconds(50)) {
-                    lastLoot = now;
-                    TickInstantLoot();
-                    TickInstantUnlock();
-                    {
-                        // Liest die Zeitversaetze mit, auch bei
-                        // abgeschaltetem Silent Aim: nur so steht im Log,
-                        // welchen Bereich das Spiel selbst benutzt.
-                        const auto fcSnap = RobRunReader::GetSnapshot();
-                        if (fcSnap) SilentAim::Observe(fcSnap.get());
-                        // Nimmt den Backtrack zurueck, sobald eine Viertel-
-                        // sekunde nicht mehr gezielt wurde.  Prueft sich
-                        // selbst, darum genuegt der Aufruf hier.
-                        if (fcSnap)
-                            SilentAim::Release(fcSnap.get(), ConfigInstance.Aim);
-                    }
-                    TickCustomCamera();
-                    FovChanger::Tick();
+                if (now - lastReveal >= std::chrono::milliseconds(50)) {
+                    lastReveal = now;
+                    TickInstantReveal();
                 }
             } catch (...) {}
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -854,173 +415,9 @@ void StartAimWorker()
 
 void StopAimWorker()
 {
-    StopRecoilWorker();
     g_aimWorkerStop.store(true, std::memory_order_relaxed);
     if (g_aimWorkerThread.joinable())
         g_aimWorkerThread.join();
-    FovChanger::Restore();
-}
-
-// The reference memory aim also writes the local input model, the player
-// rotation-input model and the local look-direction model. Those offsets are
-// not in the current SDK, so dump the runtime field tables once and let the
-// caller wire them from real metadata instead of guessing.
-static void DumpAimFieldsOnce()
-{
-    static bool done = false;
-    if (done) return;
-    done = true;
-
-    std::error_code ec;
-    std::filesystem::create_directories(L"C:\\Zintix\\RobRun", ec);
-    std::ofstream out("C:\\Zintix\\RobRun\\aim_fields.txt", std::ios::trunc);
-    if (!out) return;
-
-    struct Entry {
-        int index;
-        const char* label;
-    };
-    const Entry entries[] = {
-        { rr::ClassIndex::BattleModel, "BattleModel" },
-        { rr::ClassIndex::BattleCharacterModel, "BattleCharacterModel" },
-        { rr::ClassIndex::BattleEntitiesModel, "BattleEntitiesModel" },
-        { rr::ClassIndex::BattleCameraModel, "BattleCameraModel" },
-    };
-
-    out << "ROB RUN field dump (read-only metadata walk)\n\n";
-    for (const auto& entry : entries) {
-        const std::uintptr_t klass = Il2Cpp::GetClassByIndex(entry.index);
-        out << "=== " << entry.label << " index=" << entry.index
-            << " klass=0x" << std::hex << klass << std::dec << " ===\n";
-        if (!klass) {
-            out << "  unresolved\n\n";
-            continue;
-        }
-        for (const auto& field : Il2Cpp::Fields(klass)) {
-            out << "  +0x" << std::hex << field.offset << std::dec
-                << "  type=" << static_cast<int>(field.typeCode)
-                << "  " << field.name << "\n";
-        }
-        out << "\n";
-    }
-
-    out << "Camera block written by the aim: Position 0x10, Orientation 0x1C,\n"
-           "LookQuat 0x2C, Forward 0x3C, Right 0x48, Up 0x54.\n\n";
-
-    // Walk the local character hierarchy to discover InputModel and
-    // BMPlayerRotationInput class names and their field offsets.
-    const auto snapshot = RobRunReader::GetSnapshot();
-    if (snapshot && snapshot->localCharacter > 0x10000) {
-        out << "=== Local character sub-model scan ===\n"
-            << "localCharacter = 0x" << std::hex << snapshot->localCharacter << std::dec << "\n";
-        auto ReadPtr = [](std::uintptr_t addr) -> std::uintptr_t {
-            std::uintptr_t val = 0;
-            if (addr > 0x10000)
-                RobRunMemory::ReadBytes(addr, &val, sizeof(val));
-            return val;
-        };
-        auto DumpModelAt = [&](std::uintptr_t ptr, const char* label) {
-            if (ptr <= 0x10000) return;
-            const std::uintptr_t klass = ReadPtr(ptr + rr::Object::klass);
-            if (klass <= 0x10000) return;
-            char name[128]{}; char ns[128]{};
-            const std::uintptr_t namePtr = ReadPtr(klass + rr::Klass::name_ptr);
-            const std::uintptr_t nsPtr = ReadPtr(klass + rr::Klass::namespace_ptr);
-            if (namePtr > 0x10000) RobRunMemory::ReadBytes(namePtr, name, sizeof(name) - 1);
-            if (nsPtr > 0x10000) RobRunMemory::ReadBytes(nsPtr, ns, sizeof(ns) - 1);
-            out << "  " << label << " ptr=0x" << std::hex << ptr << std::dec
-                << "  class=" << ns << "::" << name << "\n";
-            for (const auto& field : Il2Cpp::Fields(klass)) {
-                out << "    +0x" << std::hex << field.offset << std::dec
-                    << "  type=" << static_cast<int>(field.typeCode)
-                    << "  " << field.name << "\n";
-            }
-        };
-        // Walk known offsets on BattleCharacterModel that might host input models.
-        const std::uintptr_t lc = snapshot->localCharacter;
-        const std::uintptr_t offsets[] = {
-            0x70, 0x88, 0x90, 0x98, 0xA0, 0xA8, 0xB0, 0xB8,
-            0x228, 0x300
-        };
-        for (auto off : offsets) {
-            char label[64];
-            std::snprintf(label, sizeof(label), "BCM+0x%X", (unsigned)off);
-            DumpModelAt(ReadPtr(lc + off), label);
-        }
-        // BattleModel+0x40 PlayerRotationInput
-        if (snapshot->battleModel > 0x10000)
-            DumpModelAt(ReadPtr(snapshot->battleModel + rr::BattleModel::PlayerRotationInput), "BM+0x40 (PlayerRotationInput)");
-
-        // Scan BM+0x50..0x88 fuer BattleInputModel (0x50 ist EntityModelDict --
-        // der echte Offset ist unbekannt und wird hier ermittelt).
-        if (snapshot->battleModel > 0x10000) {
-            out << "\n[BattleModel sub-pointer scan: suche BattleInputModel]\n";
-            const std::uintptr_t kScanOffsets[] = {
-                0x50, 0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88
-            };
-            for (auto off : kScanOffsets) {
-                const std::uintptr_t ptr = ReadPtr(snapshot->battleModel + off);
-                char label[64];
-                std::snprintf(label, sizeof(label), "BM+0x%X", (unsigned)off);
-                out << label << " ptr=0x" << std::hex << ptr << std::dec;
-                if (ptr > 0x10000) {
-                    // Lese IsShot und die drei Zeit-Offsets
-                    uint8_t isShot = 0xFF;
-                    int look = 0x7FFFFFFF, player = 0x7FFFFFFF, sim = 0x7FFFFFFF;
-                    Memory::ScopedScatter sc(TargetProcess);
-                    if (sc.handle) {
-                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::IsShot,                 &isShot,  sizeof(isShot));
-                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotLookOffset,          &look,    sizeof(look));
-                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotPlayerTimeOffset,    &player,  sizeof(player));
-                        TargetProcess.AddScatterReadRequest(sc, ptr + rr::BattleInputModel::ShotSimulatedTimeOffset, &sim,     sizeof(sim));
-                        TargetProcess.ExecuteReadScatter(sc);
-                    }
-                    const bool plaus = (isShot <= 1) &&
-                        (look   >= -2000 && look   <= 2000) &&
-                        (player >= -2000 && player <= 2000) &&
-                        (sim    >= -2000 && sim    <= 2000);
-                    out << "  IsShot=" << (int)isShot
-                        << " look=" << look
-                        << " player=" << player
-                        << " sim=" << sim
-                        << (plaus ? "  <-- KANDIDAT" : "");
-                } else {
-                    out << "  (kein gueltiger Ptr)";
-                }
-                out << "\n";
-            }
-            out << "\n";
-        }
-
-        // Also check PlayerEntityModel::Client (0x18 on the player entity)
-        if (snapshot->battleModel > 0x10000) {
-            const std::uintptr_t battleEnts = ReadPtr(
-                snapshot->battleModel + rr::BattleModel::BattleEntitiesModel);
-            const std::uintptr_t localPlayer = ReadPtr(
-                battleEnts + rr::BattleEntitiesModel::LocalPlayerEntityModel);
-            if (localPlayer > 0x10000) {
-                DumpModelAt(ReadPtr(localPlayer + rr::PlayerEntityModel::Client), "PlayerEntity.Client");
-                const std::uintptr_t client = ReadPtr(localPlayer + rr::PlayerEntityModel::Client);
-                if (client > 0x10000) {
-                    const std::uintptr_t clientOffsets[] = {
-                        0x28, 0x30, 0x38, 0x40, 0x298
-                    };
-                    for (auto off : clientOffsets) {
-                        char label[64];
-                        std::snprintf(label, sizeof(label), "Client+0x%X", (unsigned)off);
-                        DumpModelAt(ReadPtr(client + off), label);
-                    }
-                }
-            }
-        }
-        out << "\n";
-    }
-    out << "LookDirectionModel (CommonModel) = 0x" << std::hex
-        << (snapshot ? snapshot->lookDirectionModel : 0) << std::dec << "\n";
-    out << "LookDirDirect (BCM+0x70) = 0x" << std::hex
-        << (snapshot ? snapshot->lookDirDirect : 0) << std::dec << "\n";
-    out << "PlayerRotationInput (BM+0x40) = 0x" << std::hex
-        << (snapshot ? snapshot->playerRotationInput : 0) << std::dec << "\n";
 }
 
 void Tick()
@@ -1049,33 +446,21 @@ void Tick()
         }
     };
 
-    const auto resetSmoothing = [] {
-        g_smoothInit = false;
-        g_carryYaw = g_carryPitch = 0.f;
-        g_lastWriteTick = 0;
-        g_haveWrittenForward = false;
-        g_writeHealthy = false;
-        g_lastVerdict = "-";
-    };
-
     if (!cfg.Enabled) {
         dbg.reason = "aim disabled";
         stopAiming();
-        resetSmoothing();
         g_lastTarget = -1;
         return;
     }
     if (ConfigInstance.Overlay.PanicMode) {
         dbg.reason = "panic active";
         stopAiming();
-        resetSmoothing();
         g_lastTarget = -1;
         return;
     }
     if (Overlay::MenuOpen()) {
         dbg.reason = "menu open";
         stopAiming();
-        resetSmoothing();
         g_lastTarget = -1;
         return;
     }
@@ -1083,32 +468,10 @@ void Tick()
     const char* keySource = "-";
     dbg.held = Held(cfg.AimKey, &keySource);
     dbg.keySource = keySource;
-    // Silent Aim muss GENAU im Schuss-Moment schreiben.  Das Schuss-Signal ist
-    // die linke Maustaste.  Frueher lief Apply() nur solange die Aim-Taste
-    // gehalten war -- die ist aber meist NICHT LMB, also lief Apply() beim
-    // eigentlichen Schuss gar nicht und der shotInterp-Write feuerte nie
-    // (Log: Apply immer lmb=0).  Fuer Silent Aim zaehlt daher auch LMB als
-    // Trigger, damit die Zielberechnung + der Write im Schuss-Frame laufen.
-    // Nachlauffenster wie in SilentAim::Apply: LMB-Druck plus 160 ms, damit
-    // Apply() beim schnellen Tap-Fire auch dann noch laeuft (und den
-    // shotInterp-Write setzt), wenn LMB im Schuss-Frame schon los ist.
-    // Snapshot vor dem Trigger holen: fuer 2-PC-Setups ist der echte Fire-
-    // Flag ueber DMA das Schuss-Signal (GetAsyncKeyState sieht den Klick auf
-    // dem Game-PC nie).  So laeuft Apply() auch dann im Schuss-Frame, wenn
-    // keine Aim-Taste gehalten wird.
     const auto snapshot = RobRunReader::GetSnapshot();
-    const bool lmbNow = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    const bool gameFiring = cfg.SilentAim && snapshot &&
-        SilentAim::IsGameFiring(snapshot.get());
-    static std::uint64_t s_lastLmbTrig = 0;
-    const std::uint64_t lmbTrigTick = GetTickCount64();
-    if (lmbNow || gameFiring) s_lastLmbTrig = lmbTrigTick;
-    const bool lmbTrigger = cfg.SilentAim &&
-        (lmbNow || gameFiring || lmbTrigTick - s_lastLmbTrig < 160);
-    if (!dbg.held && !lmbTrigger) {
+    if (!dbg.held) {
         dbg.reason = "aim key not held";
         stopAiming();
-        resetSmoothing();
         g_lastTarget = -1;
         g_motion.clear();
         return;
@@ -1121,28 +484,13 @@ void Tick()
     }
     dbg.entities = static_cast<int>(snapshot->entities.size());
 
-    // SilentAim::Observe liest IsShot und die Zeitversaetze.  Hier im
-    // 6-ms-Tick aufgerufen (zusaetzlich zum 50-ms-Loot-Tick), damit wir
-    // IsShot=1 im richtigen Tick erwischen und Apply() direkt darauf
-    // reagieren kann.
-    SilentAim::Observe(snapshot.get());
-    if (cfg.SilentAim) SilentAim::DiagShot(snapshot.get());
-
     // A scene/session change (level transition, new match) invalidates every
-    // pointer the aim was holding. Reset smoothing and block memory writes
-    // until the reader has published fresh, re-resolved objects.
+    // pointer the aim was holding.
     if (snapshot->sessionGeneration != g_lastSessionGeneration) {
         g_lastSessionGeneration = snapshot->sessionGeneration;
-        resetSmoothing();
         g_lastTarget = -1;
         g_motion.clear();
-        g_writeBlockedUntil = GetTickCount64() + 1000;
     }
-
-    // One-off, cheap enough to do on the first attached tick: write the runtime
-    // field tables that the reference memory aim writes through, so the missing
-    // input/rotation offsets can be taken from real metadata.
-    DumpAimFieldsOnce();
 
     const float dispX = g_displayWidth.load(std::memory_order_relaxed);
     const float dispY = g_displayHeight.load(std::memory_order_relaxed);
@@ -1369,7 +717,6 @@ void Tick()
         }
         dbg.reason = "no target in FOV";
         stopAiming();
-        resetSmoothing();
         g_lastTarget = -1;
         return;
     }
@@ -1413,145 +760,6 @@ void Tick()
         dbg.reason = "zero aim vector";
         return;
     }
-    const float horizontal = std::hypot(dir.x, dir.z);
-    const float targetYaw = std::atan2(dir.x, dir.z);
-    const float targetPitch = std::atan2(-dir.y, horizontal);
-
-    // -------- Silent Aim: Schussrichtung schreiben, Blick stehen lassen ---
-    // Muss vor den beiden Blickpfaden stehen.  Bewegt nichts, was der Spieler
-    // sieht: ShotArgsSystem rechnet den Schuss aus ShotInterpolationModel,
-    // die Kamera haengt an einem anderen Objekt.
-    if (cfg.SilentAim) {
-        stopAiming();
-        // Miss chance: skip the write on a random subset of shots so the
-        // aimbot pattern looks less mechanical.
-        if (cfg.SilentMissChance > 0) {
-            static std::mt19937 rng(std::random_device{}());
-            std::uniform_int_distribution<int> dist(0, 99);
-            if (dist(rng) < cfg.SilentMissChance) {
-                dbg.reason = "silent aim (miss)";
-                return;
-            }
-        }
-        const Vector3 unit(dir.x / length, dir.y / length, dir.z / length);
-        const bool ok = SilentAim::Apply(snapshot.get(), unit, targetYaw,
-            targetPitch, cfg);
-        dbg.reason = ok ? "silent aim" : SilentAim::State().state;
-        return;
-    }
-
-    // -------- Memory Aim: write camera angles over DMA -------------------
-    if (cfg.AimType == 0 && cfg.MemoryWrite) {
-        stopAiming();
-        dbg.writeMode = true;
-
-        const std::uintptr_t cameraModel = snapshot->cameraModel;
-        const std::uintptr_t battleModel = snapshot->battleModel;
-        const std::uint64_t now = GetTickCount64();
-        // Never write from a stale snapshot, and never while the roots are
-        // missing or the reader has just reported a new scene. The write path
-        // re-checks BattleModel -> camera itself, but gating here stops the
-        // 16 ms stream during the teardown/rebuild window entirely.
-        const bool freshSnapshot =
-            snapshot->stampMs != 0 && now - snapshot->stampMs <= 500;
-        const bool validRoots = cameraModel > 0x10000 &&
-            battleModel > 0x10000;
-        if (!validRoots) {
-            g_writeHealthy = false;
-            g_lastVerdict = "waiting for session";
-        } else if (!freshSnapshot) {
-            g_writeHealthy = false;
-            g_lastVerdict = "stale snapshot";
-        } else if (now < g_writeBlockedUntil) {
-            g_writeHealthy = false;
-            g_lastVerdict = "level transition";
-        } else if (g_lastWriteTick == 0 || now - g_lastWriteTick >= kWriteIntervalMs) {
-            const float dtMs = g_lastWriteTick == 0
-                ? 16.f
-                : std::clamp(static_cast<float>(now - g_lastWriteTick), 0.5f, 24.f);
-            g_lastWriteTick = now;
-
-            const float gain = 1.f - std::exp(-dtMs / responseMs);
-            const float verticalGain = 1.f - std::exp(-dtMs / (responseMs * 0.8f));
-
-            if (!g_smoothInit) {
-                // Start from where the camera looks NOW, not from the target:
-                // starting at the target wrote the full angle in one go and the
-                // view snapped onto the enemy ("kommt so rein", screen shake).
-                // The smoothing below then glides from the current view.
-                const Vector3 fwd = haveFreshCamera ? freshCamera.forward : snapshot->camera.forward;
-                const float fl = std::sqrt(fwd.x * fwd.x + fwd.y * fwd.y + fwd.z * fwd.z);
-                if (Finite(fwd) && fl > 0.5f && fl < 1.5f) {
-                    g_curYaw = std::atan2(fwd.x, fwd.z);
-                    g_curPitch = std::atan2(-fwd.y, std::hypot(fwd.x, fwd.z));
-                } else {
-                    g_curYaw = targetYaw;
-                    g_curPitch = targetPitch;
-                }
-                g_carryYaw = g_carryPitch = 0.f;
-                g_smoothInit = true;
-                g_smoothTarget = bestId;
-            } else {
-                // Target switch: keep the current angles and glide over to the
-                // new target instead of jumping.
-                if (g_smoothTarget != bestId) {
-                    g_smoothTarget = bestId;
-                    g_carryYaw = g_carryPitch = 0.f;
-                }
-                float dYaw = targetYaw - g_curYaw;
-                while (dYaw > kPi) dYaw -= 2.f * kPi;
-                while (dYaw < -kPi) dYaw += 2.f * kPi;
-                const float dPitch = targetPitch - g_curPitch;
-
-                if (dYaw * g_carryYaw < 0.f) g_carryYaw = 0.f;
-                if (dPitch * g_carryPitch < 0.f) g_carryPitch = 0.f;
-
-                const float stepYaw = dYaw * gain + g_carryYaw;
-                const float stepPitch = dPitch * verticalGain + g_carryPitch;
-                g_carryYaw = stepYaw - std::trunc(stepYaw * 1.0e4f) / 1.0e4f;
-                g_carryPitch = stepPitch - std::trunc(stepPitch * 1.0e4f) / 1.0e4f;
-                g_curYaw += stepYaw;
-                g_curPitch += stepPitch;
-            }
-
-            WriteOutcome outcome;
-            Vector3 liveForward{};
-            g_writeHealthy = WriteCameraAngles(battleModel, cameraModel, g_curYaw,
-                g_curPitch, outcome, &liveForward,
-                snapshot->lookDirectionModel, snapshot->lookDirDirect,
-                snapshot->playerRotationInput);
-            dbg.tgtYawDeg = g_curYaw * 180.f / kPi;
-            dbg.tgtPitchDeg = g_curPitch * 180.f / kPi;
-
-            // Verdict on the previous write using the forward the scatter
-            // validation read fetched (before the new write replaced it).
-            if (g_haveWrittenForward && Finite(liveForward))
-                g_lastVerdict = CompareToWritten(g_writtenForward, liveForward);
-
-            if (!g_writeHealthy) {
-                g_lastVerdict = "write failed";
-            } else {
-                g_writtenForward = EulerToForward(g_curYaw, g_curPitch);
-                g_haveWrittenForward = true;
-                if (g_lastVerdict[0] == '-' || g_lastVerdict[0] == '\0')
-                    g_lastVerdict = "writing";
-            }
-        }
-
-        dbg.writeOk = g_writeHealthy;
-        dbg.writeState = g_lastVerdict;
-
-        if (g_writeHealthy) {
-            dbg.reason = "writing angles (memory)";
-            return;
-        }
-
-        if (!cfg.CursorFallback) {
-            dbg.reason = "memory write unavailable";
-            return;
-        }
-        // Fall through to the cursor path below.
-    }
 
     if (std::hypot(dx, dy) < 0.5f) {
         dbg.reason = "on target";
@@ -1572,7 +780,7 @@ void Tick()
         // Cursor fallback: closed-loop relative movement on this PC. Each frame
         // re-reads the target so the gain does not need to match the game's
         // sensitivity exactly. This only reaches a game running on the same PC;
-        // a two-PC DMA setup needs Hardware Aim or the angle write above.
+        // a two-PC setup needs Hardware Aim.
         stopAiming();
         const auto step = Base::AimMotion::Step({ dx, dy }, settings, dt);
         const int mx = static_cast<int>(std::lround(step.x));
@@ -1633,278 +841,6 @@ void Tick()
         dbg.reason = "moving (hardware)";
     } else {
         dbg.reason = "hardware submit rejected";
-    }
-}
-
-static std::uintptr_t g_cachedPlayerClient = 0;
-static std::uint64_t g_lastRecoilGen = 0;
-
-// ---- No Recoil: per-shot kick budget (dedicated worker) -------------------
-static std::atomic<bool> g_recoilStop{true};
-static std::thread g_recoilThread;
-
-struct ShotBudget {
-    float budget;
-    float initialBudget;
-    std::chrono::steady_clock::time_point shotTime;
-};
-
-static constexpr int kMaxBudgets = 8;
-static constexpr auto kShotWindow = std::chrono::microseconds(70000);
-static constexpr float kKickNoise = 1e-5f;
-static constexpr float kInitKick = 0.01745f;  // 1 deg
-static constexpr float kMinKick  = 0.00524f;  // 0.3 deg
-static constexpr float kMaxKick  = 0.03491f;  // 2.0 deg
-
-static std::uint64_t g_rcSessionGen = 0;
-static std::uintptr_t g_rcClient = 0;
-static std::uint64_t g_rcLastClientCheck = 0;
-static int g_rcLastShotIndex = -1;
-static bool g_rcWasFiring = false;
-static float g_rcLastPitch = 0.f;
-static bool g_rcPitchValid = false;
-static ShotBudget g_rcBudgets[kMaxBudgets];
-static int g_rcBudgetCount = 0;
-static float g_rcKickEstimate = kInitKick;
-static float g_rcBurstCancelled = 0.f;
-static int g_rcBurstShots = 0;
-static int g_rcBurstWrites = 0;
-
-static void ExpireBudgets()
-{
-    const auto now = std::chrono::steady_clock::now();
-    while (g_rcBudgetCount > 0) {
-        auto& oldest = g_rcBudgets[0];
-        if (now - oldest.shotTime < kShotWindow) break;
-        const float used = oldest.initialBudget - oldest.budget;
-        if (oldest.budget <= 0.f)
-            g_rcKickEstimate *= 1.10f;
-        else
-            g_rcKickEstimate += 0.25f * (used - g_rcKickEstimate);
-        g_rcKickEstimate = std::clamp(g_rcKickEstimate, kMinKick, kMaxKick);
-        for (int i = 1; i < g_rcBudgetCount; i++)
-            g_rcBudgets[i - 1] = g_rcBudgets[i];
-        g_rcBudgetCount--;
-    }
-}
-
-static void PushBudget()
-{
-    if (g_rcBudgetCount >= kMaxBudgets) {
-        for (int i = 1; i < g_rcBudgetCount; i++)
-            g_rcBudgets[i - 1] = g_rcBudgets[i];
-        g_rcBudgetCount--;
-    }
-    const float b = g_rcKickEstimate * 1.15f;
-    g_rcBudgets[g_rcBudgetCount++] = {b, b, std::chrono::steady_clock::now()};
-}
-
-static void TickRecoil()
-{
-    if (!ConfigInstance.Aim.NoRecoil) {
-        g_rcPitchValid = false;
-        return;
-    }
-
-    const auto snapshot = RobRunReader::GetSnapshot();
-    if (!snapshot || snapshot->battleModel <= 0x10000) return;
-
-    if (snapshot->sessionGeneration != g_rcSessionGen) {
-        g_rcClient = 0;
-        g_rcSessionGen = snapshot->sessionGeneration;
-        g_rcPitchValid = false;
-        g_rcLastShotIndex = -1;
-        g_rcBudgetCount = 0;
-        g_rcKickEstimate = kInitKick;
-        g_rcWasFiring = false;
-        g_rcBurstCancelled = 0.f;
-        g_rcBurstShots = 0;
-        g_rcBurstWrites = 0;
-    }
-
-    const std::uint64_t now = GetTickCount64();
-    if (g_rcClient <= 0x10000 || now - g_rcLastClientCheck > 500) {
-        g_rcLastClientCheck = now;
-        const auto battleEnts = RobRunMemory::ReadPtr(
-            snapshot->battleModel + rr::BattleModel::BattleEntitiesModel);
-        if (battleEnts <= 0x10000) return;
-        const auto localPlayer = RobRunMemory::ReadPtr(
-            battleEnts + rr::BattleEntitiesModel::LocalPlayerEntityModel);
-        if (localPlayer <= 0x10000) return;
-        g_rcClient = RobRunMemory::ReadPtr(
-            localPlayer + rr::PlayerEntityModel::Client);
-        if (g_rcClient <= 0x10000) return;
-    }
-
-    const std::uintptr_t rotInput = snapshot->playerRotationInput;
-    if (rotInput <= 0x10000 || g_rcClient <= 0x10000) return;
-
-    const std::uintptr_t fireModel = RobRunMemory::ReadPtr(
-        g_rcClient + rr::CharacterClientModel::FireModel);
-    if (fireModel <= 0x10000) return;
-
-    // Uncached reads — do not use ReadBytes (cached, up to 600ms stale)
-    struct { std::uint8_t isFiring; std::uint8_t hasShot; std::uint8_t pad[2]; std::int32_t shotIndex; } fire{};
-    float pitch = 0.f;
-    if (!RobRunMemory::ReadBytesFresh(
-            fireModel + rr::CharacterFireModel::IsFiring, &fire, sizeof(fire)))
-        return;
-    if (!RobRunMemory::ReadBytesFresh(
-            rotInput + rr::PlayerRotationInputModel::Pitch, &pitch, sizeof(pitch)))
-        return;
-
-    if (!std::isfinite(pitch) || std::fabs(pitch) > 1.75f) {
-        g_rcPitchValid = false;
-        return;
-    }
-
-    if (!g_rcPitchValid) {
-        g_rcLastPitch = pitch;
-        g_rcLastShotIndex = fire.shotIndex;
-        g_rcPitchValid = true;
-        g_rcWasFiring = fire.isFiring != 0;
-        return;
-    }
-
-    ExpireBudgets();
-
-    // Detect new shot: ShotIndex changed and either increased, or weapon is
-    // firing/has-shot (a reset to -1 after firing is not a shot).
-    if (fire.shotIndex != g_rcLastShotIndex) {
-        const bool isNewShot =
-            fire.shotIndex > g_rcLastShotIndex ||
-            (fire.shotIndex >= 0 && (fire.isFiring || fire.hasShot));
-        if (isNewShot) {
-            PushBudget();
-            g_rcBurstShots++;
-        }
-        g_rcLastShotIndex = fire.shotIndex;
-    }
-
-    // Cancel kick: negative pitch delta (view goes up) during active budget
-    const float delta = pitch - g_rcLastPitch;
-    if (delta < -kKickNoise && g_rcBudgetCount > 0) {
-        float toCancel = -delta;
-        float corrected = 0.f;
-        for (int i = 0; i < g_rcBudgetCount && toCancel > 0.f; i++) {
-            const float take = (std::min)(toCancel, g_rcBudgets[i].budget);
-            g_rcBudgets[i].budget -= take;
-            toCancel -= take;
-            corrected += take;
-        }
-        if (corrected > 0.f) {
-            const float newPitch = pitch + corrected;
-            TargetProcess.Write(
-                rotInput + rr::PlayerRotationInputModel::Pitch, newPitch);
-            g_rcLastPitch = newPitch;
-            g_rcBurstCancelled += corrected;
-            g_rcBurstWrites++;
-        } else {
-            g_rcLastPitch = pitch;
-        }
-    } else {
-        g_rcLastPitch = pitch;
-    }
-
-    // Burst diagnostics (once firing stops and all windows expire)
-    const bool firing = fire.isFiring != 0;
-    if (!firing && g_rcWasFiring && g_rcBudgetCount == 0 && g_rcBurstShots > 0) {
-        // Druckte nach JEDER Feuersalve auf die Konsole.
-        if (ConfigInstance.Aim.ShowDebug) std::printf("[NoRecoil] burst: %d shots, kick cancelled %.3f deg, "
-                    "%d writes, kick/shot %.3f deg\n",
-            g_rcBurstShots,
-            g_rcBurstCancelled * 57.2957795f,
-            g_rcBurstWrites,
-            g_rcKickEstimate * 57.2957795f);
-        g_rcBurstCancelled = 0.f;
-        g_rcBurstShots = 0;
-        g_rcBurstWrites = 0;
-    }
-    g_rcWasFiring = firing;
-}
-
-void StartRecoilWorker()
-{
-    StopRecoilWorker();
-    g_recoilStop.store(false, std::memory_order_relaxed);
-    g_recoilThread = std::thread([] {
-        while (!g_recoilStop.load(std::memory_order_relaxed)) {
-            try { TickRecoil(); } catch (...) {}
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-    });
-}
-
-void StopRecoilWorker()
-{
-    g_recoilStop.store(true, std::memory_order_relaxed);
-    if (g_recoilThread.joinable())
-        g_recoilThread.join();
-}
-
-void TickRecoilSpread()
-{
-    const auto& cfg = ConfigInstance.Aim;
-    if (!cfg.NoSpread && !cfg.DynamicRecoilCompensation)
-        return;
-
-    const auto snapshot = RobRunReader::GetSnapshot();
-    if (!snapshot || snapshot->battleModel <= 0x10000) return;
-
-    if (snapshot->sessionGeneration != g_lastRecoilGen) {
-        g_cachedPlayerClient = 0;
-        g_lastRecoilGen = snapshot->sessionGeneration;
-    }
-
-    // Revalidate client pointer every 500ms (respawn can free old one)
-    static std::uint64_t g_lastClientCheck = 0;
-    const std::uint64_t now = GetTickCount64();
-    if (g_cachedPlayerClient <= 0x10000 || now - g_lastClientCheck > 500) {
-        g_lastClientCheck = now;
-        const std::uintptr_t battleEnts = RobRunMemory::ReadPtr(
-            snapshot->battleModel + rr::BattleModel::BattleEntitiesModel);
-        if (battleEnts <= 0x10000) return;
-        const std::uintptr_t localPlayer = RobRunMemory::ReadPtr(
-            battleEnts + rr::BattleEntitiesModel::LocalPlayerEntityModel);
-        if (localPlayer <= 0x10000) return;
-        g_cachedPlayerClient = RobRunMemory::ReadPtr(
-            localPlayer + rr::PlayerEntityModel::Client);
-        if (g_cachedPlayerClient <= 0x10000) return;
-    }
-
-    // --- Dynamic Recoil: scale RecoilOffset (Vector2, 8 bytes) ---
-    if (cfg.DynamicRecoilCompensation) {
-        const std::uintptr_t recoilModel = RobRunMemory::ReadPtr(
-            g_cachedPlayerClient + rr::PlayerClient::Recoil);
-        if (recoilModel > 0x10000) {
-            struct { float x, y; } cur{};
-            if (RobRunMemory::ReadBytes(recoilModel + rr::RecoilModel::OffsetVec, &cur, sizeof(cur))) {
-                const float factor = std::clamp(1.f - cfg.RecoilStrength, 0.f, 1.f);
-                cur.x *= factor;
-                cur.y *= factor;
-                TargetProcess.Write(recoilModel + rr::RecoilModel::OffsetVec,
-                    reinterpret_cast<void*>(&cur), sizeof(cur));
-            }
-        }
-    }
-
-    // --- No Spread: zero per-frame outputs (limited effectiveness) ---
-    if (cfg.NoSpread) {
-        Memory::ScopedScatter scatter(TargetProcess);
-        if (scatter.handle) {
-            const std::uintptr_t spreadModel = RobRunMemory::ReadPtr(
-                g_cachedPlayerClient + rr::PlayerClient::FakeSpread);
-            if (spreadModel > 0x10000) {
-                float zero = 0.f;
-                TargetProcess.AddScatterWriteRequest(scatter,
-                    spreadModel + rr::FakeSpreadModel::Spread, &zero, sizeof(zero));
-                TargetProcess.AddScatterWriteRequest(scatter,
-                    spreadModel + rr::FakeSpreadModel::Air, &zero, sizeof(zero));
-                TargetProcess.AddScatterWriteRequest(scatter,
-                    spreadModel + rr::FakeSpreadModel::Move, &zero, sizeof(zero));
-            }
-            TargetProcess.ExecuteScatterWrite(scatter);
-        }
     }
 }
 
@@ -1988,10 +924,8 @@ void DrawDebug()
     std::snprintf(lines[3], sizeof(lines[3]), "Delta: %.1f, %.1f  Step: %d, %d  Lead: %dms",
         d.dx, d.dy, d.stepX, d.stepY, d.leadMs);
     std::snprintf(lines[4], sizeof(lines[4]), "Type: %s  Device: %s",
-        d.aimType == 0 ? "memory" : "hardware", d.deviceReady ? "ready" : "not ready");
-    std::snprintf(lines[5], sizeof(lines[5]), "Write: %s  %s  yaw %.1f pitch %.1f dist %.0fm",
-        d.writeMode ? (d.writeOk ? "ok" : "fail") : "off",
-        d.writeState, d.tgtYawDeg, d.tgtPitchDeg, d.distance);
+        d.aimType == 0 ? "cursor" : "hardware", d.deviceReady ? "ready" : "not ready");
+    std::snprintf(lines[5], sizeof(lines[5]), "Dist: %.0fm", d.distance);
     std::snprintf(lines[6], sizeof(lines[6]), "Reason: %s", d.reason);
     {
         const auto cam = RobRunReader::GetCameraDebug();
