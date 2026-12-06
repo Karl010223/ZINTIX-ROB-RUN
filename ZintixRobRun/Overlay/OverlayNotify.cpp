@@ -3,6 +3,8 @@
 #include "ConfigInstance.h"
 #include "Overlay.h"
 #include "ImGUI/imgui.h"
+#include "RobRunReader.h"
+#include <cstdio>
 #include <chrono>
 
 namespace {
@@ -24,6 +26,7 @@ constexpr ImU32 kBorder = IM_COL32(50, 70, 120, 210);
 struct StatusEntry {
 	const char* label;
 	bool enabled;
+	bool reader = false; // Reader-Zustand: rot statt grau, wenn aus
 };
 
 } // namespace
@@ -44,9 +47,20 @@ void OverlayNotify::Draw()
 	if (!Overlay::MenuOpen() && ConfigInstance.Overlay.StatusPanel)
 	{
 		const PlayerConfig& cfg = ConfigInstance.Player;
+		// Live-Zustand des Readers statt fester "an"-Punkte: so sieht man sofort,
+		// ob nach einem Spiel-Update noch etwas gelesen wird.
+		const auto snap = RobRunReader::GetSnapshot();
+		const bool gameOk = snap && snap->game > 0x10000;
+		const bool matchOk = snap && snap->battleModel > 0x10000;
+		const bool camOk = snap && snap->camera.valid;
+		const size_t players = snap ? snap->entities.size() : 0;
+		char playersLabel[32];
+		std::snprintf(playersLabel, sizeof(playersLabel), "Spieler: %zu", players);
 		StatusEntry entries[] = {
-			{ "Player ESP", true },
-			{ "Skeleton", true },
+			{ "Spiel gefunden", gameOk, true },
+			{ "Match (BattleModel)", matchOk, true },
+			{ "Kamera", camOk, true },
+			{ playersLabel, players > 0, true },
 			{ "Health", cfg.Health },
 			{ "Distance", cfg.Distance },
 		};
@@ -89,7 +103,8 @@ void OverlayNotify::Draw()
 		for (int i = 0; i < count; ++i)
 		{
 			const float y = cursor.y + lineH * i + lineH * 0.5f;
-			const ImU32 col = entries[i].enabled ? kAccent : kTextDim;
+			const ImU32 col = entries[i].enabled ? kAccent
+				: (entries[i].reader ? IM_COL32(230, 80, 80, 255) : kTextDim);
 			dl->AddCircleFilled(ImVec2(cursor.x + dotR, y), dotR, col);
 			dl->AddText(ImVec2(cursor.x + dotR * 2.f + 8.f, y - lineH * 0.5f),
 				entries[i].enabled ? kText : kTextDim, entries[i].label);
