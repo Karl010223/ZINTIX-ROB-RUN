@@ -331,6 +331,7 @@ void PushToVeox(const crown::EspSettings& s) {
     // Fast Reveal haengt nicht am World-ESP: der Aim-Worker ruft TickInstantReveal
     // alle 50 ms auf, unabhaengig vom Aimbot.
     w.InstantReveal = s.instantReveal;
+    w.ContainerValue = s.containerValue;
 
     // The menu keeps one bit per crown::WorldCategory; Veox groups the same
     // pickups into coarser switches.  Only applied while the world ESP is on,

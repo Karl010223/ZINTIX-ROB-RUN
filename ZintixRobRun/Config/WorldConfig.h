@@ -18,6 +18,7 @@ public:
 	bool Grenades = true;
 	bool Valuables = true;
 	bool ShowEmpty = true;
+	bool ContainerValue = false; // Summe des Inhalts am Container anzeigen
 	// Container-Inhalte sofort anzeigen, ohne die Aufdeck-Animation
 	// abzuwarten.  Rein lesend.
 	bool InstantReveal = false;
@@ -136,6 +137,7 @@ public:
 		j[ConfigName][LIT("Grenades")] = Grenades;
 		j[ConfigName][LIT("Valuables")] = Valuables;
 		j[ConfigName][LIT("ShowEmpty")] = ShowEmpty;
+		j[ConfigName][LIT("ContainerValue")] = ContainerValue;
 		j[ConfigName][LIT("ShowDistance")] = ShowDistance;
 		j[ConfigName][LIT("MaxDistance")] = MaxDistance;
 		j[ConfigName][LIT("FontSize")] = FontSize;
@@ -220,6 +222,7 @@ public:
 		Grenades = j[ConfigName].value(LIT("Grenades"), Grenades);
 		Valuables = j[ConfigName].value(LIT("Valuables"), Valuables);
 		ShowEmpty = j[ConfigName].value(LIT("ShowEmpty"), ShowEmpty);
+		ContainerValue = j[ConfigName].value(LIT("ContainerValue"), ContainerValue);
 		ShowDistance = j[ConfigName].value(LIT("ShowDistance"), ShowDistance);
 		MaxDistance = j[ConfigName].value(LIT("MaxDistance"), MaxDistance);
 		FontSize = j[ConfigName].value(LIT("FontSize"), FontSize);

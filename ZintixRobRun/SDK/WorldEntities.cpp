@@ -1057,7 +1057,7 @@ bool Read(std::uintptr_t battleModel, std::uintptr_t battleEntities, State& out)
 
     // Contents of vehicle trunks and plot containers/tables, so an item can be
     // shown in place instead of only when it is lying on the ground.
-    if (ConfigInstance.LootFilter.ReadVehicleInventories) {
+    if (ConfigInstance.LootFilter.ReadVehicleInventories || ConfigInstance.World.ContainerValue) {
         AddVehicleTrunkContents(world, out.entities);
         AddPlotContainerContents(world, out.entities);
     }

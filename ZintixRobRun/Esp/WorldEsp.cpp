@@ -10,6 +10,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 #include <unordered_set>
 
 static bool IsEnabled(RobRunWorld::Kind kind)
@@ -264,6 +265,21 @@ void DrawWorldEntities()
 			}
 			VeoxDiag("esp labels: random %d/%d [%s] | loot %d/%d [%s]",
 				randomMatched, random, randomLabels.c_str(), otherMatched, other, otherLabels.c_str());
+		}
+	}
+
+	// Summe und Anzahl der bekannten Inhalte je Container-Id.  Kofferraum und Tisch
+	// bekommen getrennte Tabellen, weil ihre Ids aus verschiedenen Dictionaries stammen.
+	struct ContentSum { long long value = 0; int items = 0; };
+	std::unordered_map<int, ContentSum> trunkSum, tableSum;
+	if (ConfigInstance.World.ContainerValue) {
+		const auto& lfSum = ConfigInstance.LootFilter;
+		for (const auto& e : snapshot->world->entities) {
+			if (!e.inVehicle && !e.inTable) continue;
+			const LootFilter::ItemDef* def = lfSum.FindItemForEntity(e.kind, e.label);
+			ContentSum& sum = (e.inVehicle ? trunkSum : tableSum)[e.id];
+			++sum.items;
+			if (def) sum.value += def->price;
 		}
 	}
 
@@ -545,6 +561,18 @@ void DrawWorldEntities()
 			// No price known: draw nothing rather than a placeholder line.
 			if (!price.empty())
 				drawLine(price, IM_COL32(235, 235, 235, 240));
+		}
+
+		if (ConfigInstance.World.ContainerValue) {
+			const bool trunk = entity.kind == RobRunWorld::Kind::Car || entity.kind == RobRunWorld::Kind::Helicopter;
+			const bool table = entity.kind == RobRunWorld::Kind::Container || entity.kind == RobRunWorld::Kind::PlotContainer;
+			if (trunk || table) {
+				const auto& sums = trunk ? trunkSum : tableSum;
+				const auto it = sums.find(entity.id);
+				if (it != sums.end() && it->second.items > 0)
+					drawLine("Inhalt: $" + FormatCash(static_cast<int>(it->second.value)) +
+						" (" + std::to_string(it->second.items) + ")", IM_COL32(120, 230, 150, 240));
+			}
 		}
 	}
 }
