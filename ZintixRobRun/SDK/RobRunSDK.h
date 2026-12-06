@@ -283,6 +283,7 @@ inline constexpr std::uintptr_t X        = 0x10; // new offset set
 inline constexpr std::uintptr_t Y        = 0x14; // new offset set
 inline constexpr std::uintptr_t Z        = 0x18; // new offset set
 inline constexpr std::uintptr_t Yaw      = 0x20; // new offset set
+inline constexpr std::uintptr_t BackingField = 0x24; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace BattleCharacterPrivateModel {
@@ -905,6 +906,7 @@ inline constexpr std::uintptr_t Id          = 0x10;
 inline constexpr std::uintptr_t Description = 0x18; // LocationContainerDescription*
 inline constexpr std::uintptr_t Position    = 0x28; // PositionModel*; xyz at +0x10
 inline constexpr std::uintptr_t IsEmpty     = 0x38; // bool primitive wrapper
+inline constexpr std::uintptr_t BackingField = 0x50; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace LootModel {
@@ -1026,11 +1028,13 @@ inline constexpr std::uintptr_t Position = 0x10; // primitive<Vector3> wrapper
 namespace CarModel {
 inline constexpr std::uintptr_t Transform   = 0xC0;
 inline constexpr std::uintptr_t Description = 0x78;
+inline constexpr std::uintptr_t BackingField = 0x10; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace HelicopterModel {
 inline constexpr std::uintptr_t Transform   = 0x70;
 inline constexpr std::uintptr_t Description = 0x48;
+inline constexpr std::uintptr_t BackingField = 0x188; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace GrenadeModel {
@@ -1250,6 +1254,7 @@ inline constexpr std::uintptr_t SprintCooldownTime        = 0x70; // float
 inline constexpr std::uintptr_t MaxSprintAngleDot         = 0x78; // float
 inline constexpr std::uintptr_t EmptyHandsCharacterSpeed  = 0x90;
 inline constexpr std::uintptr_t CargoCharacterSpeed       = 0x98;
+inline constexpr std::uintptr_t BackingField = 0x10; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace SprintModel {
@@ -1313,6 +1318,7 @@ inline constexpr std::uintptr_t IsAlarm      = 0x18; // BoolData (+0x18 u8)
 inline constexpr std::uintptr_t IsHacked     = 0x20; // BoolData (+0x18 u8)
 inline constexpr std::uintptr_t Description  = 0x28;
 inline constexpr std::uintptr_t DescEntityId = 0x20; // LocationSecurityAlarmDescription
+inline constexpr std::uintptr_t BackingField = 0x28; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace SecurityPanelModel {
@@ -1352,6 +1358,7 @@ inline constexpr std::uintptr_t State               = 0x30; // DoorStateModel ->
 inline constexpr std::uintptr_t Position            = 0x38; // PositionModel (XYZ +0x10)
 inline constexpr std::uintptr_t OpenCloseRequest    = 0x48;
 inline constexpr std::uintptr_t StateChangeCooldown = 0x58; // +0x10 TimestampData (+0x18 i64)
+inline constexpr std::uintptr_t BackingField = 0x90; // ketamine.cc b27148287; property name lost in export
 }
 
 namespace LocationDoorModel {
@@ -1483,6 +1490,235 @@ inline constexpr std::uintptr_t LookDirection    = 0x1C;  // Vector3
 inline constexpr std::uintptr_t OldPosition      = 0x28;  // Vector3
 inline constexpr std::uintptr_t ShotLookOffset   = 0x38;  // long
 inline constexpr std::uintptr_t ShotPositionOffset = 0x40; // long
+}
+
+// ------------------------------------------------------------------
+// ketamine.cc offset set -- Rob Run build 27148287, Unity IL2CPP,
+// exported 2026-12-04T18:24:51Z (212 entries: 211 offsets + process name).
+// All offsets are instance-field offsets from the object base, the same
+// kind as the rest of this file.  Values that already existed here were
+// not touched; new fields inside existing namespaces carry the tag
+// "ketamine.cc b27148287".  BackingField = compiler-generated property
+// backing field whose property name did not survive the export.
+// ------------------------------------------------------------------
+inline constexpr const char* kKetamineBuild = "27148287";
+// Differs from kProcess above.  Not used anywhere; which one is right is unverified.
+inline constexpr const wchar_t* kKetamineProcess = L"RobRun.exe";
+
+namespace CameraModel {
+inline constexpr std::uintptr_t AlarmTs      = 0x20;
+inline constexpr std::uintptr_t IsBroken     = 0x10;
+inline constexpr std::uintptr_t Progress     = 0x18;
+inline constexpr std::uintptr_t BackingField = 0x28;
+}
+
+namespace CharacterCargoModel {
+inline constexpr std::uintptr_t Data = 0x10;
+}
+
+namespace CharacterInterruptModel {
+inline constexpr std::uintptr_t AimStateModel                        = 0x40;
+inline constexpr std::uintptr_t AimingModel                          = 0x38;
+inline constexpr std::uintptr_t ArmedModel                           = 0xD0;
+inline constexpr std::uintptr_t ArrestTargetModel                    = 0xB8;
+inline constexpr std::uintptr_t BattleStanceModel                    = 0xC8;
+inline constexpr std::uintptr_t BecomeRobberModel                    = 0xA8;
+inline constexpr std::uintptr_t BreakColliderModel                   = 0xD8;
+inline constexpr std::uintptr_t ContextMenuUseItemModel              = 0x78;
+inline constexpr std::uintptr_t CrouchIntention                      = 0x70;
+inline constexpr std::uintptr_t CrouchModel                          = 0x48;
+inline constexpr std::uintptr_t CrouchRequest                        = 0xF8;
+inline constexpr std::uintptr_t EmotionModel                         = 0xF0;
+inline constexpr std::uintptr_t EmotionRequest                       = 0xE8;
+inline constexpr std::uintptr_t FireModel                            = 0x18;
+inline constexpr std::uintptr_t HoldingCellModel                     = 0x140;
+inline constexpr std::uintptr_t Id                                   = 0x10;
+inline constexpr std::uintptr_t ImmuneStateModel                     = 0x130;
+inline constexpr std::uintptr_t InteractModel                        = 0x108;
+inline constexpr std::uintptr_t InventoryUseItemModel                = 0x80;
+inline constexpr std::uintptr_t InventoryUseItemRequest              = 0x88;
+inline constexpr std::uintptr_t ItemActionProcessModel               = 0x50;
+inline constexpr std::uintptr_t ItemActionRequest                    = 0x90;
+inline constexpr std::uintptr_t ItemInHandsModel                     = 0x118;
+inline constexpr std::uintptr_t KnockdownModel                       = 0xE0;
+inline constexpr std::uintptr_t LastQuickSlotModel                   = 0x128;
+inline constexpr std::uintptr_t MainMenuExitModel                    = 0x58;
+inline constexpr std::uintptr_t MeleeAttackModel                     = 0xC0;
+inline constexpr std::uintptr_t ProlongedInteractionModel            = 0x148;
+inline constexpr std::uintptr_t ReloadIntention                      = 0x68;
+inline constexpr std::uintptr_t ReloadParamsModel                    = 0x60;
+inline constexpr std::uintptr_t SelectedQuickSlotModel               = 0x120;
+inline constexpr std::uintptr_t SelectedQuickSlotRequest             = 0x110;
+inline constexpr std::uintptr_t ShotInput                            = 0x100;
+inline constexpr std::uintptr_t SprintModel                          = 0x20;
+inline constexpr std::uintptr_t SurrenderModel                       = 0xA0;
+inline constexpr std::uintptr_t TakeInHandsIntentionOnEquipDelayEnds = 0x138;
+inline constexpr std::uintptr_t TargetAiming                         = 0x30;
+inline constexpr std::uintptr_t VehicleLeaveModel                    = 0xB0;
+inline constexpr std::uintptr_t WeaponReloadEvent                    = 0x98;
+inline constexpr std::uintptr_t WeaponReloadModel                    = 0x28;
+}
+
+namespace InteractPositionModel {
+inline constexpr std::uintptr_t BackingField = 0x18;
+}
+
+namespace PlayerBattleModel {
+inline constexpr std::uintptr_t BackingField = 0x10;
+}
+
+namespace WeaponMagazineModel {
+inline constexpr std::uintptr_t EquipAmmo         = 0x18;
+inline constexpr std::uintptr_t SelectedQuickSlot = 0x20;
+inline constexpr std::uintptr_t WeaponModel       = 0x10;
+}
+
+// Raw _fields of WorldEntitiesModel.  Namespace WorldEntitiesModel above holds
+// the 0x480+ wrapper offsets; this one holds the underlying fields (the
+// "direct" values noted there).
+namespace WorldEntitiesModelFields {
+inline constexpr std::uintptr_t AccessEntities                                   = 0x28;
+inline constexpr std::uintptr_t AlarmLocationDescription                         = 0x320;
+inline constexpr std::uintptr_t ArchitectTables                                  = 0x2E8;
+inline constexpr std::uintptr_t BankManagers                                     = 0x468;
+inline constexpr std::uintptr_t BarterTraders                                    = 0x450;
+inline constexpr std::uintptr_t BattleCharacters                                 = 0x18;
+inline constexpr std::uintptr_t Bollards                                         = 0x180;
+inline constexpr std::uintptr_t Bots                                             = 0x318;
+inline constexpr std::uintptr_t BreachEntities                                   = 0x88;
+inline constexpr std::uintptr_t BreakableColliderModels                          = 0x338;
+inline constexpr std::uintptr_t BreakableColliderSets                            = 0x70;
+inline constexpr std::uintptr_t BuilderDoors                                     = 0x218;
+inline constexpr std::uintptr_t BuilderLootEntityInventories                     = 0x240;
+inline constexpr std::uintptr_t BuilderLootInventories                           = 0x248;
+inline constexpr std::uintptr_t BuilderLootInventoryByCargoInventorySlot         = 0x420;
+inline constexpr std::uintptr_t BuilderLootInventoryByPageInventory              = 0x418;
+inline constexpr std::uintptr_t BuilderLootInventoryOwnerPositions               = 0x430;
+inline constexpr std::uintptr_t BuildingCargos                                   = 0x100;
+inline constexpr std::uintptr_t BuildingLootByInventory                          = 0x428;
+inline constexpr std::uintptr_t BuildingLoots                                    = 0x238;
+inline constexpr std::uintptr_t Buildings                                        = 0x190;
+inline constexpr std::uintptr_t BuildingsByCumulativeChargers                    = 0x350;
+inline constexpr std::uintptr_t BuildingsByLootNodes                             = 0x348;
+inline constexpr std::uintptr_t BuyerByInventory                                 = 0x398;
+inline constexpr std::uintptr_t BuyerInventories                                 = 0x2A8;
+inline constexpr std::uintptr_t Buyers                                           = 0x2A0;
+inline constexpr std::uintptr_t CarGarages                                       = 0x200;
+inline constexpr std::uintptr_t CargoBuildings                                   = 0x360;
+inline constexpr std::uintptr_t CargoChargeWorkbenches                           = 0x2D0;
+inline constexpr std::uintptr_t CargoExchangeWorkbenchSlots                      = 0xF8;
+inline constexpr std::uintptr_t CargoExchangeWorkbenches                         = 0xF0;
+inline constexpr std::uintptr_t CargoExchangers                                  = 0x1B8;
+inline constexpr std::uintptr_t CargoInventorySlotIds                            = 0x3C8;
+inline constexpr std::uintptr_t CargoInventorySlots                              = 0x1A8;
+inline constexpr std::uintptr_t CargoOpenWorkbenchBySlot                         = 0x3B8;
+inline constexpr std::uintptr_t CargoOpenWorkbenchSlotByInventory                = 0x3A0;
+inline constexpr std::uintptr_t CargoOpenWorkbenchSlotInventories                = 0x178;
+inline constexpr std::uintptr_t CargoOpenWorkbenchSlots                          = 0xE8;
+inline constexpr std::uintptr_t CargoOpenWorkbenches                             = 0xE0;
+inline constexpr std::uintptr_t CargoProductionWorkbenchByResultCargoSlot        = 0x470;
+inline constexpr std::uintptr_t CargoProductionWorkbenchResultCargoSlots         = 0x2C8;
+inline constexpr std::uintptr_t CargoProductionWorkbenches                       = 0x2C0;
+inline constexpr std::uintptr_t CargoSellers                                     = 0x3E0;
+inline constexpr std::uintptr_t Cargos                                           = 0xC8;
+inline constexpr std::uintptr_t Cars                                             = 0x60;
+inline constexpr std::uintptr_t CashLootNodes                                    = 0x268;
+inline constexpr std::uintptr_t CashWithdrawal                                   = 0x460;
+inline constexpr std::uintptr_t CharacterLaunderers                              = 0x458;
+inline constexpr std::uintptr_t CollectionCargos                                 = 0xD0;
+inline constexpr std::uintptr_t Collections                                      = 0xD8;
+inline constexpr std::uintptr_t ContainerByInventory                             = 0x390;
+inline constexpr std::uintptr_t ContainerInventories                             = 0x168;
+inline constexpr std::uintptr_t Containers                                       = 0x20;
+inline constexpr std::uintptr_t CopEquipBoxes                                    = 0x2B0;
+inline constexpr std::uintptr_t CopRewardBoxes                                   = 0x2B8;
+inline constexpr std::uintptr_t CryptoWorkbenchPrivateModels                     = 0x2E0;
+inline constexpr std::uintptr_t CryptoWorkbenchPublicModels                      = 0x2D8;
+inline constexpr std::uintptr_t CumulativeChargersModel                          = 0x258;
+inline constexpr std::uintptr_t DefenseBlockPrivateModels                        = 0x280;
+inline constexpr std::uintptr_t DefenseBlockPublicModels                         = 0x278;
+inline constexpr std::uintptr_t DefenseBlockPublicModelsByEntity                 = 0x448;
+inline constexpr std::uintptr_t Doors                                            = 0x48;
+inline constexpr std::uintptr_t EnterLeaveVehicleRequests                        = 0x198;
+inline constexpr std::uintptr_t FirstAidCabinetModels                            = 0x290;
+inline constexpr std::uintptr_t FurnitureLootEntityInventories                   = 0x228;
+inline constexpr std::uintptr_t FurnitureLootInventories                         = 0x230;
+inline constexpr std::uintptr_t FurnitureLootInventoryByCargoInventorySlot       = 0x410;
+inline constexpr std::uintptr_t FurnitureLootInventoryByPageInventory            = 0x408;
+inline constexpr std::uintptr_t FurnitureLoots                                   = 0x220;
+inline constexpr std::uintptr_t Grenades                                         = 0x1A0;
+inline constexpr std::uintptr_t HelicopterGarages                                = 0x208;
+inline constexpr std::uintptr_t Helicopters                                      = 0x68;
+inline constexpr std::uintptr_t HideObjects                                      = 0x1B0;
+inline constexpr std::uintptr_t HoldingCells                                     = 0x298;
+inline constexpr std::uintptr_t InteractEntities                                 = 0xA8;
+inline constexpr std::uintptr_t KinematicObjectsControllers                      = 0x50;
+inline constexpr std::uintptr_t LocationBreakableColliderSets                    = 0x330;
+inline constexpr std::uintptr_t LocationBuildings                                = 0x378;
+inline constexpr std::uintptr_t LocationContainers                               = 0x328;
+inline constexpr std::uintptr_t LocationDoors                                    = 0x210;
+inline constexpr std::uintptr_t LocationEventCargoSpawnPoints                    = 0x260;
+inline constexpr std::uintptr_t LootInventories                                  = 0x160;
+inline constexpr std::uintptr_t LootNodes                                        = 0xB0;
+inline constexpr std::uintptr_t LootObjectsBuildings                             = 0x358;
+inline constexpr std::uintptr_t LootableObjectGroups                             = 0x310;
+inline constexpr std::uintptr_t Loots                                            = 0x38;
+inline constexpr std::uintptr_t MetalDetectors                                   = 0x90;
+inline constexpr std::uintptr_t MoneyWorkbenches                                 = 0x158;
+inline constexpr std::uintptr_t NotSpawnedBattleCharacters                       = 0x10;
+inline constexpr std::uintptr_t NpcDescriptions                                  = 0x3C0;
+inline constexpr std::uintptr_t OpenCloseRequests                                = 0x78;
+inline constexpr std::uintptr_t OutbuildingByCargoProductionWorkbench            = 0x400;
+inline constexpr std::uintptr_t OutbuildingByPlotCar                             = 0x3F0;
+inline constexpr std::uintptr_t OutbuildingByPlotHelicopter                      = 0x3F8;
+inline constexpr std::uintptr_t PersonalRepositoryModels                         = 0x300;
+inline constexpr std::uintptr_t PlanningBoardDescriptions                        = 0x3E8;
+inline constexpr std::uintptr_t PlayerObservers                                  = 0x1C0;
+inline constexpr std::uintptr_t PlotBuilderSlots                                 = 0x1F8;
+inline constexpr std::uintptr_t PlotBuilderSlotsEntityIdToParentSlotsEntityId    = 0x438;
+inline constexpr std::uintptr_t PlotCars                                         = 0x1D8;
+inline constexpr std::uintptr_t PlotContainerByInventory                         = 0x3B0;
+inline constexpr std::uintptr_t PlotContainerInventories                         = 0x138;
+inline constexpr std::uintptr_t PlotContainers                                   = 0x140;
+inline constexpr std::uintptr_t PlotHelicopters                                  = 0x1E0;
+inline constexpr std::uintptr_t PlotLaunderingCables                             = 0x2F8;
+inline constexpr std::uintptr_t PlotLoots                                        = 0x2F0;
+inline constexpr std::uintptr_t PlotSlotByEntity                                 = 0x388;
+inline constexpr std::uintptr_t PlotVehicleTrunks                                = 0x1E8;
+inline constexpr std::uintptr_t PlotVehicles                                     = 0x1D0;
+inline constexpr std::uintptr_t Plots                                            = 0x150;
+inline constexpr std::uintptr_t PointsOfInterest                                 = 0x270;
+inline constexpr std::uintptr_t PoliceBadgeRepositoryModels                      = 0x308;
+inline constexpr std::uintptr_t RandomLootObjects                                = 0xA0;
+inline constexpr std::uintptr_t RouletteModels                                   = 0x478;
+inline constexpr std::uintptr_t SafeClosePanels                                  = 0x118;
+inline constexpr std::uintptr_t SafeDoorBuildings                                = 0x368;
+inline constexpr std::uintptr_t SafeDoors                                        = 0x110;
+inline constexpr std::uintptr_t SecurityAlarmBuildings                           = 0x370;
+inline constexpr std::uintptr_t SecurityAlarms                                   = 0x30;
+inline constexpr std::uintptr_t SecurityPanels                                   = 0xB8;
+inline constexpr std::uintptr_t SettlementCashModels                             = 0x1C8;
+inline constexpr std::uintptr_t ShelvingByCargoInventorySlot                     = 0x440;
+inline constexpr std::uintptr_t Shelvings                                        = 0x148;
+inline constexpr std::uintptr_t SlotPlotModels                                   = 0x380;
+inline constexpr std::uintptr_t StaticLootObjects                                = 0x98;
+inline constexpr std::uintptr_t StorageByInventory                               = 0x3A8;
+inline constexpr std::uintptr_t StorageInventories                               = 0x130;
+inline constexpr std::uintptr_t Storages                                         = 0x128;
+inline constexpr std::uintptr_t SubscribeEntities                                = 0x108;
+inline constexpr std::uintptr_t UnlockEntities                                   = 0x80;
+inline constexpr std::uintptr_t VehicleLootInventories                           = 0x170;
+inline constexpr std::uintptr_t VehicleLootInventoryByCargoInventorySlot         = 0x3D8;
+inline constexpr std::uintptr_t VehicleLoots                                     = 0x40;
+inline constexpr std::uintptr_t VehicleSpawnerModel                              = 0x188;
+inline constexpr std::uintptr_t VehicleTrunkInventories                          = 0x1F0;
+inline constexpr std::uintptr_t VehicleTrunkInventoriesModelByCargoInventorySlot = 0x3D0;
+inline constexpr std::uintptr_t VehicleTrunks                                    = 0xC0;
+inline constexpr std::uintptr_t Vehicles                                         = 0x58;
+inline constexpr std::uintptr_t VigilantNpc                                      = 0x120;
+inline constexpr std::uintptr_t VigilantNpcBuildings                             = 0x340;
+inline constexpr std::uintptr_t WaterZones                                       = 0x288;
+inline constexpr std::uintptr_t WindowBlindsModel                                = 0x250;
 }
 
 } // namespace rr
