@@ -46,7 +46,7 @@ $UploadDir  = Join-Path $Root "_upload"
 $StateDir   = Join-Path $UploadDir ".state"
 $SrcHashOld = Join-Path $StateDir "src.sha256"
 $BinHashOld = Join-Path $StateDir "bin.sha256"
-$PublishDir = Join-Path $Root "Build\Release\VeoxDMA"
+$PublishDir = Join-Path $Root "Build\Release\ZintixRobRun"
 $Exe        = Join-Path $PublishDir "ZintixRobRun.exe"
 $Zip        = Join-Path $UploadDir "ZintixRobRun.zip"
 
@@ -176,7 +176,7 @@ catch { }
 
 # ---- 1. Hat sich am Quellcode etwas geaendert? -----------------------------
 function Get-SourceHash {
-    $files = Get-ChildItem (Join-Path $Root "VeoxDMA") -Recurse -File `
+    $files = Get-ChildItem (Join-Path $Root "ZintixRobRun") -Recurse -File `
         -Include *.cpp, *.h, *.hpp, *.vcxproj | Sort-Object FullName
     $sha = [System.Security.Cryptography.SHA256]::Create()
     $ms = New-Object System.IO.MemoryStream

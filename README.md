@@ -100,7 +100,7 @@ ZINTIX_ROB_RUN employs a decoupled, multi-worker threading pipeline designed to 
 ## Directory Structure
 
 ```
-VeoxDMA/
+ZintixRobRun/
 ├── Aim/                 # Targeting engine, recoil compensation, KMBox drivers
 ├── Config/              # Configuration schemas (Aim, Player, Radar, World, Overlay)
 ├── Esp/                 # D3D11 visual renderers (PlayerEsp, WorldEsp, Radar, WeaponSprites)
@@ -137,11 +137,11 @@ Run from the Developer Command Prompt for VS 2022:
 
 ```powershell
 # Build Release x64 with MSVC v145 toolset
-MSBuild.exe VeoxDMA.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /m
+MSBuild.exe ZintixRobRun.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v145 /m
 ```
 
 The compiled binary will be placed in:
-`Build/Release/VeoxDMA/ZintixRobRun.exe`
+`Build/Release/ZintixRobRun/ZintixRobRun.exe`
 
 ### Runtime Dependencies
 Ensure the following files reside in the working directory next to `ZintixRobRun.exe`:

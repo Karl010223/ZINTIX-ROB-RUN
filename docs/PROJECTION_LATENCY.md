@@ -8,7 +8,7 @@ The visual projection overlay lags behind rendered 3D player models due to three
 
 ### 1. Exponential Moving Average Filter Delay (`PoseSmoothing`)
 
-- **Location**: `VeoxDMA/SDK/RobRunReader.cpp` (Lines 2455–2525) & `VeoxDMA/Config/PlayerConfig.h` (Lines 69–70)
+- **Location**: `ZintixRobRun/SDK/RobRunReader.cpp` (Lines 2455–2525) & `ZintixRobRun/Config/PlayerConfig.h` (Lines 69–70)
 - **Mechanism**:
   ```cpp
   const float alpha = std::clamp(ConfigInstance.Player.PoseSmoothAlpha, 0.1f, 1.0f);
@@ -31,7 +31,7 @@ The visual projection overlay lags behind rendered 3D player models due to three
 
 ### 2. Temporal Desynchronization: Live View-Projection vs. Stale Entity Poses
 
-- **Location**: `VeoxDMA/Aim/AimController.cpp` (Line 533) vs `VeoxDMA/Esp/PlayerEsp.cpp` (Lines 41–47)
+- **Location**: `ZintixRobRun/Aim/AimController.cpp` (Line 533) vs `ZintixRobRun/Esp/PlayerEsp.cpp` (Lines 41–47)
 - **Mechanism**:
   - The targeting loop runs `RefreshCamera()` inside a dedicated thread at $\approx 500\text{ Hz}$ ($2\text{ ms}$ interval), continuously refreshing `g_freshCamera` to $T_{\text{current}}$.
   - The pose reader worker runs `Update()` at $\approx 30\text{ Hz}$, publishing snapshots containing entity bone coordinates recorded at $T_{\text{snapshot}} \approx T_{\text{current}} - (25\text{ to }50\text{ ms})$.
@@ -50,7 +50,7 @@ The visual projection overlay lags behind rendered 3D player models due to three
 
 ### 3. Worker Loop Polling Interval (`Sleep(10)`)
 
-- **Location**: `VeoxDMA/SDK/RobRunReader.cpp` (Lines 648–656)
+- **Location**: `ZintixRobRun/SDK/RobRunReader.cpp` (Lines 648–656)
 - **Mechanism**:
   ```cpp
   while (!g_workerStop.load(std::memory_order_relaxed)) {
