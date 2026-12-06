@@ -1,0 +1,52 @@
+name: Offsets aus Discord
+
+# Prueft alle 10 Minuten einen Discord-Kanal auf neue .h/.txt-Anhaenge, baut sie ein und
+# startet den Build.  Braucht die Secrets DISCORD_BOT_TOKEN und DISCORD_OFFSETS_CHANNEL_ID;
+# fehlen sie, wird der Lauf uebersprungen.  GitHub verzoegert Zeitplaene gelegentlich.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: offsets-import
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      DISCORD_OFFSETS_CHANNEL_ID: ${{ secrets.DISCORD_OFFSETS_CHANNEL_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Kanal lesen
+        id: fetch
+        run: |
+          if [ -z "$DISCORD_BOT_TOKEN" ] || [ -z "$DISCORD_OFFSETS_CHANNEL_ID" ]; then
+            echo "Secrets fehlen, uebersprungen."; echo "skip=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          python3 -I tools/discord_fetch.py
+
+      - name: Offsets einbauen
+        if: steps.fetch.outputs.skip != '1'
+        run: python3 -I tools/import_offsets.py | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Committen und Build starten
+        if: steps.fetch.outputs.skip != '1'
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "Keine Aenderung."; exit 0; fi
+          git config user.name "zintix-offsets-bot"
+          git config user.email "actions@users.noreply.github.com"
+          sdk=$(git diff --cached --name-only | grep -c '^ZintixRobRun/' || true)
+          git commit -m "SDK: Offsets aus Discord importiert"
+          git push origin HEAD:main
+          if [ "$sdk" -gt 0 ]; then gh workflow run zintix-build.yml --ref main -f note="Offsets aus Discord"; fi
