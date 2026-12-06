@@ -230,6 +230,8 @@ std::uintptr_t ClassTableSlotRva()
 
     // Keep the header value so the caller's own validation can report the
     // failure; a later session reopen will retry the scan.
+    DLOG("ClassTable: Header-Slot 0x%llx ungueltig, Scan fand 0x%llx",
+         (unsigned long long)rr::ClassTable::Slot, (unsigned long long)scanned);
     g_classTableSlot = rr::ClassTable::Slot;
     return g_classTableSlot;
 }

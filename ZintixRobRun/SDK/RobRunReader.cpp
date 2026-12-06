@@ -1332,6 +1332,18 @@ static std::uintptr_t ResolveBattleModel(std::uintptr_t game)
 
     // Fallback singleton. Still validated by class identity.
     const std::uintptr_t typeInfo = ReadPtr(gaBase + rr::TypeInfo::BattleModel);
+    {
+        // Diagnose: alle 5 s eine Zeile, damit im Log steht, an welcher Stelle die Kette abbricht.
+        static std::uint64_t diagStamp = 0;
+        const std::uint64_t t = GetTickCount64();
+        if (t - diagStamp > 5000) {
+            diagStamp = t;
+            const std::uintptr_t st = typeInfo > 0x10000 ? ReadPtr(typeInfo + rr::Klass::static_fields) : 0;
+            const std::uintptr_t inst = st > 0x10000 ? ReadPtr(st) : 0;
+            DLOG("BattleModel-TypeInfo: ti=0x%llx statics=0x%llx inst=0x%llx",
+                 (unsigned long long)typeInfo, (unsigned long long)st, (unsigned long long)inst);
+        }
+    }
     if (typeInfo > 0x10000) {
         const std::uintptr_t statics = ReadPtr(typeInfo + rr::Klass::static_fields);
         if (statics > 0x10000) {
