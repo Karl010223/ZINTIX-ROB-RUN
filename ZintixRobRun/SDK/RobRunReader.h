@@ -180,6 +180,10 @@ SnapshotPtr GetSnapshot();
 
 // Vergleich der geladenen Module mit den Fingerprints im SDK (SizeOfImage).
 // -1 = noch nicht geprueft, 0 = weicht ab (Spiel-Update), 1 = passt.
+// Roulette-Messung (nur mit World.RouletteInfo).  valid=false: kein Modell gelesen.
+struct RouletteInfoResult { bool valid = false; int tables = 0; int phase = 0; int win = 0; };
+RouletteInfoResult GetRouletteInfo();
+
 struct BuildCheckResult { int gameAssembly = -1; int unityPlayer = -1; };
 BuildCheckResult GetBuildCheck();
 

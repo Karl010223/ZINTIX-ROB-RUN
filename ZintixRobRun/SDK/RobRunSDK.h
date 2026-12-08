@@ -541,6 +541,14 @@ inline constexpr std::uintptr_t scale       = 0x20; // float4, xyz used
 // Unity GameObjectManager (UnityPlayer.dll): Einstieg in die Objektliste, Knoten- und
 // Komponentenlayout.  GlobalRva haengt vom UnityPlayer-Build ab; die uebrigen Werte
 // aendern sich nur mit einer neuen Unity-Version.
+// Roulette-Tisch (Textexport, Build 27148287).  Typ und Bedeutung der Felder sind nicht
+// geprueft: die Messung im Log (Zeilen "Roulette:") zeigt, was darin steht.
+namespace RouletteModel {
+inline constexpr std::uintptr_t CheatWin = 0x10;
+inline constexpr std::uintptr_t Phase    = 0x20;
+inline constexpr std::uintptr_t Win      = 0x30;
+}
+
 namespace Gom {
 inline constexpr std::uintptr_t GlobalRva       = 0x2230768; // UnityPlayer-relativ
 inline constexpr std::uintptr_t FirstNode       = 0x20;

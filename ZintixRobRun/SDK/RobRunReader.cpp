@@ -252,6 +252,7 @@ static int battleEntitiesRetryCountdown = 0;
 static Matrix4x4 fallbackViewProjection{};
 static bool fallbackViewProjectionValid = false;
 static void ProbeContainerContents(std::uintptr_t world);
+static void ReadRouletteTables(std::uintptr_t world);
 
 // Slow-changing per-entity data (health, role, vehicle, identity). Reading the
 // primitive wrappers and strings costs far more than a position read, so it is
@@ -1199,6 +1200,8 @@ void Init(std::uintptr_t gameAssemblyBase, std::uintptr_t unityPlayerBase)
                     const bool worldOk = RobRunWorld::Read(bm, be, *state);
                     if (worldOk && ConfigInstance.World.ContainerValue)
                         ProbeContainerContents(state->worldPtr);
+                    if (worldOk && ConfigInstance.World.RouletteInfo)
+                        ReadRouletteTables(state->worldPtr);
                     if ((wwCount % 100) == 1)
                         DLOG("WorldWorker #%d: Read=%d entities=%zu gen=%llu",
                              wwCount, worldOk, state->entities.size(), (unsigned long long)gen);
@@ -1331,6 +1334,51 @@ static void ProbeContainerContents(std::uintptr_t world)
             }
         }
     }
+}
+
+static std::mutex g_rouletteMutex;
+static RouletteInfoResult g_rouletteInfo;
+
+RouletteInfoResult GetRouletteInfo()
+{
+    std::lock_guard<std::mutex> lock(g_rouletteMutex);
+    return g_rouletteInfo;
+}
+
+// Liest die Roulette-Modelle der Welt (Dictionary<int, Modell>) und meldet Phase und
+// Gewinnfeld des ersten Tischs.  Aenderungen landen im Log, damit sich zeigt, ob die
+// Zahl schon vor dem Wurf feststeht.
+static void ReadRouletteTables(std::uintptr_t world)
+{
+    static std::uint64_t stamp = 0;
+    static int lastPhase = -1, lastWin = -1, lastFailLog = 0;
+    const std::uint64_t now = GetTickCount64();
+    if (now - stamp < 250) return;
+    stamp = now;
+
+    RouletteInfoResult info;
+    std::vector<RobRunMemory::DictEntry> models;
+    const std::uintptr_t dict = world > 0x10000
+        ? ReadPtr(world + rr::WorldEntitiesModelFields::RouletteModels) : 0;
+    if (dict > 0x10000 && RobRunMemory::ReadDictInt(dict, models, false) && !models.empty()) {
+        info.valid = true;
+        info.tables = static_cast<int>(models.size());
+        const std::uintptr_t model = models.front().value;
+        info.phase = RobRunMemory::ReadInt32(model + rr::RouletteModel::Phase);
+        info.win = RobRunMemory::ReadInt32(model + rr::RouletteModel::Win);
+        if (info.phase != lastPhase || info.win != lastWin) {
+            lastPhase = info.phase; lastWin = info.win;
+            DLOG("Roulette: tables=%d model=0x%llx phase=%d win=%d raw=0x%llx cheat=0x%llx",
+                 info.tables, (unsigned long long)model, info.phase, info.win,
+                 (unsigned long long)RobRunMemory::ReadUInt64(model + rr::RouletteModel::Win),
+                 (unsigned long long)RobRunMemory::ReadUInt64(model + rr::RouletteModel::CheatWin));
+        }
+    } else if (now / 10000 != static_cast<std::uint64_t>(lastFailLog)) {
+        lastFailLog = static_cast<int>(now / 10000);
+        DLOG("Roulette: keine Modelle (dict=0x%llx)", (unsigned long long)dict);
+    }
+    std::lock_guard<std::mutex> lock(g_rouletteMutex);
+    g_rouletteInfo = info;
 }
 
 // --- GOM-based Game resolution -------------------------------------------

@@ -95,6 +95,8 @@ struct EspSettings {
     bool instantReveal = false;
     // Summe der bekannten Inhalte am Container (nur Fahrzeug- und Plot-Container).
     bool containerValue = false;
+    // Roulette-Zustand im Status-Panel anzeigen (Messung, ungeprueft).
+    bool rouletteInfo = false;
     bool statusRing = false;
     bool headCircle = true;
     bool lowSpec = false;

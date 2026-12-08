@@ -167,6 +167,7 @@ namespace zx {
     inline bool  b_battle_mode = true;
     inline bool  b_instant_reveal = false;
     inline bool  b_container_value = false;
+    inline bool  b_roulette_info = false;
     inline bool  b_world_dist = true;
     inline int   i_world_font = 12;
     inline bool  b_w_cash = true;
@@ -648,7 +649,7 @@ namespace zx {
         f << "world " << b_world << ' ' << i_world_dist << ' ' << b_world_names << ' '
           << b_world_dist << ' ' << i_world_font
           << " 0 0"  // frueher instant_loot/unlock; Spalten bleiben, damit alte Configs richtig laden
-          << ' ' << b_battle_mode << ' ' << b_instant_reveal << ' ' << b_container_value << '\n';
+          << ' ' << b_battle_mode << ' ' << b_instant_reveal << ' ' << b_container_value << ' ' << b_roulette_info << '\n';
         f << "wcat" << ' ' << b_w_cash << ' ' << b_w_gold << ' ' << b_w_jewelry
           << ' ' << b_w_loot_bag << ' ' << b_w_safe << ' ' << b_w_atm << ' ' << b_w_register
           << ' ' << b_w_weapons << ' ' << b_w_ammo << ' ' << b_w_medkit << ' ' << b_w_armor
@@ -771,7 +772,7 @@ namespace zx {
                 int legacyLootUnlock[2] = { 0, 0 };  // entfallene Spalten alter Configs
                 Opt(s) >> b_world >> i_world_dist >> b_world_names >> b_world_dist >> i_world_font
                   >> legacyLootUnlock[0] >> legacyLootUnlock[1] >> b_battle_mode
-                  >> b_instant_reveal >> b_container_value;
+                  >> b_instant_reveal >> b_container_value >> b_roulette_info;
             } else if (key == "wcat") {
                 Opt(s) >> b_w_cash >> b_w_gold >> b_w_jewelry >> b_w_loot_bag >> b_w_safe >> b_w_atm
                   >> b_w_register >> b_w_weapons >> b_w_ammo >> b_w_medkit >> b_w_armor >> b_w_keys
@@ -994,6 +995,7 @@ namespace zx {
         s.battleMode = b_battle_mode;
         s.instantReveal = b_instant_reveal;
         s.containerValue = b_container_value;
+        s.rouletteInfo = b_roulette_info;
         s.worldDistance = b_world_dist;
         s.worldTextSize = i_world_font;
         const bool wcat[] = { b_w_cash, b_w_gold, b_w_jewelry, b_w_loot_bag, b_w_safe, b_w_atm,
@@ -1555,6 +1557,9 @@ namespace zx {
             Check(T("Inhaltswert am Container", "Container content value"), &b_container_value,
                   T("Zeigt die Summe der bekannten Inhalte an Fahrzeug- und Plot-Containern. Braucht die Inhaltsauswertung; normale Loot-Container zeigen noch keinen Wert.",
                     "Shows the sum of known contents on vehicle and plot containers. Reads the container inventories; ordinary loot containers do not show a value yet."));
+            Check(T("Roulette-Anzeige (Messung)", "Roulette readout (probe)"), &b_roulette_info,
+                  T("Zeigt Phase und Zahl der Roulette-Tische im Status-Panel und schreibt den Verlauf ins Log. Ungeprueft: ob das Spiel die Zahl vor dem Wurf kennt, zeigt erst die Messung.",
+                    "Shows phase and number of roulette tables in the status panel and logs the history. Unverified: whether the game knows the number before the spin is what the probe will show."));
             EndCard();
             BeginCard("##c2_0_1", T("Ausrüstung", "Equipment"));
             CheckColor(T("Waffen", "Weapons"), &b_w_weapons, b_w_weapons_col);

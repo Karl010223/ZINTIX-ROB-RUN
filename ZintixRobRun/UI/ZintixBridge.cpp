@@ -332,6 +332,7 @@ void PushToVeox(const crown::EspSettings& s) {
     // alle 50 ms auf, unabhaengig vom Aimbot.
     w.InstantReveal = s.instantReveal;
     w.ContainerValue = s.containerValue;
+    w.RouletteInfo = s.rouletteInfo;
 
     // The menu keeps one bit per crown::WorldCategory; Veox groups the same
     // pickups into coarser switches.  Only applied while the world ESP is on,

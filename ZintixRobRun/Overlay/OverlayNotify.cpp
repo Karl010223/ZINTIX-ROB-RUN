@@ -63,6 +63,16 @@ void OverlayNotify::Draw()
 			buildOk ? "passt"
 			: (build.gameAssembly == 0 && build.unityPlayer == 0 ? "Spiel + Unity neu"
 			: (build.gameAssembly == 0 ? "Spiel neu" : "Unity neu")));
+		char rouletteLabel[64] = "";
+		bool rouletteOk = false;
+		if (ConfigInstance.World.RouletteInfo) {
+			const auto rl = RobRunReader::GetRouletteInfo();
+			rouletteOk = rl.valid;
+			if (rl.valid)
+				std::snprintf(rouletteLabel, sizeof(rouletteLabel), "Roulette: Phase %d, Zahl %d", rl.phase, rl.win);
+			else
+				std::snprintf(rouletteLabel, sizeof(rouletteLabel), "Roulette: keine Daten");
+		}
 		StatusEntry entries[] = {
 			{ buildLabel, buildOk, true },
 			{ "Spiel gefunden", gameOk, true },
@@ -71,8 +81,10 @@ void OverlayNotify::Draw()
 			{ playersLabel, players > 0, true },
 			{ "Health", cfg.Health },
 			{ "Distance", cfg.Distance },
+			{ rouletteLabel, rouletteOk, true },
 		};
-		const int count = (int)(sizeof(entries) / sizeof(entries[0]));
+		// Die Roulette-Zeile ist der letzte Eintrag und nur bei aktivierter Messung sichtbar.
+		const int count = (int)(sizeof(entries) / sizeof(entries[0])) - (ConfigInstance.World.RouletteInfo ? 0 : 1);
 
 		const float pad = 10.f;
 		const float dotR = 4.f;
